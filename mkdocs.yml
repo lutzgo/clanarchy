@@ -61,6 +61,7 @@ nav:
     - Firmware updates: guides/firmware-updates.md
     - YubiKey: guides/yubikey.md
     - Two YubiKeys: guides/yubikey-two-keys.md
+    - TOTP seeds in KeePassXC: guides/totp-keepassxc.md
     - Authelia second factors: guides/authelia-2fa.md
   - Build:
     - The jj workflow: guides/jj-workflow.md
