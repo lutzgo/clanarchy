@@ -152,9 +152,26 @@ in {
           # launcher, and a second always-present strip is just lost rows.
           enabled = !isLgo;
           position = "bottom";
-          auto_hide = true;
+          # Visible on an empty workspace, hidden while windows are open —
+          # a maximized window gets the whole screen (reserve_space = false:
+          # a reserved zone would stay reserved while the dock is hidden).
+          # Plain `auto_hide` only reveals on pointer approach, which with
+          # no windows open just looked like "no dock" (biene, 2026-11-29).
+          auto_hide = false;
+          smart_auto_hide = true;
+          reserve_space = false;
           background_opacity = lib.mkForce 0.9;
           active_monitor_only = true;
+          # Desktop entry IDs. The key is `pinned` — `pinned_apps` (the UI
+          # label's name) is rejected as "unknown setting" by 5.4.1. Sabine's
+          # four from her Noctalia v4 settings.json; the couch accounts set
+          # their own in couch-hm.nix.
+          pinned = lib.mkIf (config.home.username == "sabine") [
+            "org.gnome.Nautilus"
+            "librewolf"
+            "writer"
+            "thunderbird"
+          ];
         };
 
         notification = {
