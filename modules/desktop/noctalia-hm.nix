@@ -135,15 +135,16 @@ in {
             # Widget NAMES, in order; per-widget options live in their own
             # `widget.<name>` tables.
             #
-            # Sabine's layout: clock and battery centre, status on the right,
-            # nothing on the left. See docs/guides/noctalia-profiles.md.
+            # Sabine's layout, as she set it in the UI on biene 2026-11-29
+            # (state file → here): launcher left, clock centre, battery
+            # right. See docs/guides/noctalia-profiles.md.
             #
             # lgo's three lists are NOT here: his block below sets all three
             # and wins in the recursiveUpdate.  They used to be repeated here
             # behind `isLgo` — an older layout that never reached the output.
-            start = [];
-            center = ["clock" "battery"];
-            end = ["tray" "notifications" "control-center"];
+            start = ["launcher"];
+            center = ["clock"];
+            end = ["battery"];
           };
         };
 
@@ -152,11 +153,19 @@ in {
           # launcher, and a second always-present strip is just lost rows.
           enabled = !isLgo;
           position = "bottom";
+          # The Noctalia app launcher as the leftmost dock icon (not a pin:
+          # pinning "launcher" logs "pinned app not found").
+          launcher_position = "start";
           # Visible on an empty workspace, hidden while windows are open —
           # a maximized window gets the whole screen (reserve_space = false:
           # a reserved zone would stay reserved while the dock is hidden).
           # Plain `auto_hide` only reveals on pointer approach, which with
           # no windows open just looked like "no dock" (biene, 2026-11-29).
+          # ON LABWC IT DOES NOT HIDE (biene, Noctalia 5.4.1, labwc 0.20.2,
+          # measured): the workspace backend there is ext-workspace, which
+          # does not say which windows sit on a workspace, so the dock never
+          # sees one. Kept on purpose (lgo, 2026-11-29) for when either side
+          # gains it; until then it covers the bottom of maximized windows.
           auto_hide = false;
           smart_auto_hide = true;
           reserve_space = false;
@@ -192,6 +201,18 @@ in {
 
         location.address = "Duesseldorf";
         weather.enabled = true;
+
+        # Sabine's widget options (UI, biene 2026-11-29). Not for lgo's
+        # layout: his block sets its own `widget.clock`, and recursiveUpdate
+        # would otherwise mix her format into it.
+        widget = lib.optionalAttrs (!lgoLayout) {
+          clock = {
+            anchor = true;
+            format = "{:%A} {:%d.%m.%Y - %H:%M}";
+            actions.left = "panel-toggle control-center home";
+          };
+          launcher.glyph = "noctalia";
+        };
       } (
         lib.optionalAttrs lgoLayout {
           # ── lgo's layout, captured from the running shell ────────────────────
@@ -492,7 +513,7 @@ in {
   # Screenshot and clipboard are built in, not plugins
   # (`noctalia msg screenshot-*`, `shell.clipboard_*`).
 
-  # lgo's bar (and deck's and go's) comes ONLY from the settings above. Noctalia layers its runtime
+  # lgo's bar (and deck's, go's and — since 2026-11-29 — Sabine's) comes ONLY from the settings above. Noctalia layers its runtime
   # state file over config.toml, so a bar arranged in the UI would otherwise
   # keep winning until someone deletes it by hand — which is how jens and
   # miralda came to show different bars. Every switch drops the `bar`,
@@ -500,7 +521,7 @@ in {
   # (lockscreen, plugin state, …) is left alone. Takes effect when Noctalia
   # next starts. `dock` since the couch accounts' dock is declared too
   # (couch-hm.nix) — deck's UI-set opacity would otherwise keep winning.
-  home.activation.noctaliaBarFromConfig = lib.mkIf lgoLayout (lib.hm.dag.entryAfter ["writeBoundary"] (let
+  home.activation.noctaliaBarFromConfig = lib.mkIf (lgoLayout || config.home.username == "sabine") (lib.hm.dag.entryAfter ["writeBoundary"] (let
     py = pkgs.python3.withPackages (ps: [ps.tomli-w]);
     strip = pkgs.writeText "noctalia-strip-bar.py" ''
       import os, sys, tomllib, tomli_w
