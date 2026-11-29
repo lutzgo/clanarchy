@@ -37,6 +37,23 @@
   # Home wifi is provisioned via the clan wifi service (clan.nix).
   # Fritz!Box is biene-specific — managed via the bespoke modules/wifi.nix.
   clanarchy.hardware.cpu = "intel";
+
+  # GTK ≥ 4.16 draws with Vulkan by default. On this Gemini Lake iGPU (i915,
+  # glk) that hangs: measured 2026-11-29 after the jump to 26.11 (GTK 4.24),
+  # regreet sat in drm_syncobj_array_wait_timeout the moment the password
+  # field should appear — screen frozen, cursor still moving. The GL renderer
+  # works (tested live). greetd starts the greeter with a clean environment,
+  # so regreet needs it baked into its wrapper; sessionVariables covers the
+  # GTK4 apps in the logged-in session (Nautilus, Loupe, …).
+  environment.sessionVariables.GSK_RENDERER = "ngl";
+  programs.regreet.package = pkgs.symlinkJoin {
+    name = "regreet-gl";
+    inherit (pkgs.regreet) version; # the regreet module reads package.version
+    paths = [pkgs.regreet];
+    nativeBuildInputs = [pkgs.makeWrapper];
+    postBuild = "wrapProgram $out/bin/regreet --set GSK_RENDERER ngl";
+    meta.mainProgram = "regreet";
+  };
   clanarchy.users.admin.enable = true;
 
   # Hand big compiles to ernst.  biene had no builder at all until now, and
