@@ -302,7 +302,7 @@ fixes, always with `ykman --device <serial> …`:
 `DEEP=1` before `bash` also lists the FIDO2 passkeys stored on each key (asks
 each FIDO2 PIN).
 
-**TOTP from KeePassXC onto the keys** — every entry with a TOTP seed in
+**TOTP from KeePassXC onto the keys.** Seeds not in KeePassXC yet: [totp-keepassxc.md](totp-keepassxc.md) first. The sync takes every entry with a TOTP seed in
 `~/goclan/Passwords/go.kdbx` (other file: `KDBX=…` before `bash`):
 
 ```
