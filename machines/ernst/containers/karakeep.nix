@@ -468,6 +468,13 @@ in {
           # journal instead of as latency.
           INFERENCE_NUM_WORKERS = "1";
 
+          # V8 heap of the HTML parse subprocess (default 512). At 512, pages
+          # like heise.de/bestenlisten and github.com/openai OOM'd 130 times in
+          # 30 days (to 2026-11-30); each bookmark aborts 6 times (1 + retries),
+          # which trips ProcessCrashLooping. Pages that still exceed this
+          # crash the same way, so treat that alert as "raise this again".
+          CRAWLER_PARSER_MEM_LIMIT_MB = "2048";
+
           # ── THERE IS NO RETRY KNOB HERE, AND LOOKING FOR ONE IS THE TRAP ──
           #
           # Nothing below is settable; this block exists so the next person

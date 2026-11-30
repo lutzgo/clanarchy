@@ -1982,6 +1982,20 @@ in {
     # the margin only fails for the heaviest stream. 4096 is 21 ms at 192 kHz
     # (one full quantum) and 85 ms at 48 kHz; Kodi compensates lip sync from
     # the latency the sink reports.
+    #
+    # ── AND IRQ SCHEDULING, BECAUSE HEADROOM 4096 STILL RAN DRY ──────────────
+    #
+    # MEASURED on ernst 2026-11-30, TrueHD Atmos 7.1 passthrough (IEC958 HBR,
+    # 8 ch / 192 kHz), headroom 4096 live: ERR on this sink climbed ~1/s
+    # (398 -> 419 in 15 s), ALSA `delay` swung 441..8566 frames, `avail_max`
+    # 32618 of 32768 — the buffer emptied while Kodi's own stream showed
+    # ERR 0. Timer-based scheduling (tsched) cannot keep this device fed at
+    # 192 kHz, whatever the headroom.
+    # Same film, same minute, with the three keys below applied at runtime:
+    # ERR 0 for the whole sample, `delay` steady 6800..8500 frames
+    # (35-44 ms), period 2048 x 8 = buffer 16384, and smooth by ear. 5.1 AC3
+    # (48 kHz) was never affected. Applied when the node is created (see
+    # above).
     services.pipewire.wireplumber.extraConfig."51-htpc-tv-audio" = lib.mkIf (cfg.display.gpuPciAddress != null) {
       "monitor.alsa.rules" = [
         {
@@ -1990,6 +2004,9 @@ in {
             "priority.session" = 2000;
             "priority.driver" = 2000;
             "api.alsa.headroom" = 4096;
+            "api.alsa.disable-tsched" = true;
+            "api.alsa.period-size" = 2048;
+            "api.alsa.period-num" = 8;
           };
         }
       ];
