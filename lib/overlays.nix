@@ -67,6 +67,22 @@ in {
   # override is cheap and channel-independent.
   niri = prev.niri.overrideAttrs (_: {checkPhase = ":";});
 
+  # ── tantivy-go (→ anytype-heart → anytype) ──────────────────────────────
+  # Go 1.27's cgo refuses archives that carry LLVM bitcode:
+  #   disallowed LTO section ".llvmbc" in #cgo LDFLAGS: …/libtantivy_go.a
+  # which broke the jens deploy after the 2026-11-30 input update. Strip the
+  # sections after install, as nixpkgs#594545 does. DROP THIS once that PR is
+  # in our nixpkgs: the build then succeeds without it (objcopy on an
+  # already-stripped archive is a no-op, so nothing breaks in the meantime).
+  tantivy-go = prev.tantivy-go.overrideAttrs (oa: {
+    nativeBuildInputs = (oa.nativeBuildInputs or []) ++ [prev.llvmPackages.llvm];
+    postInstall =
+      (oa.postInstall or "")
+      + ''
+        llvm-objcopy --remove-section=.llvmbc --remove-section=.llvmcmd $out/lib/libtantivy_go.a
+      '';
+  });
+
   # ── ungoogled-chromium ──────────────────────────────────────────────────
   # Bake the privacy flags into the binary, so every launcher — desktop
   # file, Steam shortcut, a shell — gets them, not just ones that pass args.
