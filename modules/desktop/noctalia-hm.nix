@@ -1,6 +1,8 @@
 # Shared Home Manager module for Noctalia-based Wayland desktops.
-# Imported by niri-hm.nix and labwc-hm.nix; compositor-specific conditionals
-# use isNiri / isLabwc derived from osConfig.
+# Imported by niri-hm.nix, labwc-hm.nix and umbriel-hm.nix; compositor-specific
+# conditionals use isNiri / isLabwc / isUmbriel derived from osConfig. A
+# machine may carry more than one of them (jens: the Umbriel trial) — see
+# `multiSession`.
 {
   pkgs,
   config,
@@ -12,6 +14,21 @@
   # Safe checks: niri/labwc options only exist when the respective compositor module is imported.
   isNiri = (osConfig.clanarchy.desktop ? niri) && osConfig.clanarchy.desktop.niri.enable;
   isLabwc = (osConfig.clanarchy.desktop ? labwc) && osConfig.clanarchy.desktop.labwc.enable;
+  isUmbriel = (osConfig.clanarchy.desktop ? umbriel) && osConfig.clanarchy.desktop.umbriel.enable;
+  # More than one compositor session on this machine (jens, for the Umbriel
+  # trial). swayidle is one unit for all of them, so whatever it runs has to
+  # find out at RUN time which compositor it is talking to. A single-session
+  # machine keeps the literal commands below, byte for byte.
+  multiSession = lib.count (x: x) [isNiri isLabwc isUmbriel] > 1;
+  monitorPower = pkgs.writeShellScript "monitor-power" ''
+    # $1: off | on.  niri powers outputs back on by itself at the first input,
+    # so it has no "on" branch.
+    case "''${XDG_CURRENT_DESKTOP:-}" in
+      *niri*)    if [ "$1" = off ]; then exec niri msg action power-off-monitors; fi ;;
+      *Umbriel*) exec ${lib.optionalString isUmbriel "${osConfig.programs.umbriel.package}/bin/"}umbriel msg dpms-"$1" ;;
+      *)         exec ${pkgs.wlopm}/bin/wlopm --"$1" '*' ;;
+    esac
+  '';
   # Per-USER gate, deliberately not folded into isNiri. The two happen to
   # select the same machine today (lgo is the only niri user), and that is
   # exactly why they must stay separate: a plugin scoped to a person is not a
@@ -797,16 +814,25 @@ in {
         timeout = 300;
         command = "loginctl lock-session";
       }
-      ({
+      (
+        if multiSession
+        then {
           timeout = 330;
-          command =
-            if isNiri
-            then "niri msg action power-off-monitors"
-            else "${pkgs.wlopm}/bin/wlopm --off '*'";
+          command = "${monitorPower} off";
+          resumeCommand = "${monitorPower} on";
         }
-        // lib.optionalAttrs isLabwc {
-          resumeCommand = "${pkgs.wlopm}/bin/wlopm --on '*'";
-        })
+        else
+          {
+            timeout = 330;
+            command =
+              if isNiri
+              then "niri msg action power-off-monitors"
+              else "${pkgs.wlopm}/bin/wlopm --off '*'";
+          }
+          // lib.optionalAttrs isLabwc {
+            resumeCommand = "${pkgs.wlopm}/bin/wlopm --on '*'";
+          }
+      )
     ];
   };
 
