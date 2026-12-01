@@ -83,8 +83,31 @@
   # lgo's niri look (modules/desktop/niri-look.nix, shared with miralda,
   # birte and ernst's TV desktop). Gaps are this machine's own: smaller, for
   # the 12" panel.
-  imports = [../../modules/desktop/niri-look.nix];
+  imports = [
+    ../../modules/desktop/niri-look.nix
+
+    # COMPOSITOR TRIAL (2026-12): labwc and Umbriel as extra greeter sessions
+    # beside niri, to measure all three on the same hardware and decide
+    # whether Umbriel can replace both niri and labwc. niri stays the
+    # inventory role and the autologin session. Procedure and results:
+    # docs/guides/compositor-trial.md. Remove these two imports and the
+    # block below to end the trial.
+    ../../modules/desktop/labwc.nix
+    ../../modules/desktop/umbriel.nix
+    ../../modules/desktop/compositor-bench.nix
+  ];
   clanarchy.desktop.niri.gaps = 10;
+
+  clanarchy.desktop.labwc = {
+    enable = true;
+    display.scale = config.clanarchy.desktop.niri.display.scale;
+    input.pointerSpeed = config.clanarchy.desktop.niri.input.pointerSpeed;
+  };
+  clanarchy.desktop.umbriel = {
+    enable = true;
+    display.scale = config.clanarchy.desktop.niri.display.scale;
+    input.pointerSpeed = config.clanarchy.desktop.niri.input.pointerSpeed;
+  };
 
   # 2-in-1: iio-niri auto-rotation, niri-tablet touchscreen gestures (a
   # patched niri, built from source) and the on-screen keyboard. See

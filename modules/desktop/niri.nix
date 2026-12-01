@@ -339,11 +339,16 @@
       binPath = "/run/current-system/sw/bin/niri-session";
     };
 
-    # XDG portal — gtk portal is the recommended choice for Niri
+    # XDG portal. What a niri session uses is NOT set here: nixpkgs'
+    # programs.niri writes niri-portals.conf (default=gnome;gtk), and niri
+    # sets XDG_CURRENT_DESKTOP=niri, so that desktop-specific file wins.
+    # `common` below is only the fallback for a client without
+    # XDG_CURRENT_DESKTOP. mkDefault, so it wins over labwc's weaker one on a
+    # machine that carries both sessions (jens, compositor trial).
     xdg.portal = {
       enable = true;
       extraPortals = [pkgs.xdg-desktop-portal-gtk];
-      config.common.default = "gtk";
+      config.common.default = lib.mkDefault "gtk";
     };
 
     # V4L2 loopback — virtual camera device used by OBS's "Start Virtual Camera".

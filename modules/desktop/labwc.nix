@@ -37,11 +37,16 @@
       binPath = "/run/current-system/sw/bin/labwc";
     };
 
-    # XDG portal — wlr for screen capture, gtk for file chooser
+    # XDG portal — wlr for screen capture, gtk for file chooser.
+    # Per-desktop (labwc sets XDG_CURRENT_DESKTOP=labwc:wlroots, so
+    # labwc-portals.conf applies) plus a `common` fallback one step weaker
+    # than mkDefault: on a labwc-only machine (biene) it is the fallback as
+    # before; where niri is the primary session too (jens), niri's wins.
     xdg.portal = {
       enable = true;
       extraPortals = [pkgs.xdg-desktop-portal-wlr pkgs.xdg-desktop-portal-gtk];
-      config.common.default = ["wlr" "gtk"];
+      config.labwc.default = ["wlr" "gtk"];
+      config.common.default = lib.mkOverride 1100 ["wlr" "gtk"];
     };
 
     # Noctalia PAM service — required for the lock screen's PamContext authentication.

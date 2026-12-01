@@ -7,7 +7,11 @@
   lib,
   osConfig,
   ...
-}: {
+}: let
+  otherSession =
+    ((osConfig.clanarchy.desktop ? niri) && osConfig.clanarchy.desktop.niri.enable)
+    || ((osConfig.clanarchy.desktop ? umbriel) && osConfig.clanarchy.desktop.umbriel.enable);
+in {
   imports = [./noctalia-hm.nix];
 
   # labwc window decoration colors — patches the active openbox theme with Stylix colors.
@@ -231,6 +235,16 @@
       '';
     executable = true;
   };
+
+  # kanshi is a graphical-session.target unit, so on a machine that also has
+  # another compositor session (jens: niri, Umbriel) it would start there too
+  # and re-apply labwc's output profile over that compositor's own. Run it
+  # only in a labwc session there. A labwc-only machine (biene) is unchanged.
+  systemd.user.services.kanshi.Service.ExecCondition = lib.mkIf otherSession "${
+    pkgs.writeShellScript "kanshi-only-on-labwc" ''
+      case "''${XDG_CURRENT_DESKTOP:-}" in *labwc*) exit 0 ;; *) exit 1 ;; esac
+    ''
+  }";
 
   # Display configuration via kanshi — labwc delegates output management to wlroots clients.
   services.kanshi = {
