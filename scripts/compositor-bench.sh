@@ -1,5 +1,5 @@
 # compositor-bench — resource measurement for the compositor trial on jens
-# (niri vs labwc vs Umbriel). Packaged with its dependencies by
+# (niri vs labwc vs Umbriel, plus Plasma Bigscreen). Packaged with its dependencies by
 # modules/desktop/compositor-bench.nix; procedure in
 # docs/guides/compositor-trial.md.
 #
@@ -21,7 +21,7 @@
 # Per scenario: CPU % and PSS per process group (compositor, shell, portals,
 # xwayland, session manager = UWSM, helpers) and mean power per RAPL domain
 # (package; on Intel also core and uncore/iGPU). Writes one JSON per run to
-# ~user/compositor-bench/<desktop>-<timestamp>.json, plus the Wayland global
+# ~user/.local/share/compositor-bench/<desktop>-<timestamp>.json, plus the Wayland global
 # list (wayland-info) and portal interfaces for the feature matrix.
 
 user="${1:-lgo}"
@@ -53,7 +53,10 @@ desktop="$(systemctl --user -M "$user@" show-environment | sed -n 's/^XDG_CURREN
 }
 tag="$(printf '%s' "$desktop" | cut -d: -f1 | tr '[:upper:]' '[:lower:]')"
 
-outdir="$home/compositor-bench"
+# ~/.local/share, not ~/compositor-bench: on an impermanence machine (jens)
+# $HOME is rolled back at boot and only listed directories survive. The first
+# round's niri/labwc/Umbriel JSONs were lost to exactly that (2026-12-02).
+outdir="$home/.local/share/compositor-bench"
 mkdir -p "$outdir"
 chown "$user:" "$outdir"
 ts="$(date +%Y%m%dT%H%M%S)"
@@ -74,8 +77,8 @@ group_of() {
   local comm cmd
   comm="$(cat "/proc/$1/comm" 2>/dev/null)" || return 1
   case "$comm" in
-    niri | labwc | umbriel | .umbriel-wrappe*) echo compositor ;;
-    noctalia | .noctalia-wrapp*) echo shell ;;
+    niri | labwc | umbriel | .umbriel-wrappe* | kwin_wayland* | .kwin_wayland*) echo compositor ;;
+    noctalia | .noctalia-wrapp* | plasmashell | .plasmashell-wr*) echo shell ;;
     xdg-desktop-por* | .xdg-desktop-p*) echo portals ;;
     Xwayland | xwayland-satell*) echo xwayland ;;
     kanshi | swayidle | oniri) echo helpers ;;
@@ -176,6 +179,12 @@ stop_load() { systemctl --user -M "$user@" stop bench-load.service 2>/dev/null |
 #   Noctalia  — honours logind idle inhibitors, so hold one.
 # Each measured window also records the panel's power state (wlopm), so a
 # run with the screen off is visible in the JSON instead of looking normal.
+# Power profile: every run on "balanced". Plasma's powerdevil set
+# "performance" on AC for the first Bigscreen run while niri ran balanced, so
+# its package watts did not compare. Set it, restore it on exit.
+profile_before="$(powerprofilesctl get 2>/dev/null || true)"
+[ -z "$profile_before" ] || powerprofilesctl set balanced
+
 swayidle_was_active=0
 if systemctl --user -M "$user@" is-active --quiet swayidle.service; then
   swayidle_was_active=1
@@ -187,6 +196,7 @@ cleanup() {
   stop_load
   kill "$inhibit_pid" 2>/dev/null || true
   [ "$swayidle_was_active" = 0 ] || systemctl --user -M "$user@" start swayidle.service || true
+  [ -z "$profile_before" ] || powerprofilesctl set "$profile_before" || true
 }
 trap cleanup EXIT
 
