@@ -389,7 +389,24 @@
       # command rather than a container, and service-modules/pkgs/comfyui
       # for why it is a derivation rather than a pinned image.
       ####################################################################
-      comfyuiPkg = pkgs.callPackage ../pkgs/comfyui {};
+      #
+      # PINNED to the nixpkgs ernst ran before the 2026-11-30 update. Since
+      # then the ROCm torch is in cache.nixos.org but its runtime dependency
+      # aotriton (several GB) is not, so every deploy of ernst compiled it
+      # for hours (aborted 2026-12-02). With this pin ComfyUI's closure is
+      # byte-identical to the one already in ernst's store and nothing
+      # builds. Same package expression (../pkgs/comfyui), older python set.
+      # REMOVE once `nix path-info --store https://cache.nixos.org` finds the
+      # current aotriton, or once a deploy may compile it overnight.
+      comfyuiNixpkgs =
+        import (builtins.fetchTarball {
+          url = "https://releases.nixos.org/nixos/unstable/nixos-26.11pre1125864.2786a2a72088/nixexprs.tar.xz";
+          sha256 = "0m3pwjx19c3zq3cjk403aj43d1363lhp25wz9gs8ghis2x4000d4";
+        }) {
+          inherit (pkgs.stdenv.hostPlatform) system;
+          config.allowUnfree = true;
+        };
+      comfyuiPkg = comfyuiNixpkgs.callPackage ../pkgs/comfyui {};
 
       # ── ONE MODEL STORE, TWO NAMING CONVENTIONS, NO SECOND FETCHER ────
       #
