@@ -108,6 +108,10 @@
       };
       mouse.sensitivity = ucfg.input.pointerSpeed;
       touch.map_to_output = "eDP-1";
+      # The pen too: unmapped it spans the whole layout, which a 90°
+      # rotation turns sideways — the pen drifted on jens once
+      # umbriel-autorotate rotated the panel (2026-12-02).
+      tablet.map_to_output = "eDP-1";
     };
 
     appearance = {
