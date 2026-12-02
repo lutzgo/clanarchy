@@ -85,7 +85,7 @@ domain (`package-0`, `core`, `uncore` = iGPU). The groups are compositor,
 shell, portals, xwayland, helpers, and session-manager. Session-manager is
 UWSM and is reported separately, so it does not count against niri or labwc.
 
-Results land in `~lgo/compositor-bench/<desktop>-<timestamp>.json`, together
+Results land in `~lgo/.local/share/compositor-bench/<desktop>-<timestamp>.json` (persisted; plain `~/compositor-bench` was wiped by the impermanence rollback), together
 with the session's Wayland globals (`wayland-info`) and portal interfaces.
 Repeat for each session, logging out and back in between.
 

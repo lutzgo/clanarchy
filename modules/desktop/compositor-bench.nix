@@ -20,6 +20,7 @@
         systemd # systemd-run, systemctl, busctl
         brightnessctl
         wlopm # panel power state per window
+        power-profiles-daemon # powerprofilesctl: every run on "balanced"
       ];
       text = builtins.readFile ../../scripts/compositor-bench.sh;
     })
