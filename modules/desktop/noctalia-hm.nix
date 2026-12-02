@@ -20,11 +20,14 @@
   # find out at RUN time which compositor it is talking to. A single-session
   # machine keeps the literal commands below, byte for byte.
   multiSession = lib.count (x: x) [isNiri isLabwc isUmbriel] > 1;
+  # Absolute, like every swayidle command: its unit's PATH carries bash and
+  # little else, so a bare `niri` / `loginctl` is "command not found".
+  niriMsg = "${lib.optionalString isNiri "${osConfig.programs.niri.package}/bin/"}niri msg";
   monitorPower = pkgs.writeShellScript "monitor-power" ''
     # $1: off | on.  niri powers outputs back on by itself at the first input,
     # so it has no "on" branch.
     case "''${XDG_CURRENT_DESKTOP:-}" in
-      *niri*)    if [ "$1" = off ]; then exec niri msg action power-off-monitors; fi ;;
+      *niri*)    if [ "$1" = off ]; then exec ${niriMsg} action power-off-monitors; fi ;;
       *Umbriel*) exec ${lib.optionalString isUmbriel "${osConfig.programs.umbriel.package}/bin/"}umbriel msg dpms-"$1" ;;
       *)         exec ${pkgs.wlopm}/bin/wlopm --"$1" '*' ;;
     esac
@@ -812,7 +815,11 @@ in {
     timeouts = [
       {
         timeout = 300;
-        command = "loginctl lock-session";
+        # Absolute: the HM swayidle unit runs its commands with a PATH that
+        # has bash and little else, so bare `loginctl` failed with "command
+        # not found" on every idle timeout (64× in jens' journal, found
+        # 2026-12-02) and this lock never happened.
+        command = "${pkgs.systemd}/bin/loginctl lock-session";
       }
       (
         if multiSession
@@ -826,7 +833,7 @@ in {
             timeout = 330;
             command =
               if isNiri
-              then "niri msg action power-off-monitors"
+              then "${niriMsg} action power-off-monitors"
               else "${pkgs.wlopm}/bin/wlopm --off '*'";
           }
           // lib.optionalAttrs isLabwc {

@@ -122,6 +122,12 @@ in {
       niriUnit = "graphical-session.target";
       extraArgs = ["--monitor" cfg.autoRotate.output];
     };
+    # graphical-session.target is reached by EVERY session, not just niri's:
+    # on jens (compositor trial, also labwc and Umbriel) iio-niri started
+    # there, found no niri, and sat in the failed list. niri sets exactly
+    # this value, under UWSM and without it.
+    systemd.user.services.iio-niri.unitConfig.ConditionEnvironment =
+      lib.mkIf cfg.autoRotate.enable "XDG_CURRENT_DESKTOP=niri";
 
     programs.niri.package = lib.mkIf cfg.gestures.enable niriTablet;
   };

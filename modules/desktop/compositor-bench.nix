@@ -19,6 +19,7 @@
         wayland-utils # wayland-info
         systemd # systemd-run, systemctl, busctl
         brightnessctl
+        wlopm # panel power state per window
       ];
       text = builtins.readFile ../../scripts/compositor-bench.sh;
     })
