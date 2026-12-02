@@ -128,7 +128,7 @@ measure() {
   e1="$(rapl_read)"
   after="$(snapshot)"
   p1="$(panel_power)"
-  [ "$p0 $p1" = "on on" ] || echo "  WARNING: panel was $p0 → $p1 during this window" >&2
+  case "$p0 $p1" in "on on" | "drm:on drm:on") ;; *) false ;; esac || echo "  WARNING: panel was $p0 → $p1 during this window" >&2
 
   local cpu pss power
   cpu="$(join <(sort -k1,1 <<<"$before") <(sort -k1,1 <<<"$after") |
@@ -194,10 +194,17 @@ WLOPM="$(command -v wlopm)"
 # If the panel already went dark before the run, wake it (needs
 # wlr-output-power-management; harmless where the compositor lacks it).
 in_session --pipe --wait -- "$WLOPM" --on '*' >/dev/null 2>&1 || true
-# "on" / "off" / "unknown" for the internal panel, asked inside the session.
+# "on" / "off" for the internal panel. Asked inside the session through
+# wlr-output-power-management (wlopm); a compositor without that protocol
+# (Umbriel 0.1.0) gets the kernel's view instead: the connector's DPMS state,
+# prefixed "drm:" so the two sources stay distinguishable in the JSON.
 panel_power() {
   local st
   st="$(in_session --pipe --wait -- "$WLOPM" 2>/dev/null | awk '$1 == "eDP-1" {print $2}')"
+  if [ -z "$st" ]; then
+    st="$(cat /sys/class/drm/card*-eDP-1/dpms 2>/dev/null | head -1 | tr '[:upper:]' '[:lower:]')"
+    st="${st:+drm:$st}"
+  fi
   echo "${st:-unknown}"
 }
 
@@ -211,7 +218,7 @@ ctx="$(jq -n \
   --arg niri "$(niri --version 2>/dev/null)" \
   --arg labwc "$(labwc --version 2>/dev/null | head -1)" \
   --arg umbriel "$(umbriel --version 2>/dev/null | head -1)" \
-  --arg noctalia "$(noctalia --version 2>&1 | head -1)" \
+  --arg noctalia "$(readlink -f "/etc/profiles/per-user/$user/bin/noctalia" | cut -d/ -f4 | cut -d- -f2-)" \
   --argjson reps "$reps" --argjson secs "$secs" \
   '{desktop: $desktop, host: $host, kernel: $kernel, on_ac: $ac,
     brightness: $brightness, power_profile: $profile,
