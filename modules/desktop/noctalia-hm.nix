@@ -15,6 +15,7 @@
   isNiri = (osConfig.clanarchy.desktop ? niri) && osConfig.clanarchy.desktop.niri.enable;
   isLabwc = (osConfig.clanarchy.desktop ? labwc) && osConfig.clanarchy.desktop.labwc.enable;
   isUmbriel = (osConfig.clanarchy.desktop ? umbriel) && osConfig.clanarchy.desktop.umbriel.enable;
+  isConvertible = (osConfig.clanarchy.hardware ? convertible) && osConfig.clanarchy.hardware.convertible.enable;
   # More than one compositor session on this machine (jens, for the Umbriel
   # trial). swayidle is one unit for all of them, so whatever it runs has to
   # find out at RUN time which compositor it is talking to. A single-session
@@ -285,7 +286,7 @@ in {
             # the left only.
             start = ["session" "workspaces" "group:g2" "spacer" "active_window"];
             center = ["launcher" "clock" "keybinds"];
-            end = ["group:g1" "tray" "battery"] ++ lib.optional (aiWidgets != []) "group:g3";
+            end = ["group:g1"] ++ lib.optional isConvertible "osk" ++ ["tray" "battery"] ++ lib.optional (aiWidgets != []) "group:g3";
 
             # TOML `[[bar.default.capsule_group]]` — an ARRAY of tables, so a
             # Nix list of attrsets. Order in the list is order on the bar.
@@ -432,7 +433,24 @@ in {
               widget_5.type = "alexander/screen-toolkit:widget";
             }
             // lib.optionalAttrs hasOpencode {opencode.type = "weinguyen/opencode-companion:widget";}
-            // lib.optionalAttrs hasMimir {mimir.type = "alexander/mimir:status";};
+            // lib.optionalAttrs hasMimir {mimir.type = "alexander/mimir:status";}
+            # On-screen keyboard toggle for touch use: in tablet mode the
+            # hardware keyboard (and Mod+O) is folded away, and wvkbd itself
+            # has no close key. SIGRTMIN toggles a running wvkbd's
+            # visibility; with none running, start the tablet-mode service
+            # (modules/hardware/convertible.nix). Validated with `noctalia
+            # config validate`: custom_button takes `glyph` and `actions`.
+            // lib.optionalAttrs isConvertible {
+              osk = {
+                type = "custom_button";
+                glyph = "keyboard";
+                tooltip = "On-screen keyboard";
+                actions.left = "exec ${pkgs.writeShellScript "osk-toggle" ''
+                  ${pkgs.procps}/bin/pkill -RTMIN -x wvkbd-mobintl ||
+                    exec ${pkgs.systemd}/bin/systemctl --user start osk-wvkbd.service
+                ''}";
+              };
+            };
 
           calendar = lib.mkIf isLgo {
             enabled = true;
