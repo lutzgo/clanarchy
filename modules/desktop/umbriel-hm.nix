@@ -324,6 +324,9 @@
   };
 
   raw = (pkgs.formats.toml {}).generate "umbriel-config.toml" settings;
+  conv = osConfig.clanarchy.hardware.convertible;
+  rotate = (osConfig.clanarchy.hardware ? convertible) && conv.enable && conv.autoRotate.enable;
+  rotateOutput = conv.autoRotate.output;
 in {
   imports = [./noctalia-hm.nix];
 
@@ -345,6 +348,40 @@ in {
       };
       Service = {
         ExecStart = noctalia;
+        Restart = "on-failure";
+        RestartSec = 2;
+      };
+      Install.WantedBy = ["umbriel-session.target"];
+    };
+
+    # Auto-rotation, Umbriel's counterpart of iio-niri (convertible.nix):
+    # Umbriel has no sensor integration, but its output transform can be set
+    # at runtime (`umbriel config set`, an override that lasts until the
+    # compositor exits). monitor-sensor (iio-sensor-proxy) prints the initial
+    # orientation and every change; the mapping is iio-niri's default, so both
+    # sessions turn the same way. stdbuf: monitor-sensor's stdout is a pipe
+    # here, and block buffering would delay every rotation.
+    systemd.user.services.umbriel-autorotate = lib.mkIf rotate {
+      Unit = {
+        Description = "Rotate eDP with the accelerometer (Umbriel session)";
+        PartOf = ["umbriel-session.target"];
+        After = ["umbriel.service"];
+      };
+      Service = {
+        ExecStart = "${pkgs.writeShellScript "umbriel-autorotate" ''
+          ${pkgs.coreutils}/bin/stdbuf -oL ${pkgs.iio-sensor-proxy}/bin/monitor-sensor --accel |
+            while IFS= read -r line; do
+              case "$line" in
+                *normal*) t=normal ;;
+                *left-up*) t=90 ;;
+                *right-up*) t=270 ;;
+                *bottom-up*) t=180 ;;
+                *) continue ;;
+              esac
+              ${umbriel}/bin/umbriel config set output.${rotateOutput}.transform "$t" ||
+                echo "umbriel-autorotate: could not set $t" >&2
+            done
+        ''}";
         Restart = "on-failure";
         RestartSec = 2;
       };

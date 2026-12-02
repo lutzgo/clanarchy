@@ -31,6 +31,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }: let
   cfg = config.clanarchy.desktop.umbriel;
@@ -60,6 +61,28 @@ in {
     # InputCapture from umbriel, the rest from gtk). That file is
     # desktop-specific, so it does not touch the niri/labwc portal choice.
     programs.umbriel.enable = true;
+
+    # ...but that file leaves gaps a niri session does not have: no Secret
+    # (Flatpak apps' passwords), no Background (apps asking to run in the
+    # background / autostart). Found by the compositor bench on jens: the
+    # Umbriel session's portal listed neither. This file in /etc/xdg wins
+    # over the package's copy, so it restates the package's lines and adds
+    # the same routing nixpkgs' niri module uses: Secret to gnome-keyring,
+    # Background to the GNOME backend. RemoteDesktop stays absent — GNOME's
+    # needs Mutter, which no wlroots compositor provides.
+    xdg.portal.extraPortals = [pkgs.xdg-desktop-portal-gnome];
+    xdg.portal.config.umbriel =
+      {
+        default = ["umbriel" "gtk"];
+        # Luciole's chooser when installed, gtk's otherwise (package line).
+        "org.freedesktop.impl.portal.FileChooser" = ["luciole" "gtk"];
+        "org.freedesktop.impl.portal.Background" = ["gnome"];
+        "org.freedesktop.impl.portal.Access" = ["gtk"];
+        "org.freedesktop.impl.portal.Notification" = ["gtk"];
+      }
+      // lib.optionalAttrs config.services.gnome.gnome-keyring.enable {
+        "org.freedesktop.impl.portal.Secret" = ["gnome-keyring"];
+      };
 
     # Noctalia lock screen: its PamContext needs a dedicated PAM service.
     # Fingerprint as on niri (niri.nix sets fprintAuth on the same service
