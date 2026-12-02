@@ -186,16 +186,16 @@
         # Focus / move (niri: H/L columns, J/K workspaces)
         "Mod+H" = "window-focus-left";
         "Mod+L" = "window-focus-right";
-        "Mod+J" = "window-focus-down";
-        "Mod+K" = "window-focus-up";
+        "Mod+J" = "workspace-next";
+        "Mod+K" = "workspace-previous";
         "Mod+Left" = "window-focus-left";
         "Mod+Right" = "window-focus-right";
         "Mod+Down" = "window-focus-down";
         "Mod+Up" = "window-focus-up";
         "Mod+Shift+H" = "column-move-left";
         "Mod+Shift+L" = "column-move-right";
-        "Mod+Shift+J" = "window-move-down";
-        "Mod+Shift+K" = "window-move-up";
+        "Mod+Shift+J" = "window-move-to-workspace-next";
+        "Mod+Shift+K" = "window-move-to-workspace-previous";
         "Mod+Ctrl+H" = "output-focus-left";
         "Mod+Ctrl+L" = "output-focus-right";
         "Mod+Ctrl+K" = "output-focus-up";
