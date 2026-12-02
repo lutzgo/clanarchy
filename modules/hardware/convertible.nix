@@ -106,6 +106,72 @@ in {
     # on this same option.
     environment.systemPackages = [pkgs.wvkbd];
 
+    # ── The OSK follows tablet mode ───────────────────────────────────────
+    # Folding the keyboard away brings wvkbd up, unfolding takes it down.
+    # Not tied to a focused text field: that needs an OSK that is an input
+    # method, and on 2026-12-02 neither worked here — squeekboard does not
+    # build with the current rustc (and is not cached), stevia ran under
+    # Umbriel but never appeared. Mod+O stays a manual toggle.
+    #
+    # The switch is whichever input device reports SW_TABLET_MODE (bit 1 of
+    # its `sw` capabilities; gpio-keys on the Framework 12), read by the
+    # user via the `input` group. Plasma has its own OSK handling: skipped
+    # there.
+    home-manager.sharedModules = [
+      ({pkgs, ...}: let
+        sc = "${pkgs.systemd}/bin/systemctl --user";
+        watch = pkgs.writeShellScript "tablet-mode-osk" ''
+          dev=
+          for d in /sys/class/input/event*; do
+            read -r caps 2>/dev/null <"$d/device/capabilities/sw" || continue
+            if (( 0x''${caps##* } & 2 )); then dev=/dev/input/''${d##*/}; break; fi
+          done
+          [ -n "$dev" ] || { echo "no SW_TABLET_MODE device" >&2; exit 0; }
+          apply() { if [ "$1" = 1 ]; then ${sc} start osk-wvkbd.service; else ${sc} stop osk-wvkbd.service; fi; }
+          # evtest --query exits 10 when the switch is set.
+          ${pkgs.evtest}/bin/evtest --query "$dev" EV_SW SW_TABLET_MODE
+          if [ $? = 10 ]; then apply 1; else apply 0; fi
+          ${pkgs.coreutils}/bin/stdbuf -oL ${pkgs.libinput}/bin/libinput debug-events --device "$dev" |
+            while IFS= read -r line; do
+              case "$line" in
+                *"switch tablet-mode state 1"*) apply 1 ;;
+                *"switch tablet-mode state 0"*) apply 0 ;;
+              esac
+            done
+        '';
+        notKde = pkgs.writeShellScript "session-is-not-kde" ''
+          case "$(${sc} show-environment | ${pkgs.gnused}/bin/sed -n 's/^XDG_CURRENT_DESKTOP=//p')" in
+            *KDE*) exit 1 ;;
+            *) exit 0 ;;
+          esac
+        '';
+      in {
+        systemd.user.services.tablet-mode-osk = {
+          Unit = {
+            Description = "Show the on-screen keyboard in tablet mode";
+            PartOf = ["graphical-session.target"];
+            After = ["graphical-session.target"];
+          };
+          Service = {
+            ExecCondition = "${notKde}";
+            ExecStart = "${watch}";
+            ExecStopPost = "${sc} stop osk-wvkbd.service";
+            Restart = "on-failure";
+            RestartSec = 2;
+          };
+          Install.WantedBy = ["graphical-session.target"];
+        };
+        # -L/-H: height in landscape/portrait, as the Mod+O binds use.
+        systemd.user.services.osk-wvkbd = {
+          Unit = {
+            Description = "wvkbd on-screen keyboard (tablet mode)";
+            PartOf = ["graphical-session.target"];
+          };
+          Service.ExecStart = "${pkgs.wvkbd}/bin/wvkbd-mobintl -L 250 -H 500";
+        };
+      })
+    ];
+
     # Auto-rotation. nixpkgs' module runs `iio-niri listen` as a user service
     # bound to `niriUnit`. Its default, niri.service, is the unit niri's own
     # session script starts; this fleet starts niri through UWSM instead,
