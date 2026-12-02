@@ -30,7 +30,10 @@
     enable = true;
     user = "lgo";
     # The .desktop Exec line, not the session name — see the option docs.
-    command = "uwsm start -F -- /run/current-system/sw/bin/niri-session";
+    # Umbriel since 2026-12-02 (compositor trial): its own start-umbriel,
+    # no UWSM (modules/desktop/umbriel.nix). Was
+    # `uwsm start -F -- /run/current-system/sw/bin/niri-session`.
+    command = "${config.programs.umbriel.package}/bin/start-umbriel";
   };
 
   # DNS: no global `networking.search` — see modules/networking/resolved.nix
@@ -89,7 +92,8 @@
     # COMPOSITOR TRIAL (2026-12): labwc and Umbriel as extra greeter sessions
     # beside niri, to measure all three on the same hardware and decide
     # whether Umbriel can replace both niri and labwc. niri stays the
-    # inventory role and the autologin session. Procedure and results:
+    # inventory role; the autologin starts Umbriel (singlePasswordBoot
+    # above). Procedure and results:
     # docs/guides/compositor-trial.md. Remove these two imports and the
     # block below to end the trial.
     ../../modules/desktop/labwc.nix

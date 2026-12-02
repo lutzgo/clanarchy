@@ -75,6 +75,11 @@
           };
         # An empty submit is how a fingerprint login starts (as on regreet).
         auth.allow_empty_password = config.services.fprintd.enable;
+        # Scale before the first sync, too. Without it the greeter picked its
+        # own (too large on jens' 186-PPI panel) until Noctalia had synced
+        # `[output] scales` into sync.toml. greeter.toml wins over sync.toml,
+        # so this is the value from then on as well.
+        output.scale = config.clanarchy.display.scale;
       };
       cursorTheme = lib.mkIf (config ? stylix && config.stylix.cursor != null) {
         inherit (config.stylix.cursor) name package;
