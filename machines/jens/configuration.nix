@@ -95,6 +95,8 @@
     ../../modules/desktop/labwc.nix
     ../../modules/desktop/umbriel.nix
     ../../modules/desktop/compositor-bench.nix
+    # Plasma Bigscreen as a fifth session (TV shell, tested on the laptop).
+    ../../modules/desktop/plasma-bigscreen-trial.nix
   ];
   clanarchy.desktop.niri.gaps = 10;
 
