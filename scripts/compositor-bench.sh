@@ -118,7 +118,8 @@ hz="$(getconf CLK_TCK 2>/dev/null || echo 100)"
 
 # One measured window → a JSON object on stdout.
 measure() {
-  local before after e0 e1 t0 t1
+  local before after e0 e1 t0 t1 p0 p1
+  p0="$(panel_power)"
   before="$(snapshot)"
   e0="$(rapl_read)"
   t0="$(date +%s.%N)"
@@ -126,6 +127,8 @@ measure() {
   t1="$(date +%s.%N)"
   e1="$(rapl_read)"
   after="$(snapshot)"
+  p1="$(panel_power)"
+  [ "$p0 $p1" = "on on" ] || echo "  WARNING: panel was $p0 → $p1 during this window" >&2
 
   local cpu pss power
   cpu="$(join <(sort -k1,1 <<<"$before") <(sort -k1,1 <<<"$after") |
@@ -141,7 +144,8 @@ measure() {
       printf "%s %.3f\n", $1, d / 1e6 / dt }' |
     jq -R -s 'split("\n") | map(select(length > 0) | split(" ") | {(.[0]): (.[1] | tonumber)}) | add // {}')"
   jq -n --argjson cpu "$cpu" --argjson pss "$pss" --argjson w "$power" \
-    '{cpu_percent: $cpu, pss_mib: $pss, watts: $w}'
+    --arg p0 "$p0" --arg p1 "$p1" \
+    '{cpu_percent: $cpu, pss_mib: $pss, watts: $w, panel: [$p0, $p1]}'
 }
 
 start_load() {
@@ -161,7 +165,41 @@ start_load() {
   esac
 }
 stop_load() { systemctl --user -M "$user@" stop bench-load.service 2>/dev/null || true; }
-trap stop_load EXIT
+
+# ── Keep the screen on for the whole run ───────────────────────────────────
+# Nobody touches the machine for ~17 min, so without this the idle chain
+# fires mid-run: swayidle powers the panel off at 330 s and it stays off
+# until input — the compositor then draws nothing and the run measures a
+# dark screen (labwc's first run, 2026-12-02: 0 % compositor CPU, 0 W iGPU
+# during the terminal flood). Two idle sources, two switches:
+#   swayidle  — stopped for the run, started again on exit if it was running;
+#   Noctalia  — honours logind idle inhibitors, so hold one.
+# Each measured window also records the panel's power state (wlopm), so a
+# run with the screen off is visible in the JSON instead of looking normal.
+swayidle_was_active=0
+if systemctl --user -M "$user@" is-active --quiet swayidle.service; then
+  swayidle_was_active=1
+  systemctl --user -M "$user@" stop swayidle.service
+fi
+systemd-inhibit --what=idle --who=compositor-bench --why="measuring" sleep infinity &
+inhibit_pid=$!
+cleanup() {
+  stop_load
+  kill "$inhibit_pid" 2>/dev/null || true
+  [ "$swayidle_was_active" = 0 ] || systemctl --user -M "$user@" start swayidle.service || true
+}
+trap cleanup EXIT
+
+WLOPM="$(command -v wlopm)"
+# If the panel already went dark before the run, wake it (needs
+# wlr-output-power-management; harmless where the compositor lacks it).
+in_session --pipe --wait -- "$WLOPM" --on '*' >/dev/null 2>&1 || true
+# "on" / "off" / "unknown" for the internal panel, asked inside the session.
+panel_power() {
+  local st
+  st="$(in_session --pipe --wait -- "$WLOPM" 2>/dev/null | awk '$1 == "eDP-1" {print $2}')"
+  echo "${st:-unknown}"
+}
 
 # ── Context: what was measured, under which conditions ─────────────────────
 ac="$(cat /sys/class/power_supply/A*/online 2>/dev/null | head -1)"
@@ -173,7 +211,7 @@ ctx="$(jq -n \
   --arg niri "$(niri --version 2>/dev/null)" \
   --arg labwc "$(labwc --version 2>/dev/null | head -1)" \
   --arg umbriel "$(umbriel --version 2>/dev/null | head -1)" \
-  --arg noctalia "$(noctalia --version 2>/dev/null | head -1)" \
+  --arg noctalia "$(noctalia --version 2>&1 | head -1)" \
   --argjson reps "$reps" --argjson secs "$secs" \
   '{desktop: $desktop, host: $host, kernel: $kernel, on_ac: $ac,
     brightness: $brightness, power_profile: $profile,
