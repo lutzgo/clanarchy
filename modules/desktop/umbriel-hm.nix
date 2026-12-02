@@ -99,6 +99,12 @@
         natural_scroll = true;
         disable_while_typing = true;
         sensitivity = ucfg.input.pointerSpeed;
+        # Explicit, as niri behaves: the ZSA Voyager registers a "Touchpad"
+        # and a mouse of its own, and on jens it comes and goes with the dock
+        # (folding into tablet mode unplugs it). Both touchpad dropouts in
+        # the trial followed such a re-plug. Suspected, not proven — the
+        # schema gives this option no default.
+        disable_on_external_mouse = false;
       };
       mouse.sensitivity = ucfg.input.pointerSpeed;
       touch.map_to_output = "eDP-1";
