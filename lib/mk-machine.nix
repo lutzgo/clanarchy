@@ -54,8 +54,8 @@
     # Convertible / 2-in-1 hardware (jens). Same pattern as zsa.nix above:
     # declares `clanarchy.hardware.convertible` and guards its body on it, so
     # it is inert on the clamshells. It has to be fleet-wide rather than
-    # jens-only because modules/desktop/niri-hm.nix reads the option to decide
-    # whether to bind the on-screen keyboard, and that module is shared.
+    # jens-only because modules/desktop/umbriel-hm.nix reads the option to
+    # decide whether to bind the on-screen keyboard, and that module is shared.
     ../modules/hardware/convertible.nix
     ../modules/virtualisation.nix
     # Declarative containers for both tiers, plus the checks over whatever a

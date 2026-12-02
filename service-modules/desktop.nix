@@ -8,56 +8,28 @@
 # is imported and enabled.
 #
 # Roles:
-#   niri   — Niri Wayland compositor, UWSM, Noctalia, regreet
-#   labwc  — labwc stacking Wayland compositor, UWSM, Noctalia, regreet
-#   kde    — KDE Plasma 6 with SDDM
+#   umbriel — Umbriel Wayland compositor with the Noctalia shell and
+#             noctalia-greeter, in one of three flavours (keyboard, mouse,
+#             touch — see modules/desktop/umbriel.nix)
+#   kde     — KDE Plasma 6 with SDDM
+#
+# niri and labwc were roles here until 2026-12, when Umbriel replaced both
+# (docs/architecture/decisions.md).
 #
 {
   _class = "clan.service";
   manifest.name = "@clanarchy/desktop";
-  manifest.description = "Assign each machine a desktop environment (niri, labwc, kde).";
+  manifest.description = "Assign each machine a desktop environment (Umbriel in a flavour, or KDE).";
   manifest.readme = builtins.readFile ./desktop.md;
 
-  roles.niri = {
-    description = "Niri Wayland compositor with UWSM session management and Noctalia shell.";
+  roles.umbriel = {
+    description = "Umbriel Wayland compositor with the Noctalia shell, keyboard-, mouse- or touch-driven.";
     interface.options = {
-      display.scale = lib.mkOption {
-        type = lib.types.float;
-        default = 1.25;
-        description = "Output scale factor for the primary display (eDP-1).";
+      flavour = lib.mkOption {
+        type = lib.types.enum ["keyboard" "mouse" "touch"];
+        default = "keyboard";
+        description = "How the desktop is driven: keyboard (scrolling, niri binds), mouse (floating, title bars, dock) or touch (full-screen windows, edge swipes).";
       };
-      display.width = lib.mkOption {
-        type = lib.types.int;
-        default = 2256;
-        description = "Horizontal resolution of the primary display.";
-      };
-      display.height = lib.mkOption {
-        type = lib.types.int;
-        default = 1504;
-        description = "Vertical resolution of the primary display.";
-      };
-      input.pointerSpeed = lib.mkOption {
-        type = lib.types.float;
-        default = 0.4;
-        description = "Touchpad/pointer acceleration. Range: -1.0 (slowest) to 1.0 (fastest).";
-      };
-    };
-
-    perInstance = {settings, ...}: {
-      nixosModule = {...}: {
-        imports = [../modules/desktop/niri.nix];
-        clanarchy.desktop.niri.enable = true;
-        clanarchy.desktop.niri.display.scale = settings.display.scale;
-        clanarchy.desktop.niri.display.resolution.width = settings.display.width;
-        clanarchy.desktop.niri.display.resolution.height = settings.display.height;
-        clanarchy.desktop.niri.input.pointerSpeed = settings.input.pointerSpeed;
-      };
-    };
-  };
-
-  roles.labwc = {
-    description = "labwc stacking Wayland compositor with UWSM session management and Noctalia shell.";
-    interface.options = {
       display.scale = lib.mkOption {
         type = lib.types.float;
         default = 1.25;
@@ -65,6 +37,7 @@
       };
       input.pointerSpeed = lib.mkOption {
         type = lib.types.float;
+        # 0.4, as the niri and labwc roles had — the feel every machine has.
         default = 0.4;
         description = "Touchpad/pointer acceleration. Range: -1.0 (slowest) to 1.0 (fastest).";
       };
@@ -72,10 +45,13 @@
 
     perInstance = {settings, ...}: {
       nixosModule = {...}: {
-        imports = [../modules/desktop/labwc.nix];
-        clanarchy.desktop.labwc.enable = true;
-        clanarchy.desktop.labwc.display.scale = settings.display.scale;
-        clanarchy.desktop.labwc.input.pointerSpeed = settings.input.pointerSpeed;
+        imports = [../modules/desktop/umbriel.nix];
+        clanarchy.desktop.umbriel = {
+          enable = true;
+          inherit (settings) flavour;
+          display.scale = settings.display.scale;
+          input.pointerSpeed = settings.input.pointerSpeed;
+        };
       };
     };
   };

@@ -1,6 +1,6 @@
 # Noctalia configuration
 
-Noctalia is the desktop shell on the Niri and labwc machines (miralda, jens,
+Noctalia is the desktop shell on the Umbriel machines (miralda, jens,
 biene): a native meson/C++ shell with a freeform TOML config and Luau plugins.
 
 ## Where the configuration lives

@@ -9,11 +9,10 @@
 #
 # Boot flow:
 #   power on → SDDM auto-logs `deck` → gamescope-session → Steam Big Picture
-#   "Switch to Desktop" → SDDM → niri (UWSM) + Noctalia
+#   "Switch to Desktop" → SDDM → Umbriel (touch flavour) + Noctalia
 #
-# The niri desktop itself (niri, UWSM, Noctalia, pipewire, fonts) is the
-# inventory `desktop` service's niri role, as on jens and miralda. SDDM is
-# Jovian's.
+# The desktop itself (Umbriel, Noctalia, pipewire, fonts) is the inventory
+# `desktop` service's umbriel role, as on jens and miralda. SDDM is Jovian's.
 # `programs.steam` + Proton-GE come from modules/gaming-common.nix.
 #
 {
@@ -28,9 +27,9 @@
       autoStart = true; # boot straight into Gaming Mode
       user = "deck"; # Jovian provisions the `deck` user
 
-      # "Switch to Desktop" lands in niri, through UWSM — the same session
-      # jens and miralda log into (niri-uwsm.desktop, from
-      # programs.uwsm.waylandCompositors in modules/desktop/niri.nix).
+      # "Switch to Desktop" lands in Umbriel — umbriel.desktop, the session
+      # programs.umbriel registers (modules/desktop/umbriel.nix). Until
+      # 2026-12 this was niri through UWSM (niri-uwsm).
       #
       # steamos-manager accepts any session FILE it can find under
       # $XDG_DATA_DIRS/wayland-sessions (session.rs, valid_desktop_sessions;
@@ -40,7 +39,7 @@
       #
       # This was Plasma, and before that Plasma Bigscreen, whose controller
       # input died in xdg-desktop-portal 1.22.1 (see docs/history.md).
-      desktopSession = "niri-uwsm";
+      desktopSession = "umbriel";
     };
 
     # Decky Loader — plugin manager for the Steam overlay.
@@ -54,9 +53,9 @@
 
   # Jovian owns the display manager on this machine: SDDM, auto-logging
   # `deck` into gamescope and back into whatever "Switch to Desktop" picked.
-  # The niri role's regreet (modules/desktop/desktop-common.nix) would be a
-  # second display manager fighting it for the seat.
-  services.displayManager.regreet.enable = lib.mkForce false;
+  # The desktop role's noctalia-greeter (modules/desktop/desktop-common.nix)
+  # would be a second display manager fighting it for the seat.
+  clanarchy.desktop.greeter = "none";
 
   # Every Jovian package below is reached through `pkgs.jovianPackages.*`, not
   # `pkgs.*`.  Jovian moved its whole package set into a `makeScope` namespace
@@ -112,9 +111,9 @@
     # Every registered session's .desktop file, on $XDG_DATA_DIRS — which is
     # where steamos-manager looks for valid desktop sessions (see
     # jovian.steam.desktopSession above). services.displayManager.sessionPackages
-    # (where programs.uwsm registers niri-uwsm.desktop) only reaches SDDM's
+    # (where programs.umbriel registers umbriel.desktop) only reaches SDDM's
     # own SessionDir, so without this jovian-setup-desktop-session fails with
-    # "Invalid desktop session niri-uwsm.desktop" on every boot.
+    # "Invalid desktop session …" on every boot (seen with niri-uwsm.desktop).
     config.services.displayManager.sessionData.desktops
 
     (pkgs.makeDesktopItem {
@@ -147,7 +146,7 @@
         gamescope|steamos|gaming)
           exec ${pkgs.jovianPackages.holo-session-selection}/bin/holo-session-select gamescope
           ;;
-        desktop|plasma|plasma-wayland|plasma-x11|bigscreen|niri)
+        desktop|plasma|plasma-wayland|plasma-x11|bigscreen|niri|umbriel)
           exec ${pkgs.jovianPackages.steamos-manager}/bin/steamosctl switch-to-desktop-mode
           ;;
         *)

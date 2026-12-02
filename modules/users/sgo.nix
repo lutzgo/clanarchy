@@ -5,7 +5,7 @@
   ...
 }: {
   options.clanarchy.users.sgo = {
-    enable = lib.mkEnableOption "sgo office user profile (Niri, LibreOffice, Thunderbird, Firefox)";
+    enable = lib.mkEnableOption "sgo office user profile (Umbriel, LibreOffice, Thunderbird, Firefox)";
     git = {
       name = lib.mkOption {
         type = lib.types.str;
@@ -19,8 +19,11 @@
   };
 
   config = lib.mkIf config.clanarchy.users.sgo.enable {
-    # Niri desktop — required for office use
-    clanarchy.desktop.niri.enable = lib.mkDefault true;
+    # The desktop, mouse-driven: floating windows, title bars, a dock.
+    clanarchy.desktop.umbriel = {
+      enable = lib.mkDefault true;
+      flavour = lib.mkDefault "mouse";
+    };
 
     users.users.sgo = {
       isNormalUser = true;

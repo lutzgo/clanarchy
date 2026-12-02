@@ -1,42 +1,44 @@
 # Plasma Bigscreen on the TV
 
-!!! failure "Bigscreen does not work in the container. It is parked and disabled."
+!!! success "Since 2026-12 Bigscreen runs natively — the second media mode beside Kodi"
 
-    The `bigscreen` mode builds, deploys and starts — and shows nothing. It
-    cannot be made to work inside a container, for a structural reason
-    described under [Why it cannot work](#why-it-cannot-work).
-    `clanarchy.roles.htpc.bigscreen.enable` is **off on ernst** and should stay
-    off; the TV runs the gamescope Steam session with Jellyfin Media Player.
+    `bigscreen` is an ordinary arm of the HTPC session wrapper
+    (`modules/roles/htpc.nix`), started with Plasma Bigscreen's own session
+    command, KWin pinned to the TV's card (`KWIN_DRM_DEVICES`). The Plasma
+    side is `modules/desktop/plasma-bigscreen.nix`: plasma6 without SDDM, the
+    QML modules Bigscreen's package lacks, DrKonqi defused, and Plasma's
+    environment shed from the other sessions. It worked as a plain session on
+    jens during the compositor trial (remote input from the phone included)
+    before it went to ernst.
 
-    The container and the session-switching machinery are kept, because both
-    are correct and every escape route reuses most of them. There are three,
-    listed under [Routes that would work](#routes-that-would-work).
+    **Everything below this box is the history of the nspawn container**,
+    which never showed a picture — a container has no seat for KWin. The
+    container module (`modules/desktop/bigscreen.nix`), the boot dispatcher
+    and the flag file are gone.
 
-!!! note "The version reasoning below is history"
-
-    This page was written with ernst on 26.05 (Plasma 6.6.6) and Bigscreen
-    available only from a second channel. Since #368 the host carries Plasma
-    6.8.2 and `kdePackages.plasma-bigscreen` 6.8.2 itself, so the two-generation
-    collision no longer applies. Whether Bigscreen could now run as a plain
-    session, as on birte, has not been tried.
-
-`ernst` carries the `htpc` role, which offers three living-room modes,
+`ernst` carries the `htpc` role, which offers four living-room modes,
 switchable at runtime:
 
-| Mode | What it is | Where it runs |
-|------|------------|---------------|
-| `gamescope` | Steam Big Picture | Host, stock nixpkgs — **what ernst runs** |
-| `plasma` | KDE Plasma 6 desktop | Host, stock nixpkgs |
-| `bigscreen` | Plasma Bigscreen | nspawn container — **does not work, not built** |
+| Mode | What it is |
+|------|------------|
+| `gamescope` | Steam Big Picture — gaming mode |
+| `kodi` | Kodi — media mode (the default) |
+| `bigscreen` | Plasma Bigscreen — media mode, the TV shell |
+| `desktop` | Umbriel + Noctalia, touch flavour |
 
-Switch between them from the couch account:
+Switch between them from the couch account (or the launchers and Kodi
+favourites listed in `service-modules/machine-type.md`):
 
 ```bash
-clanarchy-session-select gamescope    # or: plasma
+clanarchy-session-select gamescope    # or: kodi, bigscreen, desktop, logout
 ```
 
-The choice is written to `/var/lib/clanarchy-session/current`, persists across
-reboots, and is re-applied at boot by `clanarchy-htpc-boot.service`.
+The choice is written to `/var/lib/clanarchy-session/current` and persists
+across reboots; greetd's autologin runs the wrapper, which reads it.
+
+---
+
+## History: the nspawn container (2026-08 — 2026-12)
 
 ## The TV must be awake for the session to start
 
@@ -338,39 +340,25 @@ that lives only on disk. Kodi stores it in plaintext.
 ## Troubleshooting
 
 ```bash
-machinectl shell bigscreen                       # get a shell inside
-journalctl -M bigscreen -u plasma-bigscreen      # session log
-readlink -f /dev/clanarchy-bigscreen-card        # should be the dGPU's node
+clanarchy-session-select bigscreen           # as go, or over SSH
+journalctl -b _UID=$(id -u go) | tail        # the session's output, Plasma's included
+readlink -f /dev/dri/clanarchy-tv            # should be the dGPU's card node
 ```
-
-If the container fails to start with "Failed to clone
-/dev/clanarchy-bigscreen-card: No such file or directory", the udev rule has
-not fired. `clanarchy-bigscreen-drm-symlinks.service` exists to prevent exactly
-this, but a manual re-trigger is:
-
-```bash
-udevadm trigger --subsystem-match=drm --action=add
-```
-
-Both the display manager and the container want KMS on the same card, so only
-one may run. `clanarchy-session-select` stops one before starting the other; if
-things get out of step, `systemctl stop display-manager` then
-`systemctl start container@bigscreen`.
 
 ### The TV came up in Kodi when it should have been in Big Picture
 
 That is the crash-loop breaker, not a setting that got lost. A session that
 dies repeatedly — five unexpected starts within ten minutes — is demoted down
-`crashLoop.fallbackChain`, which on ernst is `kodi` then `plasma`. Kodi is
+`crashLoop.fallbackChain`, which on ernst is `kodi` then `desktop`. Kodi is
 first because it is measured cheaper on VRAM (326 MiB against Big Picture's
 ~1350), so it is the mode most likely to survive whatever killed the session.
 
 What happened, and why:
 
 ```bash
-# The session's own output. NOT the journal — the wrapper runs under SDDM,
-# so its stderr lands here and `journalctl -t clanarchy-session` is empty.
-tail ~go/.local/share/sddm/wayland-session.log
+# The session's own output (greetd hands it to the journal; under SDDM,
+# before 2026-12, it went to ~go/.local/share/sddm/wayland-session.log).
+journalctl -b _UID=$(id -u go) | grep clanarchy-session
 
 cat /run/clanarchy-session/breaker-note   # one line: when, which mode, how many
 cat /var/lib/clanarchy-session/current    # where it landed

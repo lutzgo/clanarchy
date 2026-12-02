@@ -1,9 +1,7 @@
 # Shared Stylix baseline for all headful clanarchy machines.
 #
 # Each machine's own stylix.nix imports this and layers on the per-machine
-# bits: `stylix.base16Scheme`, `stylix.image`, `stylix.fonts.sizes`, and
-# `stylix.targets.regreet.enable` where the machine actually uses regreet
-# (birte skips it — SDDM is provisioned by Jovian).
+# bits: `stylix.base16Scheme`, `stylix.image`, `stylix.fonts.sizes`.
 {
   lib,
   pkgs,

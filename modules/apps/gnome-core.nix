@@ -2,7 +2,7 @@
 # removed along with modules/desktop/gnome.nix and the `gnome` desktop role.
 #
 # Sole consumer: biene (`clanarchy.apps.gnomeCoreApps.enable = true` in
-# machines/biene/configuration.nix). biene runs labwc + Noctalia; these apps
+# machines/biene/configuration.nix). biene runs Umbriel + Noctalia; these apps
 # are just GTK programs that happen to ship under the GNOME umbrella, so they
 # stand on their own with no GNOME session behind them. Kept for that reason
 # when the desktop stack went away.

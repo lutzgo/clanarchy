@@ -12,7 +12,7 @@ machine regardless of clan inventory.
 
 | Role     | Description |
 |----------|-------------|
-| `lgo`    | Power user profile: Niri desktop, browsers, devtools, YubiKey tools. |
+| `lgo`    | Power user profile: Umbriel desktop, browsers, devtools, YubiKey tools. |
 | `sabine` | Personal user profile: GNOME, LibreOffice, Thunderbird, Firefox. |
 
 ## Usage

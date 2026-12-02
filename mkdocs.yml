@@ -86,7 +86,7 @@ nav:
     - HTPC / game controllers: guides/htpc-controllers.md
     - Emulation on birte: guides/birte-emulation.md
     - Noctalia configuration: guides/noctalia-profiles.md
-    - Compositor trial (jens): guides/compositor-trial.md
+    - Umbriel wishlist: guides/umbriel-wishlist.md
     - OBS / Sony webcam: guides/obs-sony-webcam.md
   - Runbooks:
     - ZFS auto-snapshot opt-in: runbooks/zfs-auto-snapshot-optin.md

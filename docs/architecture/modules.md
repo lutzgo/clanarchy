@@ -49,7 +49,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `hardware/printing.nix` | CUPS + hplip + SANE |
 | `hardware/yubikey.nix` | pcscd + GnuPG agent (pinentry-qt wrapper) + polkit rule |
 | `hardware/zsa.nix` | ZSA keyboards (Voyager et al). Inert until enabled |
-| `hardware/convertible.nix` | `clanarchy.hardware.convertible`: touch-first hardware (jens, birte). iio-niri auto-rotation, niri-tablet's touchscreen gestures (a patched `programs.niri.package`), wvkbd. Fleet-wide but inert elsewhere, because the shared `niri-hm.nix` reads the option |
+| `hardware/convertible.nix` | `clanarchy.hardware.convertible`: touch-first hardware (jens, birte). iio-sensor-proxy for auto-rotation, wvkbd following tablet mode. Fleet-wide but inert elsewhere, because the shared `umbriel-hm.nix` reads the option (rotation, edge swipes, OSK binds) |
 | `icon-theme.nix` | `clanarchy.iconTheme`: Stylix-recoloured Papirus; source variant follows `stylix.polarity` |
 
 ### Networking
@@ -71,14 +71,16 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `themes/palettes.nix` | The theme registry — one data entry per known-good theme |
 | `themes/default.nix` | Declares `clanarchy.theme` as an enum over those keys and applies it |
 | `wallpapers/nix-anarchy.nix` | Per-workspace nix-anarchy SVG wallpapers, recoloured to the active palette |
-| `desktop/desktop-common.nix` | Shared NixOS bits for Noctalia-based compositors: regreet, pipewire, fonts, NetworkManager, Mullvad |
+| `desktop/desktop-common.nix` | Shared NixOS bits for the Noctalia desktop: noctalia-greeter (`clanarchy.desktop.greeter`), pipewire, fonts, NetworkManager |
 | `desktop/noctalia-hm.nix` | Shared HM: Noctalia settings, starship, swayidle, packages, activation hooks |
 | `desktop/foot-hm.nix` | Shared HM: foot terminal (Stylix-themed) |
-| `desktop/niri.nix` | Niri: UWSM session, portal, fprintd, V4L2 loopback. Also declares the per-machine appearance options `niri-hm.nix` consumes |
-| `desktop/niri-hm.nix` | Niri HM: the full KDL config |
-| `desktop/labwc.nix` / `labwc-hm.nix` | labwc session, portal, Valent, PAM; HM rc.xml + themerc-override generated from the Stylix palette |
+| `desktop/umbriel.nix` | Umbriel: options (flavour keyboard/mouse/touch, look, autostarts), portals (incl. the uinput RemoteDesktop backend), gnome-keyring, fprintd, V4L2 loopback. No UWSM — `start-umbriel` runs the session as systemd user units |
+| `desktop/umbriel-hm.nix` | Umbriel HM: the TOML config per flavour (validated at build time), Noctalia/KeePassXC units, autorotate, edge swipes (lisgd), touchpad swipes, umbriel-assist |
+| `desktop/umbriel/` | Stand-ins for what Umbriel/Noctalia lack (see `docs/guides/umbriel-wishlist.md`): `assist.py` (swipe-up dock reveal, adaptive tiling), `portal-uinput.py` (RemoteDesktop for Valent) |
+| `desktop/look-lgo.nix` | lgo's look (glow, blur, corners, opacity, base09 accent) for miralda, jens, birte, ernst |
+| `desktop/couch-hm.nix` | The couch accounts' (deck, go) dock and bar, no KeePassXC/Nextcloud |
 | `desktop/kde.nix` | KDE Plasma 6 + SDDM (birte's "Switch to Desktop") |
-| `desktop/bigscreen.nix` | Plasma Bigscreen in an nspawn container (ernst). Parked |
+| `desktop/plasma-bigscreen.nix` | Plasma Bigscreen as a native session (ernst's second media mode): plasma6 without SDDM, the QML path, DrKonqi defused, Plasma env shed from other sessions |
 
 ### Roles
 
@@ -86,7 +88,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 |------|---------|
 | `roles/laptop.nix` | fwupd, thermald (Intel), power-profiles-daemon, weekly GC, lid-switch handling. `hybridSleep` defaults on only for a btrfs root and asserts its three preconditions, so hibernation cannot be half-configured |
 | `roles/server.nix` | Headless baseline: no GUI packages, `execWheelOnly`, store optimisation |
-| `roles/htpc.nix` | A gamescope Steam session and KDE Plasma behind one wrapper session, switched at runtime. Also arbitrates the TV's claim on a GPU shared with ROCm compute, and demotes a crash-looping session instead of letting the display manager relogin it forever |
+| `roles/htpc.nix` | A gamescope Steam session, Kodi, Plasma Bigscreen and the Umbriel desktop behind one wrapper session (greetd autologin), switched at runtime. Also arbitrates the TV's claim on a GPU shared with ROCm compute, and demotes a crash-looping session instead of letting the display manager relogin it forever |
 | `roles/vm.nix`, `roles/rpi.nix` | VM guest tools; Raspberry Pi firmware (unused) |
 
 ### Users and apps
@@ -119,7 +121,7 @@ machine. Each has a `.md` readme beside it.
 | Module | Purpose | Used by |
 |---|---|---|
 | `@clanarchy/machine-type` | Hardware/role archetype: `laptop` / `server` / `htpc` / `vm` / `rpi`. Roles compose — a machine may hold more than one | laptops (laptop), ernst (server + htpc) |
-| `@clanarchy/desktop` | Desktop dispatch: `niri` / `labwc` / `kde` | miralda + jens, biene, birte |
+| `@clanarchy/desktop` | Desktop dispatch: `umbriel` (flavour) / `kde` | miralda, jens, biene, birte |
 | `@clanarchy/users` | User dispatch: `lgo` / `sabine` | miralda + jens, biene |
 | `@clanarchy/yubikey` | Imports `modules/hardware/yubikey.nix` | miralda, jens |
 | `@clanarchy/printing` | Imports `modules/hardware/printing.nix` | miralda, jens |

@@ -18,7 +18,7 @@ in {
 
         This value controls pre-compositor settings (systemd-boot console
         mode, Linux console font). The compositor output scale is configured
-        separately via clanarchy.desktop.{niri,labwc}.display.scale.
+        separately via clanarchy.desktop.umbriel.display.scale.
       '';
     };
   };

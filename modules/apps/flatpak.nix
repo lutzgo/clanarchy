@@ -17,7 +17,7 @@ in {
 
     # XDG_DATA_DIRS must include flatpak export paths so launchers (Noctalia)
     # see installed apps' .desktop files. NixOS adds these via /etc/profile.d/flatpak.sh
-    # (login-shell only), but UWSM imports env from PAM — sessionVariables writes to
+    # (login-shell only), but the session imports env from PAM — sessionVariables writes to
     # /etc/environment via pam_env, which is read by all PAM sessions including greetd.
     environment.sessionVariables.XDG_DATA_DIRS = [
       "/var/lib/flatpak/exports/share"

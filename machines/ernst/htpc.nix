@@ -52,7 +52,7 @@
   # Everything Gaming Mode needs to not re-onboard on every reboot:
   environment.persistence."/persist".users.go = {
     directories = [
-      ".config" # niri / Noctalia / HM config, gamescope + Steam client settings
+      ".config" # Umbriel / Noctalia / HM config, gamescope + Steam client settings
       ".local/share" # Steam client data (the library itself is symlinked out, below)
       ".local/state" # systemd user state
       # ".steam" is contributed by modules/gaming-common.nix via
@@ -188,11 +188,11 @@
   #
   # `L+` forces the symlink each boot, so it is re-established after the
   # rollback regardless of what the persisted .local/share contains.
-  # The TV's desktop is lgo's desktop: his palette, wallpapers and niri look.
+  # The TV's desktop is lgo's desktop: his palette, wallpapers and look.
   # (Bar: the go account, `lgoLayout` in noctalia-hm.nix. Stylix, themes and
   # the wallpaper module are imported in flake.nix.)
   imports = [
-    ../../modules/desktop/niri-look.nix
+    ../../modules/desktop/look-lgo.nix
     # The Immich add-on's API key, held outside Kodi (it leaked into logs).
     ./immich-kodi-proxy.nix
   ];

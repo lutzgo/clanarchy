@@ -1,6 +1,6 @@
 # Per-workspace wallpapers: nix-anarchy SVGs recolored to the active Stylix base16 palette.
 #
-# Shared by every machine running lgo's Niri desktop: miralda and jens (lgo),
+# Shared by every machine running lgo's desktop: miralda and jens (lgo),
 # birte (deck) and ernst's TV (go) — users per machine in
 # `clanarchy.wallpapers.nixAnarchy.users`.  The colors come from whatever
 # Stylix scheme the importing machine selected.

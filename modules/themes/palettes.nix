@@ -16,7 +16,7 @@
 #             Browse them at https://tinted-theming.github.io/tinted-gallery/.
 #   polarity  (required) "light" | "dark". Must match the scheme — this is not
 #             a preference, it is a statement about base00. Stylix uses it to
-#             pick app variants (GTK/Qt/Plymouth/regreet), modules/icon-theme.nix
+#             pick app variants (GTK/Qt/Plymouth), modules/icon-theme.nix
 #             reads it to choose the Papirus source variant, and
 #             modules/desktop/noctalia-hm.nix feeds it to gsettings.
 #   fontSizes (optional) overrides the shared default in ./default.nix, for a

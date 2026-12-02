@@ -65,7 +65,7 @@
         roles.laptop.machines.birte = {}; # Steam Deck OLED — battery-backed handheld
         roles.server.machines.ernst = {};
         # ernst doubles as the living-room machine: boots into Kodi on the TV
-        # and switches to Steam Big Picture or the niri desktop at runtime.
+        # and switches to Steam Big Picture, Bigscreen or the Umbriel desktop at runtime.
         # ZFS throughout — the gaming arm is the stock nixpkgs
         # gamescope session, not Jovian (see modules/roles/htpc.nix for why
         # that distinction holds).
@@ -153,7 +153,7 @@
           # preferred: 326 MiB of VRAM against Big Picture's ~1350, so it is
           # the mode most likely to survive whatever just exhausted the card
           # — and it is the one a person on the sofa can drive with a remote.
-          # `desktop` (niri) after it, as the last rung that still draws
+          # `desktop` (Umbriel) after it, as the last rung that still draws
           # something.
           crashLoop = {
             enable = true;
@@ -181,22 +181,13 @@
           # same as it was for Jellyfin.
           mediaClient.remoteControl.enable = true;
 
-          # Plasma Bigscreen: OFF, and staying off.
-          #
-          # It cannot work in a container — Plasma 6.7 drives its session
-          # through systemd user units and so needs logind, KWin needs logind
-          # absent or an active *graphical* seat, and a container has no seat
-          # to give.  The full account, including the seven things ruled out
-          # along the way, is in modules/desktop/bigscreen.nix and
-          # docs/guides/htpc-bigscreen.md; #64 reverted the last attempt and
-          # parked it.
-          #
-          # It had been left enabled here after that revert, so ernst kept
-          # building a second complete Plasma generation from nixpkgs-unstable
-          # for a mode that shows a black screen — and Steam's own "Switch to
-          # Desktop" button was still being mapped onto it.  The TV runs the
-          # gamescope Steam session with Jellyfin Media Player, which works.
-          bigscreen.enable = false;
+          # Plasma Bigscreen: the second media mode beside Kodi, run natively
+          # on the host (modules/desktop/plasma-bigscreen.nix). It was an
+          # nspawn container until 2026-12 and never showed a picture there —
+          # a container has no seat for KWin; the history is in
+          # docs/guides/htpc-bigscreen.md. As a plain session it worked on
+          # jens, remote input included (compositor trial, 2026-12-02).
+          bigscreen.enable = true;
         };
       };
 
@@ -206,29 +197,24 @@
       desktop = {
         module.input = "self";
         module.name = "@clanarchy/desktop";
-        # miralda: Niri with Framework 13 display — default settings match hardware
-        roles.niri.machines.miralda = {};
-        # jens: same Niri desktop, Framework 12 panel — 1920×1200 at 12.2"
-        # (~186 PPI).  The role's resolution defaults are miralda's 2256×1504,
-        # so they have to be named here; scale 1.25 is right for both.
-        roles.niri.machines.jens.settings.display = {
-          width = 1920;
-          height = 1200;
+        # Umbriel everywhere since 2026-12 (it replaced niri and labwc); the
+        # flavour says how a machine is driven — modules/desktop/umbriel.nix.
+        #
+        # miralda, jens: keyboard — scrolling columns, niri's binds.
+        roles.umbriel.machines.miralda = {};
+        roles.umbriel.machines.jens = {};
+        # biene: mouse — floating windows opening maximized, title bars, a
+        # dock. 1366×768 panel at native scale: 1.25 would shrink the usable
+        # space to 1093×614.
+        roles.umbriel.machines.biene.settings = {
+          flavour = "mouse";
+          display.scale = 1.0;
         };
-        # biene: labwc with Noctalia shell (replaces GNOME/GDM).
-        # 1366x768 panel — native resolution (1.0) avoids 1.25 default that
-        # shrinks usable logical space to 1093x614 on this low-res screen.
-        roles.labwc.machines.biene.settings.display.scale = 1.0;
-        # birte: the same niri + Noctalia desktop as jens and miralda, as the
-        # "Switch to Desktop" session. Gaming Mode / Steam Big Picture is
-        # Jovian's (machines/birte/jovian.nix), and so is the display manager:
-        # Jovian runs SDDM, so regreet is off there. 1280×800 is the panel
-        # once rotated — it is a portrait 800×1280 panel; the transform is in
+        # birte: touch — the "Switch to Desktop" session behind Jovian's
+        # Gaming Mode (machines/birte/jovian.nix), every window full-screen.
+        # The panel is portrait 800×1280; its rotation is in
         # machines/birte/configuration.nix.
-        roles.niri.machines.birte.settings.display = {
-          width = 1280;
-          height = 800;
-        };
+        roles.umbriel.machines.birte.settings.flavour = "touch";
       };
 
       # ── Users ───────────────────────────────────────────────────────────────

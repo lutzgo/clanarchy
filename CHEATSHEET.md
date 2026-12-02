@@ -1,12 +1,12 @@
 # Cheat Sheet
 
-Quick reference for the miralda desktop (Niri + foot + nushell).
+Quick reference for the miralda/jens desktop (Umbriel + foot + nushell).
 
 Keybind layers — each level uses a different modifier to avoid conflicts:
 
 | Layer | Modifier | Unlock |
 |-------|----------|--------|
-| **Niri** (WM) | `Mod` (Super) | Always active |
+| **Umbriel** (WM) | `Mod` (Super) | Always active |
 | **Zellij** (mux) | `Alt` | Autolock (auto); `Alt+G` lock/unlock; `Alt+Z` disable autolock |
 | **Helix** (editor) | `Ctrl` / vim keys | Normal mode |
 | **Nushell** | Emacs keys | Always active |
@@ -26,19 +26,25 @@ Keybind layers — each level uses a different modifier to avoid conflicts:
 
 ---
 
-## Niri window management (`Mod`)
+## Umbriel window management (`Mod`) — keyboard flavour
+
+miralda and jens. The mouse flavour (biene) uses Super for the launcher,
+Alt+Tab, Super+Up/Down and title bars; the full lists are in
+`modules/desktop/umbriel-hm.nix`.
 
 ### Navigation
 
 | Key | Action |
 |-----|--------|
-| `Mod+H/J/K/L` | Focus left/down/up/right |
-| `Mod+Shift+H/J/K/L` | Move window left/down/up/right |
+| `Mod+H/L` (or arrows) | Focus column left/right |
+| `Mod+J/K` | Next/previous workspace |
+| `Mod+Shift+H/L` | Move column left/right |
+| `Mod+Shift+J/K` | Move window to next/previous workspace |
 | `Mod+Ctrl+H/J/K/L` | Focus monitor left/down/up/right |
-| `Mod+Ctrl+Shift+H/J/K/L` | Move window to monitor |
+| `Mod+Ctrl+Shift+H/J/K/L` | Move column to monitor |
 | `Mod+1-9` | Switch workspace |
 | `Mod+Shift+1-9` | Move window to workspace |
-| `Mod+Tab` | Focus previous window |
+| `Mod+Tab` | Overview |
 
 ### Launch
 
@@ -47,10 +53,24 @@ Keybind layers — each level uses a different modifier to avoid conflicts:
 | `Mod+Return` | Terminal (foot) |
 | `Mod+Shift+Return` | Floating scratch terminal |
 | `Mod+Space` | App launcher (Noctalia) |
-| `Mod+E` | Helix (editor) |
 | `Mod+F` | Yazi (file manager) |
-| `Mod+C` | Clipboard (Noctalia clipper) |
-| `Mod+P` | Toggle KeePassXC (show/hide to tray) |
+| `Mod+C` | Clipboard (Noctalia) |
+| `Mod+P` | KeePassXC |
+| `Mod+O` | On-screen keyboard (jens) |
+
+### Touchscreen (jens, birte, ernst)
+
+A lone window takes the full width; opening a second makes both half
+(keyboard flavour and the mouse flavour's workspace 9).
+
+| Swipe | Action |
+|-------|--------|
+| 1 finger up from the bottom edge | Launcher (jens) / dock (birte, ernst) |
+| 2 fingers up from the bottom edge | On-screen keyboard |
+| 1 finger down from the top edge | Control center |
+| 1 finger in from the right / left edge | Next / previous workspace |
+| 3 fingers left / right | Next / previous column |
+| 3 fingers up | Overview |
 
 ### Window management
 
@@ -61,8 +81,8 @@ Keybind layers — each level uses a different modifier to avoid conflicts:
 | `Mod+M` | Maximize column |
 | `Mod+F11` | Fullscreen |
 | `Mod+R` | Cycle column width presets |
-| `Mod+Shift+C` | Center column |
-| `Mod+[` / `Mod+]` | Consume/expel window |
+| `Mod+[` / `Mod+]` | Consume window into the column left/right |
+| `Mod+W` | Tab the column |
 | `Mod+-` / `Mod+=` | Shrink/grow column width |
 | `Mod+Shift+-` / `Mod+Shift+=` | Shrink/grow window height |
 
@@ -78,8 +98,10 @@ Keybind layers — each level uses a different modifier to avoid conflicts:
 
 | Key | Action |
 |-----|--------|
-| `Mod+Shift+E` | Quit niri |
-| `Mod+Shift+R` | Reload niri config |
+| `Mod+Shift+E` | Quit Umbriel |
+| `Mod+Shift+Escape` | Let the focused app have every shortcut (and back) |
+
+The config reloads on save; `umbriel config validate` checks it.
 
 ---
 

@@ -13,18 +13,18 @@
     keyboard.layout = "us";
   };
 
-  # machine-type (laptop, no Framework hw) and desktop (niri) are assigned via
+  # machine-type (laptop, no Framework hw) and desktop (Umbriel, touch) are assigned via
   # inventory.instances in clan.nix. Wifi is provisioned via the clan wifi
   # service (home SSID prompted at `clan vars generate birte` time).
   clanarchy.hardware.cpu = "amd"; # Van Gogh APU (Zen 2 + RDNA 2 iGPU)
   clanarchy.users.admin.enable = true;
 
-  # deck's Desktop Mode is lgo's desktop: his palette, wallpapers and niri
-  # look (modules/themes, modules/wallpapers/nix-anarchy.nix,
-  # modules/desktop/niri-look.nix); his bar comes with the deck account
+  # deck's Desktop Mode is lgo's desktop: his palette, wallpapers and look
+  # (modules/themes, modules/wallpapers/nix-anarchy.nix,
+  # modules/desktop/look-lgo.nix); his bar comes with the deck account
   # (noctalia-hm.nix, `lgoLayout`). birte used to have its own Catppuccin
   # Mocha theme in machines/birte/stylix.nix.
-  imports = [../../modules/desktop/niri-look.nix];
+  imports = [../../modules/desktop/look-lgo.nix];
   clanarchy.theme = "rose-pine";
   clanarchy.wallpapers.nixAnarchy.users = ["deck"];
 
@@ -43,24 +43,26 @@
     vial.enable = true;
   };
 
-  # Touch-first: niri-tablet's touchscreen gestures and the on-screen keyboard
-  # (swipe up from the bottom edge), since Desktop Mode has no keyboard and
-  # Steam's controller-as-mouse only runs inside Steam. NO auto-rotation: the
-  # Deck has no accelerometer the kernel exposes — its only IIO devices are
-  # the ltrf216a light sensor — so iio-niri would have nothing to listen to.
+  # Touch-first: the on-screen keyboard (bar button, 2-finger swipe up from
+  # the bottom edge) beside the touch flavour's edge swipes, since Desktop
+  # Mode has no keyboard and Steam's controller-as-mouse only runs inside
+  # Steam. NO auto-rotation: the Deck has no accelerometer the kernel exposes
+  # — its only IIO devices are the ltrf216a light sensor.
   clanarchy.hardware.convertible = {
     enable = true;
     autoRotate.enable = false;
   };
 
-  # NO output transform, although the panel is natively PORTRAIT (800×1280 in
-  # /sys/class/drm/…-eDP-1/modes). The kernel reports the Deck's panel
-  # orientation through the DRM "panel orientation" property — `Right Side
-  # Up` on birte (drm_info) — and niri ADDS that to the configured transform
-  # (niri.rs: `panel_orientation(output) + config transform`), so it corrects
-  # the panel by itself. The `transform 270` other compositors' Deck configs
-  # carry was set here first, and stacked on top of niri's own correction it
-  # left the desktop turned 90° clockwise (seen on birte 2026-11-04).
+  # The panel is natively PORTRAIT (800×1280 in /sys/class/drm/…-eDP-1/modes)
+  # and the kernel reports it through the DRM "panel orientation" property —
+  # `Right Side Up` on birte (drm_info). niri applied that by itself, which is
+  # why no transform was set here before (stacking a 270 on top of niri's own
+  # correction turned the desktop 90° clockwise, 2026-11-04). Umbriel is
+  # wlroots-based and, like sway, does not read the property, so the
+  # correction every wlroots Deck config carries goes back in: 270.
+  # UNVERIFIED on the hardware at the time of writing — if the desktop comes
+  # up on its side, the other quarter turn ("90") is the fix.
+  clanarchy.desktop.umbriel.outputs."eDP-1".transform = "270";
 
   # Hand big compiles to ernst.  birte is the machine the remote-builder
   # module's own header was written about — its Valve kernel is rebuilt from

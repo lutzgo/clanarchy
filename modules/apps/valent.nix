@@ -1,6 +1,6 @@
 # Valent (KDE Connect protocol), one copy for every machine that runs it.
 # Turned on by clanarchy.apps.communication (miralda, jens) and by
-# clanarchy.desktop.labwc.valent (biene).
+# machines/biene/configuration.nix.
 #
 # ONE INSTANCE, AND ALWAYS valent.service. Valent is a GApplication: whichever
 # process takes the bus name first is THE instance, and every later `valent`

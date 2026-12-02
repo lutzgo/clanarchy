@@ -25,7 +25,7 @@
 # ── THE TRADE, STATED PLAINLY ──────────────────────────────────────────────
 #
 # This REMOVES A FACTOR. Without it the machine asks twice — disk passphrase,
-# then user password at ReGreet. With it, one secret gets you a live session
+# then user password at the greeter. With it, one secret gets you a live session
 # with ssh keys and GnuPG material available.
 #
 # A powered-off laptop is exactly as safe as before: the disk is still LUKS2
@@ -121,15 +121,16 @@ in {
 
     command = lib.mkOption {
       type = lib.types.str;
-      example = "uwsm start -F -- niri-session";
+      default = "${config.programs.umbriel.package}/bin/start-umbriel";
+      defaultText = lib.literalExpression ''"''${config.programs.umbriel.package}/bin/start-umbriel"'';
       description = ''
         A COMMAND LINE for greetd's `initial_session`, not a session name.
+        The default starts the fleet's desktop, Umbriel.
 
-        This is the distinction that broke the first attempt: `niri-uwsm` is
+        This is the distinction that broke the first attempt: `niri-uwsm` was
         a name in `services.displayManager.sessionData.sessionNames`, and
         greetd tried to execute it, failed, and fell back to the greeter — so
-        the password prompt reappeared. Compare `default_session.command`,
-        which is a full `dbus-run-session … cage … regreet` invocation.
+        the password prompt reappeared.
 
         Take the value from the session's own .desktop `Exec=` line:
         `/run/current-system/sw/share/wayland-sessions/<name>.desktop`.

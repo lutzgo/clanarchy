@@ -44,7 +44,7 @@ programs.gnupg.agent = {
 
 ### Pinentry on Wayland
 
-`gpg-agent` only forwards `DISPLAY` (X11) to pinentry, not `WAYLAND_DISPLAY`. `pinentry-gnome3` was explicitly ruled out: it calls `gcr_system_password_finish` via D-Bus (`org.gnome.keyring.SystemPrompter`), which requires `gnome-keyring-daemon` — absent on Niri. Every PIN prompt fails silently, and gpg-agent returns "agent refused operation".
+`gpg-agent` only forwards `DISPLAY` (X11) to pinentry, not `WAYLAND_DISPLAY`. `pinentry-gnome3` was explicitly ruled out: it calls `gcr_system_password_finish` via D-Bus (`org.gnome.keyring.SystemPrompter`), which requires `gnome-keyring-daemon` — absent on niri back then. Every PIN prompt failed silently, and gpg-agent returns "agent refused operation".
 
 `pinentry-qt` is used instead: it draws its own Qt dialog directly on Wayland with no GNOME dependency. A wrapper script injects `WAYLAND_DISPLAY` and `QT_QPA_PLATFORM=wayland` so Qt picks the right backend even when called from the gpg-agent context (SSH auth flow, devShell):
 

@@ -69,35 +69,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # niri-flake — provides the Home Manager module for programs.niri.settings
-    niri-flake = {
-      url = "github:sodiboo/niri-flake";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    # niri-tablet — touchscreen gestures for niri, as a patch series (pkg/*.patch)
-    # against an upstream niri release.  Not a flake: only the patches and
-    # their docs are used, applied to nixpkgs' own niri by
-    # modules/hardware/convertible.nix.  PINNED TO A RELEASE TAG because each
-    # tag names the niri release it is rebased onto (`_tag` in pkg/PKGBUILD);
-    # v26.04.20 is rebased onto niri v26.04, the version nixpkgs ships.  Move
-    # this tag and nixpkgs' niri together, or the patches stop applying.
-    niri-tablet = {
-      url = "github:GGEZUS/niri-tablet/v26.04.20";
-      flake = false;
-    };
-
-    # Oniri — maximizes the only window on a niri workspace. Not in nixpkgs;
-    # built from the repo's own default.nix (rustPlatform + its Cargo.lock) in
-    # modules/desktop/niri-hm.nix, for every niri user. Not a flake input on
-    # purpose: its flake would bring a nixpkgs of its own. PINNED TO A TAG
-    # because it links niri-ipc at an exact version (=26.4.0 for v1.3.9),
-    # which must match the running niri — move it together with niri.
-    oniri = {
-      url = "github:Antiz96/oniri/v1.3.9";
-      flake = false;
-    };
-
     # microvm.nix — the microvm isolation tier (docs/invariants.md, invariant #1).
     #
     # Pre-approved by M3 and scoped to it: the VPN/qBittorrent guest is the one
@@ -150,7 +121,7 @@
       # Pinned to 98e95c3 rather than the v0.25.0 tag: it is v0.25.0 plus ONE
       # one-line commit (flake.nix: `stdenv.isDarwin` -> `stdenv.hostPlatform
       # .isDarwin`), which silences a deprecation warning on every evaluation
-      # of the Niri machines.  Plugin code identical (GitHub compare v0.25.0..
+      # of the desktop machines.  Plugin code identical (GitHub compare v0.25.0..
       # 98e95c3, 2026-11-04).  Back to a tag at the next release.
       url = "github:dj95/zjstatus/98e95c3a60be04b93d22d61691fdd5ca2ca5c9b5";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -599,7 +570,7 @@
       };
 
       # jens — Framework Laptop 12 (Intel, convertible).  Deliberately the same
-      # machine as miralda from the user's side: Niri + UWSM + regreet, the
+      # machine as miralda from the user's side: Umbriel + noctalia-greeter, the
       # same per-workspace wallpapers, ZFS + impermanence, lgo's full
       # toolchain.  The differences are all hardware — Intel rather than AMD
       # (see clanarchy.hardware.cpu in configuration.nix) and a panel that
@@ -680,7 +651,7 @@
             ./machines/ernst/networking.nix
             ./machines/ernst/htpc.nix
             # Stylix and the fleet palette, for the TV's desktop arm: the
-            # htpc role runs the shared niri + Noctalia desktop there, and its
+            # htpc role runs the shared Umbriel + Noctalia desktop there, and its
             # Home Manager modules are written against Stylix.  Here rather
             # than in modules/roles/htpc.nix because the Stylix module comes
             # from `inputs`, which cannot be used in `imports`.  ernst is

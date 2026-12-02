@@ -18,7 +18,8 @@
   #   `--extension-mime-request-handling=always-prompt-for-install`, which
   #   ignores External Extensions — not one of lgo's eight extensions
   #   installed on jens.  The same miss took the Steam-Runtime wrappers
-  #   (chromium, google-chrome, eden on birte), niri's checkPhase skip and the
+  #   (chromium, google-chrome, eden on birte), niri's checkPhase skip (gone
+  #   with niri, 2026-12) and the
   #   posthog test fix with it.  allowUnfree had hit the same wall earlier and
   #   was patched per machine; the overlay never was.
   #
