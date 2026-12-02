@@ -378,7 +378,9 @@ in {
                 *bottom-up*) t=180 ;;
                 *) continue ;;
               esac
-              ${umbriel}/bin/umbriel config set output.${rotateOutput}.transform "$t" ||
+              # The value is parsed as TOML: a bare 90 is an integer and a bare
+              # normal is invalid; the option wants a string ("90", "normal").
+              ${umbriel}/bin/umbriel config set output.${rotateOutput}.transform "\"$t\"" ||
                 echo "umbriel-autorotate: could not set $t" >&2
             done
         ''}";
