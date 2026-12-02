@@ -7,6 +7,7 @@ Desktop environment modules (Niri, GNOME, KDE). Enable exactly the one that appl
 
 | Option | Type | Description |
 |--------|------|-------------|
+| `clanarchy.desktop.greeter` | `one of "regreet", "noctalia"` | The greetd greeter. "regreet" is the fleet default (GTK4 in cage, Stylix-themed). "noctalia" is noctalia-greeter: its own small compositor, appearance synced from the user's Noctalia shell (and so from Stylix) — see modules/desktop/noctalia-hm.nix.  |
 | `clanarchy.desktop.labwc.display.scale` | `floating point number` | Output scale factor for the primary display (eDP-1). |
 | `clanarchy.desktop.labwc.enable` | `boolean` | Whether to enable labwc Wayland compositor with Noctalia. |
 | `clanarchy.desktop.labwc.input.pointerSpeed` | `floating point number` | Touchpad acceleration speed. Range: -1.0 (slowest) to 1.0 (fastest). |
