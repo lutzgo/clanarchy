@@ -39,4 +39,16 @@
   # plasma6 also swaps SSH_ASKPASS for ksshaskpass (KWallet-backed) in every
   # session. Keep the askpass jens has without Plasma.
   programs.ssh.askPassword = lib.mkForce "${pkgs.x11_ssh_askpass}/libexec/x11-ssh-askpass";
+
+  # ...but Plasma cannot run on Stylix's Qt settings. QT_STYLE_OVERRIDE=kvantum
+  # (from lgo's HM session vars) makes Plasma's QML look for a "kvantum"
+  # controls style that does not exist: Bigscreen's homescreen applet and
+  # KWin's overview failed to load ("module \"kvantum\" is not installed") and
+  # the session was a grey screen (jens, 2026-12-02). startplasma sources
+  # $XDG_CONFIG_DIRS/plasma-workspace/env/*.sh and hands the result to the
+  # session's units, so KDE's own values apply in Plasma sessions only.
+  environment.etc."xdg/plasma-workspace/env/10-clanarchy-qt.sh".text = ''
+    export QT_QPA_PLATFORMTHEME=kde
+    export QT_STYLE_OVERRIDE=Breeze
+  '';
 }
