@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
-# post-deploy-check.sh <machine> — what to look at after `clan machines update`.
+# post-deploy-check.sh <machine> [host] — what to look at after `clan machines update`.
 #
 # Usage:
 #   ./scripts/post-deploy-check.sh ernst
+#   ./scripts/post-deploy-check.sh jens 10.0.10.173   # override the address
+#
+# The host defaults to the machine's own clan targetHost — the address
+# `clan machines update` deployed to. It used to default to ernst's IP for
+# EVERY machine, so `post-deploy-check.sh jens` compared jens' wanted
+# generation with ernst's running one and reported a DRIFT that was not
+# there (2026-12-02). The hostname check below catches any such mix-up.
 #
 # ── WHY THIS EXISTS AS A SCRIPT ─────────────────────────────────────────────
 #
@@ -33,7 +40,19 @@ if [ ! -d "$(dirname "$0")/../machines/$m" ]; then
   echo "post-deploy-check: '$m' is not a machine; known: $(ls "$(dirname "$0")/../machines" | tr '\n' ' ')" >&2
   exit 2
 fi
-host="${2:-10.0.50.10}"
+repo=$(cd "$(dirname "$0")/.." && pwd)
+if [ -n "${2:-}" ]; then
+  host="$2"
+else
+  # A single attribute, a few seconds: not the minute the toplevel takes.
+  host=$(nix eval --no-update-lock-file --raw \
+    "${repo}#nixosConfigurations.${m}.config.clan.core.networking.targetHost" 2>/dev/null)
+  host="${host#*@}" # root@ is added at every ssh call below
+  if [ -z "$host" ]; then
+    echo "post-deploy-check: no clan targetHost for '$m'; pass the address: post-deploy-check.sh $m <host>" >&2
+    exit 2
+  fi
+fi
 fail=0
 
 say() { printf '\n── %s\n' "$1"; }
@@ -89,14 +108,23 @@ HINT
   echo "post-deploy-check: host unreachable; nothing else was checked." >&2
   exit 1
 fi
-ok "ssh works"
+ok "ssh works (root@${host})"
+
+# The wrong host passes every other section: wrong-but-healthy looks the same
+# as right. Refuse before comparing anything.
+rhost=$(ssh -o ConnectTimeout=8 "root@${host}" hostname 2>/dev/null)
+if [ "$rhost" != "$m" ]; then
+  bad "root@${host} is '${rhost}', not '${m}' — wrong address for this machine"
+  echo "post-deploy-check: refusing to compare ${m} against another host." >&2
+  exit 1
+fi
 
 say "generation: wanted vs running"
 # The flake is the repo this script lives in, not the caller's working
 # directory: `.#` from anywhere else evaluates nothing and reads as an empty
 # `want`.  The evaluation's stderr is kept and shown on failure — swallowing
 # it left `want=''` with no reason at all, twice (2026-11-17 and -18).
-repo=$(cd "$(dirname "$0")/.." && pwd)
+# ($repo is set at the top, where the host is looked up.)
 # Evaluating a whole machine is ~60 s (measured on the laptop, 2026-11-18)
 # while every other section here takes seconds — without this line the
 # script looks hung.
