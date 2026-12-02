@@ -10,6 +10,17 @@
 }: {
   imports = [../icon-theme.nix];
 
+  options.clanarchy.desktop.greeter = lib.mkOption {
+    type = lib.types.enum ["regreet" "noctalia"];
+    default = "regreet";
+    description = ''
+      The greetd greeter. "regreet" is the fleet default (GTK4 in cage,
+      Stylix-themed). "noctalia" is noctalia-greeter: its own small
+      compositor, appearance synced from the user's Noctalia shell (and so
+      from Stylix) — see modules/desktop/noctalia-hm.nix.
+    '';
+  };
+
   options.clanarchy.desktop.networkManagerOwnsLinks = lib.mkOption {
     type = lib.types.bool;
     default = true;
@@ -27,12 +38,48 @@
     # ReGreet — GTK4 greeter via cage; Stylix-themed in stylix.nix.
     # Must pass --sessions /run/current-system/sw/share/wayland-sessions;
     # never use --remember-session (panics after ZFS rollback wipes cache).
-    services.displayManager.regreet.enable = true;
+    services.displayManager.regreet.enable = config.clanarchy.desktop.greeter == "regreet";
 
-    # Persist regreet state so it remembers the last user/session across reboots.
-    # state.toml records last_user and user_to_last_sess — without this the user
-    # must manually pick their name and session after every boot (root rolls back).
-    environment.persistence."/persist".directories = ["/var/lib/regreet"];
+    # Persist the greeter's state so it remembers the last user/session across
+    # reboots (root rolls back). regreet: state.toml (last_user,
+    # user_to_last_sess). noctalia-greeter: sync.toml (last session and the
+    # appearance Noctalia syncs); its greeter.toml is a Nix store link the
+    # module recreates on every boot.
+    environment.persistence."/persist".directories = [
+      (
+        if config.clanarchy.desktop.greeter == "noctalia"
+        then "/var/lib/noctalia-greeter"
+        else "/var/lib/regreet"
+      )
+    ];
+
+    # ── noctalia-greeter ──────────────────────────────────────────────────
+    # greeter.toml is DECLARATIVE ("UI and Sync never write this", per the
+    # binary): keyboard, cursor and auth come from here. Colours, wallpaper,
+    # theme mode and font are NOT set here — the user's Noctalia shell syncs
+    # them into sync.toml whenever they change (shell.greeter_sync.auto_sync
+    # in noctalia-hm.nix), so the greeter follows Stylix through Noctalia
+    # rather than through a second, hand-written palette mapping.
+    # passwordlessSyncUsers lets that sync run without a polkit prompt; the
+    # machine names its users.
+    services.displayManager.noctalia-greeter = lib.mkIf (config.clanarchy.desktop.greeter == "noctalia") {
+      enable = true;
+      settings = {
+        keyboard =
+          {inherit (config.clanarchy.locale.keyboard) layout;}
+          // lib.optionalAttrs (config.clanarchy.locale.keyboard.variant != null) {
+            inherit (config.clanarchy.locale.keyboard) variant;
+          }
+          // lib.optionalAttrs (config.clanarchy.locale.keyboard.options != null) {
+            inherit (config.clanarchy.locale.keyboard) options;
+          };
+        # An empty submit is how a fingerprint login starts (as on regreet).
+        auth.allow_empty_password = config.services.fprintd.enable;
+      };
+      cursorTheme = lib.mkIf (config ? stylix && config.stylix.cursor != null) {
+        inherit (config.stylix.cursor) name package;
+      };
+    };
 
     # UWSM — compositor-specific waylandCompositors entry is set per compositor.
     programs.uwsm.enable = true;
