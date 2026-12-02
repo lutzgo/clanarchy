@@ -229,7 +229,11 @@ in {
 
       opener.extract = [
         {
-          run = ''ouch d -y "$@"'';
+          # %s, not the ouch README's "$@": yazi 26 openers take yazi's own
+          # placeholders (%s all, %s1 first, %d1 its dir), as every built-in
+          # opener does. With "$@" ouch got no file and failed silently in
+          # the background — "Extract here with ouch" did nothing.
+          run = "ouch d -y %s";
           desc = "Extract here with ouch";
           for = "unix";
         }

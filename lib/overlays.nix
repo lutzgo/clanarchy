@@ -67,6 +67,23 @@ in {
   # override is cheap and channel-independent.
   niri = prev.niri.overrideAttrs (_: {checkPhase = ":";});
 
+  # ── wvkbd (on-screen keyboard, convertibles) ─────────────────────────────
+  # 0.21 binds wl_compositor at version 6 whatever the compositor offers.
+  # Umbriel 0.1.0 offers 5, so the OSK died at start with "invalid version
+  # for global wl_compositor (5): expected at most 5, got 6" — on jens Mod+O
+  # did nothing there (2026-12-02). Bind min(offered, 6), as the protocol
+  # requires; a no-op on niri/labwc, which offer 6. At 5 the only loss is
+  # the preferred_buffer_scale event. Drop once upstream binds min().
+  wvkbd = prev.wvkbd.overrideAttrs (oa: {
+    postPatch =
+      (oa.postPatch or "")
+      + ''
+        substituteInPlace main.c --replace-fail \
+          '&wl_compositor_interface, 6)' \
+          '&wl_compositor_interface, version < 6 ? version : 6)'
+      '';
+  });
+
   # ── tantivy-go (→ anytype-heart → anytype) ──────────────────────────────
   # Go 1.27's cgo refuses archives that carry LLVM bitcode:
   #   disallowed LTO section ".llvmbc" in #cgo LDFLAGS: …/libtantivy_go.a

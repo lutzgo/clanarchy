@@ -28,7 +28,9 @@
     # so it has no "on" branch.
     case "''${XDG_CURRENT_DESKTOP:-}" in
       *niri*)    if [ "$1" = off ]; then exec ${niriMsg} action power-off-monitors; fi ;;
-      *Umbriel*) exec ${lib.optionalString isUmbriel "${osConfig.programs.umbriel.package}/bin/"}umbriel msg dpms-"$1" ;;
+      # Umbriel's session sets "umbriel", lowercase (its .desktop says
+      # DesktopNames=Umbriel, but start-umbriel exports its own) — seen on jens.
+      *[Uu]mbriel*) exec ${lib.optionalString isUmbriel "${osConfig.programs.umbriel.package}/bin/"}umbriel msg dpms-"$1" ;;
       *)         exec ${pkgs.wlopm}/bin/wlopm --"$1" '*' ;;
     esac
   '';
