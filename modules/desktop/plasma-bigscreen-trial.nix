@@ -71,4 +71,62 @@ in {
     export QT_STYLE_OVERRIDE=Breeze
     export QML_IMPORT_PATH=${bigscreenQml}''${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}
   '';
+
+  # ── Plasma's environment outlives the Plasma session ─────────────────────
+  # startplasma pushes its variables into the systemd user manager, which
+  # keeps running after logout (lgo's autologin session holds it). The next
+  # niri/labwc/Umbriel session then inherited KDE_FULL_SESSION=true,
+  # KDE_SESSION_VERSION=6, PLASMA_*, QML_IMPORT_PATH and Plasma's Qt values
+  # (QT_STYLE_OVERRIDE=Breeze). Found on jens 2026-12-02: the Nextcloud
+  # client's QtKeychain reads KDE_FULL_SESSION as "this is Plasma", switched
+  # from gnome-keyring to KWallet, and asked for a wallet password the
+  # one-password boot never unlocks; Qt apps lost the Stylix (kvantum) look.
+  #
+  # So every session that is NOT KDE removes those variables before
+  # graphical-session.target (i.e. before XDG autostart, Nextcloud included)
+  # and restores the user's own Qt values from Home Manager.
+  home-manager.sharedModules = [
+    ({
+      config,
+      lib,
+      pkgs,
+      ...
+    }: let
+      sc = "${pkgs.systemd}/bin/systemctl --user";
+      qt = lib.filterAttrs (n: _: lib.elem n ["QT_QPA_PLATFORMTHEME" "QT_STYLE_OVERRIDE"]) config.home.sessionVariables;
+      notKde = pkgs.writeShellScript "session-is-not-kde" ''
+        case "$(${sc} show-environment | ${pkgs.gnused}/bin/sed -n 's/^XDG_CURRENT_DESKTOP=//p')" in
+          *KDE*) exit 1 ;;
+          *) exit 0 ;;
+        esac
+      '';
+      cleanup = pkgs.writeShellScript "shed-plasma-env" ''
+        vars=$(${sc} show-environment | ${pkgs.gnugrep}/bin/grep -oE '^(KDE_[A-Z_]+|PLASMA_[A-Z_]+|QML_IMPORT_PATH)=' | ${pkgs.coreutils}/bin/tr -d '=')
+        if [ -n "$vars" ]; then
+          # shellcheck disable=SC2086
+          ${sc} unset-environment $vars
+          echo "removed: $vars"
+        fi
+        ${
+          if qt == {}
+          then "${sc} unset-environment QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE"
+          else "${sc} set-environment ${lib.concatStringsSep " " (lib.mapAttrsToList (n: v: "${n}=${toString v}") qt)}"
+        }
+      '';
+    in {
+      systemd.user.services.shed-plasma-env = {
+        Unit = {
+          Description = "Remove a previous Plasma session's environment (non-KDE sessions)";
+          Before = ["graphical-session.target"];
+          PartOf = ["graphical-session.target"];
+        };
+        Service = {
+          Type = "oneshot";
+          ExecCondition = "${notKde}";
+          ExecStart = "${cleanup}";
+        };
+        Install.WantedBy = ["graphical-session.target"];
+      };
+    })
+  ];
 }
