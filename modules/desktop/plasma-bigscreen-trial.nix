@@ -17,7 +17,18 @@
   lib,
   pkgs,
   ...
-}: {
+}: let
+  bigscreenQml = lib.makeSearchPath "lib/qt-6/qml" (with pkgs.kdePackages; [
+    kdeconnect-kde
+    plasma-nano
+    kirigami-addons
+    kdeclarative # org.kde.kquickcontrolsaddons
+    layer-shell-qt
+    ksvg
+    kitemmodels
+    plasma5support
+  ]);
+in {
   services.desktopManager.plasma6.enable = true;
 
   # plasma-bigscreen-wayland sources plasma-bigscreen-common-env off PATH.
@@ -47,8 +58,17 @@
   # the session was a grey screen (jens, 2026-12-02). startplasma sources
   # $XDG_CONFIG_DIRS/plasma-workspace/env/*.sh and hands the result to the
   # session's units, so KDE's own values apply in Plasma sessions only.
+  #
+  # The same script fills a packaging gap: Bigscreen's homescreen imports QML
+  # modules its nixpkgs package does not carry (first failure on jens:
+  # 'module "org.kde.kdeconnect" is not installed'; plasma-nano's nanoshell,
+  # kirigami-addons, … follow). Added to the QML path of Plasma sessions only —
+  # NOT environment.systemPackages: kdeconnect-kde there would bring its
+  # daemon's autostart into every session and fight Valent for port 1716.
+  # Without the daemon the KDE Connect indicator simply stays empty.
   environment.etc."xdg/plasma-workspace/env/10-clanarchy-qt.sh".text = ''
     export QT_QPA_PLATFORMTHEME=kde
     export QT_STYLE_OVERRIDE=Breeze
+    export QML_IMPORT_PATH=${bigscreenQml}''${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}
   '';
 }
