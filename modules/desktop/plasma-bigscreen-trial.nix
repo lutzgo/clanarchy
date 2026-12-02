@@ -39,6 +39,27 @@ in {
   # collides with niri's. niri stays jens' default and autologin session.
   services.displayManager.defaultSession = lib.mkForce "niri";
 
+  # ── Idle in Plasma: same rule as the other sessions ───────────────────────
+  # Lock and screen-off only on battery (modules/desktop/noctalia-hm.nix).
+  # swayidle runs in Plasma too (graphical-session.target) and applies that
+  # rule; KWin implements ext-idle-notify and kscreenlocker answers
+  # `loginctl lock-session`. So Plasma's own timers are switched off rather
+  # than taught a second copy of the rule: no timed autolock (locking on
+  # resume stays), and on AC no dimming, screen-off or suspend. KConfig reads
+  # /etc/xdg as defaults, so a setting changed in System Settings still wins.
+  environment.etc."xdg/kscreenlockerrc".text = ''
+    [Daemon]
+    Autolock=false
+  '';
+  environment.etc."xdg/powerdevilrc".text = ''
+    [AC][Display]
+    DimDisplayWhenIdle=false
+    TurnOffDisplayWhenIdle=false
+
+    [AC][SuspendAndShutdown]
+    AutoSuspendAction=0
+  '';
+
   # With plasma6 enabled, Stylix's qt target switches its platform from
   # "qtct" to "kde" (modules/qt/nixos.nix: plasma6.enable → "kde"), and with
   # it QT_QPA_PLATFORMTHEME qt5ct → kde and kvantum → breeze for EVERY session
