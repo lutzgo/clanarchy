@@ -23,6 +23,24 @@
   # Absolute, like every swayidle command: its unit's PATH carries bash and
   # little else, so a bare `niri` / `loginctl` is "command not found".
   niriMsg = "${lib.optionalString isNiri "${osConfig.programs.niri.package}/bin/"}niri msg";
+  # On mains power the idle timeouts do nothing: no lock, no screen-off
+  # (lgo, 2026-12-02: "on power the screen should never lock, only on
+  # battery"). Checked when the timeout fires: any power supply of type Mains
+  # that is online counts as AC. A machine with no Mains supply at all (none
+  # in this fleet today) counts as battery, so it keeps locking.
+  # Locking before suspend is unchanged — that is about the lid and the
+  # power menu, not about idling.
+  onBatteryThen = pkgs.writeShellScript "on-battery-then" ''
+    # Bash built-ins only: swayidle's PATH has no coreutils (see niriMsg).
+    for s in /sys/class/power_supply/*; do
+      read -r type 2>/dev/null <"$s/type" || continue
+      [ "$type" = Mains ] || continue
+      read -r online 2>/dev/null <"$s/online" || continue
+      [ "$online" = 1 ] && exit 0
+    done
+    exec "$@"
+  '';
+
   monitorPower = pkgs.writeShellScript "monitor-power" ''
     # $1: off | on.  niri powers outputs back on by itself at the first input,
     # so it has no "on" branch.
@@ -821,13 +839,13 @@ in {
         # has bash and little else, so bare `loginctl` failed with "command
         # not found" on every idle timeout (64× in jens' journal, found
         # 2026-12-02) and this lock never happened.
-        command = "${pkgs.systemd}/bin/loginctl lock-session";
+        command = "${onBatteryThen} ${pkgs.systemd}/bin/loginctl lock-session";
       }
       (
         if multiSession
         then {
           timeout = 330;
-          command = "${monitorPower} off";
+          command = "${onBatteryThen} ${monitorPower} off";
           resumeCommand = "${monitorPower} on";
         }
         else
@@ -835,8 +853,8 @@ in {
             timeout = 330;
             command =
               if isNiri
-              then "${niriMsg} action power-off-monitors"
-              else "${pkgs.wlopm}/bin/wlopm --off '*'";
+              then "${onBatteryThen} ${niriMsg} action power-off-monitors"
+              else "${onBatteryThen} ${pkgs.wlopm}/bin/wlopm --off '*'";
           }
           // lib.optionalAttrs isLabwc {
             resumeCommand = "${pkgs.wlopm}/bin/wlopm --on '*'";
