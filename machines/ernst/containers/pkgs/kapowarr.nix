@@ -73,6 +73,8 @@
   python3,
   makeWrapper,
   callPackage,
+  autoPatchelfHook,
+  stdenv,
 }: let
   # Nine of the ten runtime dependencies are in nixpkgs; `bencoding` is not and
   # is hand-rolled next door.  The list follows upstream's requirements.txt at
@@ -104,7 +106,22 @@ in
     nativeBuildInputs = [
       unzip
       makeWrapper
+      autoPatchelfHook
     ];
+
+    # ── THE BUNDLED rar MUST RUN, OR CONVERSION DESTROYS FILES ────────────────
+    #
+    # Kapowarr ships RARLAB's `rar` as backend/lib/rar_linux_64 and calls it for
+    # every CBR/RAR conversion and every RAR pack it extracts.  As shipped it is
+    # a generic-Linux dynamic binary, which NixOS cannot start ("Could not
+    # start dynamically linked executable").  Kapowarr does not check the exit
+    # status: it writes an EMPTY archive (22 bytes) and then deletes the source.
+    # 2026-12-02, with convert + extract_issue_ranges switched on: 34 files,
+    # 4.6 GB of comics gone, 81 empty CBZs in their place, no snapshot recent
+    # enough to restore from.  autoPatchelfHook points it at the store's
+    # loader and libraries; the windows/bsd copies are not ELF for this
+    # platform and are removed so the hook does not try them.
+    buildInputs = [stdenv.cc.cc.lib];
 
     # The zip has no single root directory — it unpacks `backend/`, `frontend/`
     # and the two top-level files straight into the current directory.
@@ -124,6 +141,8 @@ in
 
       mkdir -p $out/share/kapowarr
       cp -r backend frontend Kapowarr.py $out/share/kapowarr/
+      rm -f $out/share/kapowarr/backend/lib/rar_windows_64.exe \
+        $out/share/kapowarr/backend/lib/rar_bsd_64
 
       makeWrapper ${pythonEnv}/bin/python $out/bin/kapowarr \
         --add-flags "-u" \
@@ -132,9 +151,21 @@ in
       runHook postInstall
     '';
 
+    # Fail the BUILD, not a user's library, if the bundled rar cannot start.
+    doInstallCheck = true;
+    installCheckPhase = ''
+      msg=$($out/share/kapowarr/backend/lib/rar_linux_64 2>&1 || true)
+      echo "$msg" | head -2
+      case "$msg" in *RAR*) ;; *) echo "bundled rar does not run" >&2; exit 1 ;; esac
+    '';
+
     meta = {
       description = "Comic book library manager and downloader for the *arr suite";
       homepage = "https://github.com/Casvt/Kapowarr";
+      # Kapowarr is GPL-3; the bundled `rar` is RARLAB freeware. Not declared
+      # unfree here: it ships inside upstream's release zip either way, and an
+      # unfree mark would need allowUnfree in the arr container for no change
+      # in what is installed.
       license = lib.licenses.gpl3Only;
       mainProgram = "kapowarr";
       platforms = lib.platforms.linux;
