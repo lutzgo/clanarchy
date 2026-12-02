@@ -7,7 +7,8 @@ stacking, dwindle and master layouts, chosen per workspace. Stylix stays the
 theme source either way.
 
 **Setup:** jens carries all three as greeter sessions. niri remains the
-inventory role, the default, and the autologin session.
+inventory role and the greeter default; the one-password autologin starts
+Umbriel (since 2026-12-02).
 
 | Session | Started by | Config |
 |---------|-----------|--------|

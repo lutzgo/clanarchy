@@ -36,7 +36,7 @@ in {
   services.displayManager.sessionPackages = [pkgs.kdePackages.plasma-bigscreen];
 
   # plasma6 claims the default session ("plasma") at normal priority, which
-  # collides with niri's. niri stays jens' default and autologin session.
+  # collides with niri's. niri stays the default session (autologin: Umbriel).
   services.displayManager.defaultSession = lib.mkForce "niri";
 
   # ── Idle in Plasma: same rule as the other sessions ───────────────────────
