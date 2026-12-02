@@ -1,0 +1,42 @@
+# Plasma Bigscreen (KDE's 10-foot shell) as one more greetd session on jens,
+# beside niri, labwc and Umbriel — part of the compositor trial
+# (docs/guides/compositor-trial.md). Imported by machines/jens; goes when the
+# trial does.
+#
+# NOT modules/desktop/bigscreen.nix, which is ernst's parked nspawn design.
+# That one failed for want of a seat: KWin needs an active graphical logind
+# session on a seat that owns the DRM device, and a container has neither
+# seat nor VT. A plain session on jens has both. Its other blocker — Plasma
+# and Bigscreen coming from two nixpkgs generations — went with the single
+# channel (#368): both are 6.8.x here.
+#
+# What it brings in: plasma6 (KWin, plasmashell, the KDE portal) — but not
+# SDDM; regreet stays the greeter and simply lists the extra sessions
+# ("Plasma Bigscreen", and plasma6's own "Plasma").
+{
+  lib,
+  pkgs,
+  ...
+}: {
+  services.desktopManager.plasma6.enable = true;
+
+  # plasma-bigscreen-wayland sources plasma-bigscreen-common-env off PATH.
+  environment.systemPackages = [pkgs.kdePackages.plasma-bigscreen];
+  services.displayManager.sessionPackages = [pkgs.kdePackages.plasma-bigscreen];
+
+  # plasma6 claims the default session ("plasma") at normal priority, which
+  # collides with niri's. niri stays jens' default and autologin session.
+  services.displayManager.defaultSession = lib.mkForce "niri";
+
+  # With plasma6 enabled, Stylix's qt target switches its platform from
+  # "qtct" to "kde" (modules/qt/nixos.nix: plasma6.enable → "kde"), and with
+  # it QT_QPA_PLATFORMTHEME qt5ct → kde and kvantum → breeze for EVERY session
+  # — lgo's niri/labwc/Umbriel would lose the Stylix Qt theme (and Stylix
+  # warns it supports only qtct). Pin what jens has without Plasma; the
+  # Plasma sessions then run with Stylix's Qt theme too.
+  stylix.targets.qt.platform = lib.mkForce "qtct";
+
+  # plasma6 also swaps SSH_ASKPASS for ksshaskpass (KWallet-backed) in every
+  # session. Keep the askpass jens has without Plasma.
+  programs.ssh.askPassword = lib.mkForce "${pkgs.x11_ssh_askpass}/libexec/x11-ssh-askpass";
+}

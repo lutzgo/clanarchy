@@ -14,6 +14,16 @@ inventory role, the default, and the autologin session.
 | niri    | UWSM → `niri-session` | `modules/desktop/niri*.nix` |
 | labwc   | UWSM → `labwc` | `modules/desktop/labwc*.nix` (biene's binds) |
 | Umbriel | its own `start-umbriel`, **no UWSM** | `modules/desktop/umbriel*.nix` |
+| Plasma Bigscreen | `plasma-bigscreen-wayland` (KWin) | `modules/desktop/plasma-bigscreen-trial.nix` |
+
+Plasma Bigscreen is the TV shell parked for ernst (`modules/desktop/bigscreen.nix`
+failed in a container, for want of a seat). On jens it is a plain session with
+a real seat. Enabling plasma6 would change three things for *every* session;
+the trial module pins all three back to jens' values without Plasma: the
+default session (niri), the Stylix Qt platform (qtct + kvantum, not kde +
+breeze), and `SSH_ASKPASS`. What it still adds everywhere: the KDE and
+KWallet portals (used only in KDE sessions), geoclue, kwallet in the `login`
+PAM stack, and the accessibility bus.
 
 To end the trial, remove the three imports and the `labwc`/`umbriel` blocks
 from `machines/jens/configuration.nix`.
