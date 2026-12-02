@@ -105,6 +105,11 @@
     display.scale = config.clanarchy.desktop.niri.display.scale;
     input.pointerSpeed = config.clanarchy.desktop.niri.input.pointerSpeed;
   };
+  # GREETER TRIAL (2026-12): noctalia-greeter instead of regreet. lgo's
+  # Noctalia syncs its appearance to it without a polkit prompt.
+  clanarchy.desktop.greeter = "noctalia";
+  services.displayManager.noctalia-greeter.passwordlessSyncUsers = ["lgo"];
+
   clanarchy.desktop.umbriel = {
     enable = true;
     display.scale = config.clanarchy.desktop.niri.display.scale;

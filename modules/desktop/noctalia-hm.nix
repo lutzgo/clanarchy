@@ -152,10 +152,17 @@ in {
     enable = true;
     settings =
       lib.recursiveUpdate {
-        shell = {
-          avatar_path = "${config.home.homeDirectory}/.face";
-          settings_show_advanced = true;
-        };
+        shell =
+          {
+            avatar_path = "${config.home.homeDirectory}/.face";
+            settings_show_advanced = true;
+          }
+          # noctalia-greeter takes colours, wallpaper, theme mode and font
+          # from this shell: sync them whenever they change. Key checked with
+          # `noctalia config validate` (5.4.1). See desktop-common.nix.
+          // lib.optionalAttrs ((osConfig.clanarchy.desktop.greeter or "regreet") == "noctalia") {
+            greeter_sync.auto_sync = true;
+          };
 
         bar = {
           order = ["default"];
