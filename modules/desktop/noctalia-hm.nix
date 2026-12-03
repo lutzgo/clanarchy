@@ -1,8 +1,6 @@
-# Shared Home Manager module for Noctalia-based Wayland desktops.
-# Imported by niri-hm.nix, labwc-hm.nix and umbriel-hm.nix; compositor-specific
-# conditionals use isNiri / isLabwc / isUmbriel derived from osConfig. A
-# machine may carry more than one of them (jens: the Umbriel trial) — see
-# `multiSession`.
+# Shared Home Manager module for the Noctalia shell on the Umbriel desktop.
+# Imported by umbriel-hm.nix. Per-machine differences come from
+# osConfig.clanarchy.desktop.umbriel (flavour, lgoLook, nextcloud).
 {
   pkgs,
   config,
@@ -11,19 +9,11 @@
   inputs,
   ...
 }: let
-  # Safe checks: niri/labwc options only exist when the respective compositor module is imported.
-  isNiri = (osConfig.clanarchy.desktop ? niri) && osConfig.clanarchy.desktop.niri.enable;
-  isLabwc = (osConfig.clanarchy.desktop ? labwc) && osConfig.clanarchy.desktop.labwc.enable;
-  isUmbriel = (osConfig.clanarchy.desktop ? umbriel) && osConfig.clanarchy.desktop.umbriel.enable;
+  ucfg = osConfig.clanarchy.desktop.umbriel;
   isConvertible = (osConfig.clanarchy.hardware ? convertible) && osConfig.clanarchy.hardware.convertible.enable;
-  # More than one compositor session on this machine (jens, for the Umbriel
-  # trial). swayidle is one unit for all of them, so whatever it runs has to
-  # find out at RUN time which compositor it is talking to. A single-session
-  # machine keeps the literal commands below, byte for byte.
-  multiSession = lib.count (x: x) [isNiri isLabwc isUmbriel] > 1;
   # Absolute, like every swayidle command: its unit's PATH carries bash and
-  # little else, so a bare `niri` / `loginctl` is "command not found".
-  niriMsg = "${lib.optionalString isNiri "${osConfig.programs.niri.package}/bin/"}niri msg";
+  # little else, so a bare `umbriel` / `loginctl` is "command not found".
+  umbrielMsg = "${osConfig.programs.umbriel.package}/bin/umbriel msg";
   # On mains power the idle timeouts do nothing: no lock, no screen-off
   # (lgo, 2026-12-02: "on power the screen should never lock, only on
   # battery"). Checked when the timeout fires: any power supply of type Mains
@@ -32,7 +22,7 @@
   # Locking before suspend is unchanged — that is about the lid and the
   # power menu, not about idling.
   onBatteryThen = pkgs.writeShellScript "on-battery-then" ''
-    # Bash built-ins only: swayidle's PATH has no coreutils (see niriMsg).
+    # Bash built-ins only: swayidle's PATH has no coreutils (see umbrielMsg).
     for s in /sys/class/power_supply/*; do
       read -r type 2>/dev/null <"$s/type" || continue
       [ "$type" = Mains ] || continue
@@ -42,22 +32,8 @@
     exec "$@"
   '';
 
-  monitorPower = pkgs.writeShellScript "monitor-power" ''
-    # $1: off | on.  niri powers outputs back on by itself at the first input,
-    # so it has no "on" branch.
-    case "''${XDG_CURRENT_DESKTOP:-}" in
-      *niri*)    if [ "$1" = off ]; then exec ${niriMsg} action power-off-monitors; fi ;;
-      # Umbriel's session sets "umbriel", lowercase (its .desktop says
-      # DesktopNames=Umbriel, but start-umbriel exports its own) — seen on jens.
-      *[Uu]mbriel*) exec ${lib.optionalString isUmbriel "${osConfig.programs.umbriel.package}/bin/"}umbriel msg dpms-"$1" ;;
-      *)         exec ${pkgs.wlopm}/bin/wlopm --"$1" '*' ;;
-    esac
-  '';
-  # Per-USER gate, deliberately not folded into isNiri. The two happen to
-  # select the same machine today (lgo is the only niri user), and that is
-  # exactly why they must stay separate: a plugin scoped to a person is not a
-  # plugin scoped to a compositor, and conflating them breaks silently the
-  # first time lgo runs labwc or a second person runs niri.
+  # Per-USER gate, deliberately not folded into a machine option: a plugin
+  # scoped to a person is not a plugin scoped to a machine.
   isLgo = config.home.username == "lgo";
 
   # Who gets lgo's desktop — his bar, plugins and launcher setup. lgo, and the
@@ -117,8 +93,8 @@ in {
   ];
 
   # Noctalia shell — configured declaratively via the noctalia HM module.
-  # Launched via compositor autostart with UWSM so it runs as a tracked
-  # systemd unit.
+  # Started by the noctalia-umbriel user unit (umbriel-hm.nix), part of the
+  # Umbriel session.
   #
   # ── v5: THIS BLOCK IS DELIBERATELY SHORT ───────────────────────────────
   #
@@ -160,7 +136,7 @@ in {
           # noctalia-greeter takes colours, wallpaper, theme mode and font
           # from this shell: sync them whenever they change. Key checked with
           # `noctalia config validate` (5.4.1). See desktop-common.nix.
-          // lib.optionalAttrs ((osConfig.clanarchy.desktop.greeter or "regreet") == "noctalia") {
+          // lib.optionalAttrs ((osConfig.clanarchy.desktop.greeter or "none") == "noctalia") {
             greeter_sync.auto_sync = true;
           };
 
@@ -197,9 +173,9 @@ in {
         };
 
         dock = {
-          # Sabine gets the dock; lgo drives everything from the bar and the
-          # launcher, and a second always-present strip is just lost rows.
-          enabled = !isLgo;
+          # The mouse and touch flavours get the dock; the keyboard flavour
+          # (lgo) drives everything from the bar and the launcher.
+          enabled = ucfg.flavour != "keyboard";
           position = "bottom";
           # The Noctalia app launcher as the leftmost dock icon (not a pin:
           # pinning "launcher" logs "pinned app not found").
@@ -209,11 +185,13 @@ in {
           # a reserved zone would stay reserved while the dock is hidden).
           # Plain `auto_hide` only reveals on pointer approach, which with
           # no windows open just looked like "no dock" (biene, 2026-11-29).
-          # ON LABWC IT DOES NOT HIDE (biene, Noctalia 5.4.1, labwc 0.20.2,
-          # measured): the workspace backend there is ext-workspace, which
-          # does not say which windows sit on a workspace, so the dock never
-          # sees one. Kept on purpose (lgo, 2026-11-29) for when either side
-          # gains it; until then it covers the bottom of maximized windows.
+          #
+          # `smart_auto_hide` needs to know which windows sit on a workspace.
+          # Under labwc Noctalia only had ext-workspace, which does not say,
+          # so the dock never hid; under Umbriel it reads Umbriel's own IPC
+          # (UMBRIEL_SOCKET) and does (measured, headless Umbriel + Noctalia
+          # 5.4.1, 2026-12-02). A swipe up reveals it over windows
+          # (umbriel-assist reveal, docs/guides/umbriel-wishlist.md).
           auto_hide = false;
           smart_auto_hide = true;
           reserve_space = false;
@@ -536,8 +514,8 @@ in {
   stylix.targets.noctalia.enable = true;
   stylix.targets.kde.enable = false;
 
-  # Override Noctalia's accent colours for the active Stylix palette
-  # (niri/miralda only).
+  # Override Noctalia's accent colours for the active Stylix palette (lgo's
+  # look: miralda, jens, birte, ernst — `lgoLook`, set by look-lgo.nix).
   #
   # Stylix's own target writes `customPalettes.stylix.dark` using exactly
   # these key names and sets `settings.theme.custom_palette = "stylix"`, so
@@ -547,7 +525,7 @@ in {
   #
   # What differs from Stylix's defaults, and why: Stylix maps mPrimary to
   # base0D (blue) and mHover to base0C. This fleet's accent is base09.
-  programs.noctalia.customPalettes.stylix.dark = lib.mkIf isNiri (
+  programs.noctalia.customPalettes.stylix.dark = lib.mkIf ucfg.lgoLook (
     let
       c = config.lib.stylix.colors;
     in {
@@ -649,7 +627,7 @@ in {
   #   [[plugins.source]]), restated because they are not in our config.  If
   #   upstream renames them, `noctalia msg plugins source list` shows the
   #   new names.  `WAYLAND_DISPLAY` is what `noctalia msg` needs to find the
-  #   shell; the user manager has it once the niri session is up, which is
+  #   shell; the user manager has it once the Umbriel session is up, which is
   #   why this hangs off graphical-session.target.
   systemd.user.services.noctalia-plugin-sources = lib.mkIf lgoLayout {
     Unit = {
@@ -866,25 +844,11 @@ in {
         # 2026-12-02) and this lock never happened.
         command = "${onBatteryThen} ${pkgs.systemd}/bin/loginctl lock-session";
       }
-      (
-        if multiSession
-        then {
-          timeout = 330;
-          command = "${onBatteryThen} ${monitorPower} off";
-          resumeCommand = "${monitorPower} on";
-        }
-        else
-          {
-            timeout = 330;
-            command =
-              if isNiri
-              then "${onBatteryThen} ${niriMsg} action power-off-monitors"
-              else "${onBatteryThen} ${pkgs.wlopm}/bin/wlopm --off '*'";
-          }
-          // lib.optionalAttrs isLabwc {
-            resumeCommand = "${pkgs.wlopm}/bin/wlopm --on '*'";
-          }
-      )
+      {
+        timeout = 330;
+        command = "${onBatteryThen} ${umbrielMsg} dpms-off";
+        resumeCommand = "${umbrielMsg} dpms-on";
+      }
     ];
   };
 
@@ -931,15 +895,10 @@ in {
       # so a bare python3 is not enough.
       (python3.withPackages (ps: [ps.websocket-client]))
     ]
-    ++ lib.optionals isNiri [ghostty]
-    ++ lib.optionals isLabwc [wlopm]
-    ++ (
-      if isNiri
-      then [pkgs.nextcloud-client]
-      else lib.optional osConfig.clanarchy.desktop.labwc.nextcloud.enable pkgs.nextcloud-client
-    );
+    ++ lib.optionals ucfg.lgoLook [ghostty]
+    ++ lib.optional ucfg.nextcloud.enable pkgs.nextcloud-client;
 
-  systemd.user.services.nextcloud-client = lib.mkIf (isNiri || osConfig.clanarchy.desktop.labwc.nextcloud.enable) {
+  systemd.user.services.nextcloud-client = lib.mkIf ucfg.nextcloud.enable {
     Unit = {
       Description = "Nextcloud Desktop Client";
       After = ["graphical-session.target"];

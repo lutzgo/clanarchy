@@ -87,7 +87,7 @@ in {
   ];
 
   options.clanarchy.users.lgo = {
-    enable = lib.mkEnableOption "lgo power user profile (Niri, browsers, devtools, Noctalia)";
+    enable = lib.mkEnableOption "lgo power user profile (Umbriel, browsers, devtools, Noctalia)";
     editor = lib.mkOption {
       type = lib.types.enum ["govim" "helix"];
       default = "govim";
@@ -97,7 +97,7 @@ in {
 
   config = lib.mkIf cfg.enable {
     # nushell must be in /etc/shells for accounts-daemon to enumerate lgo.
-    # Without this regreet can't pre-select them; they'd have to type the username every login.
+    # Without it the greeter can't list them; they'd have to type the username every login.
     environment.shells = [pkgs.nushell];
 
     # gvfs, for yazi's gvfs plugin (modules/users/lgo/yazi.nix): MTP phones,

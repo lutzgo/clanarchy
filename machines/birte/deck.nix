@@ -16,7 +16,7 @@
 #   3. Persists the paths that must survive ZFS rollback so HM activation,
 #      desktop settings, and Steam library entries stick.
 #   4. Attaches a Home Manager config whose only current purpose is to
-#      opt into Stylix's HM auto-enable, so the niri desktop and other
+#      opt into Stylix's HM auto-enable, so the Umbriel desktop and other
 #      HM-managed apps pick up the base16 palette (rose-pine, modules/themes).
 #
 {
@@ -189,11 +189,12 @@
   home-manager.users.deck = {
     config,
     lib,
+    osConfig,
     ...
   }: {
     # The couch profile shared with ernst's go: visible dock, no KeePassXC or
     # Nextcloud. lgo's bar and look come via `lgoLayout` in noctalia-hm.nix
-    # and modules/desktop/niri-look.nix.
+    # and modules/desktop/look-lgo.nix.
     imports = [../../modules/desktop/couch-hm.nix];
 
     home.username = "deck";
@@ -227,7 +228,7 @@
     # Plasma writes it again at the next session start regardless.  It is the
     # remedy HM's own error message suggests.
     #
-    # Plasma is gone from birte since the move to niri, so nothing rewrites
+    # Plasma is gone from birte since the move to niri (now Umbriel), so nothing rewrites
     # the file any more. Kept anyway: overwriting a generated file costs
     # nothing, and the `.bak` trap above takes the whole profile down.
     #
@@ -257,7 +258,9 @@
       timeouts = lib.mkForce [
         {
           timeout = 330;
-          command = "niri msg action power-off-monitors";
+          # Absolute: swayidle's PATH has bash and little else.
+          command = "${osConfig.programs.umbriel.package}/bin/umbriel msg dpms-off";
+          resumeCommand = "${osConfig.programs.umbriel.package}/bin/umbriel msg dpms-on";
         }
       ];
     };

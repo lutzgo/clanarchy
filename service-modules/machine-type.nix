@@ -44,7 +44,7 @@
   };
 
   roles.htpc = {
-    description = "Couch machine: Steam Big Picture, Kodi and a niri + Noctalia desktop, switchable at runtime. No Jovian.";
+    description = "Couch machine: Steam Big Picture, Kodi or Plasma Bigscreen, and an Umbriel + Noctalia desktop, switchable at runtime. No Jovian.";
     interface.options = {
       user = lib.mkOption {
         type = lib.types.str;
@@ -104,28 +104,8 @@
         };
       };
 
-      bigscreen = {
-        enable =
-          lib.mkEnableOption "Plasma Bigscreen mode in an nspawn container (see modules/desktop/bigscreen.nix)";
-
-        gpu.pciAddress = lib.mkOption {
-          type = lib.types.str;
-          default = "";
-          description = "PCI address of the GPU driving the TV, e.g. \"0000:03:00.0\". Required when bigscreen.enable is set.";
-        };
-
-        uid = lib.mkOption {
-          type = lib.types.int;
-          default = 0;
-          description = "Numeric uid of the couch user; must match the host. Required when bigscreen.enable is set.";
-        };
-
-        gid = lib.mkOption {
-          type = lib.types.int;
-          default = 100;
-          description = "Numeric primary gid of the couch user; must match the host.";
-        };
-      };
+      bigscreen.enable =
+        lib.mkEnableOption "Plasma Bigscreen as a second media mode beside Kodi, run natively (see modules/desktop/plasma-bigscreen.nix)";
     };
 
     perInstance = {settings, ...}: {
@@ -143,14 +123,7 @@
           crashLoop = {
             inherit (settings.crashLoop) enable fallbackChain;
           };
-          bigscreen =
-            {
-              inherit (settings.bigscreen) enable gid;
-            }
-            // lib.optionalAttrs settings.bigscreen.enable {
-              inherit (settings.bigscreen) uid;
-              gpu.pciAddress = settings.bigscreen.gpu.pciAddress;
-            };
+          bigscreen.enable = settings.bigscreen.enable;
         };
       };
     };

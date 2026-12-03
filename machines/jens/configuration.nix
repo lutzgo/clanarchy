@@ -29,11 +29,6 @@
   clanarchy.singlePasswordBoot = {
     enable = true;
     user = "lgo";
-    # The .desktop Exec line, not the session name — see the option docs.
-    # Umbriel since 2026-12-02 (compositor trial): its own start-umbriel,
-    # no UWSM (modules/desktop/umbriel.nix). Was
-    # `uwsm start -F -- /run/current-system/sw/bin/niri-session`.
-    command = "${config.programs.umbriel.package}/bin/start-umbriel";
   };
 
   # DNS: no global `networking.search` — see modules/networking/resolved.nix
@@ -83,47 +78,15 @@
   # two Niri workstations declare their palettes the same way.
   clanarchy.theme = "rose-pine";
 
-  # lgo's niri look (modules/desktop/niri-look.nix, shared with miralda,
-  # birte and ernst's TV desktop). Gaps are this machine's own: smaller, for
-  # the 12" panel.
-  imports = [
-    ../../modules/desktop/niri-look.nix
+  # lgo's look (modules/desktop/look-lgo.nix, shared with miralda, birte and
+  # ernst's TV desktop). Gaps are this machine's own: smaller, for the 12"
+  # panel.
+  imports = [../../modules/desktop/look-lgo.nix];
+  clanarchy.desktop.umbriel.gaps = 10;
 
-    # COMPOSITOR TRIAL (2026-12): labwc and Umbriel as extra greeter sessions
-    # beside niri, to measure all three on the same hardware and decide
-    # whether Umbriel can replace both niri and labwc. niri stays the
-    # inventory role; the autologin starts Umbriel (singlePasswordBoot
-    # above). Procedure and results:
-    # docs/guides/compositor-trial.md. Remove these two imports and the
-    # block below to end the trial.
-    ../../modules/desktop/labwc.nix
-    ../../modules/desktop/umbriel.nix
-    ../../modules/desktop/compositor-bench.nix
-    # Plasma Bigscreen as a fifth session (TV shell, tested on the laptop).
-    ../../modules/desktop/plasma-bigscreen-trial.nix
-  ];
-  clanarchy.desktop.niri.gaps = 10;
-
-  clanarchy.desktop.labwc = {
-    enable = true;
-    display.scale = config.clanarchy.desktop.niri.display.scale;
-    input.pointerSpeed = config.clanarchy.desktop.niri.input.pointerSpeed;
-  };
-  # GREETER TRIAL (2026-12): noctalia-greeter instead of regreet. lgo's
-  # Noctalia syncs its appearance to it without a polkit prompt.
-  clanarchy.desktop.greeter = "noctalia";
-  services.displayManager.noctalia-greeter.passwordlessSyncUsers = ["lgo"];
-
-  clanarchy.desktop.umbriel = {
-    enable = true;
-    display.scale = config.clanarchy.desktop.niri.display.scale;
-    input.pointerSpeed = config.clanarchy.desktop.niri.input.pointerSpeed;
-  };
-
-  # 2-in-1: iio-niri auto-rotation, niri-tablet touchscreen gestures (a
-  # patched niri, built from source) and the on-screen keyboard. See
-  # modules/hardware/convertible.nix; the gesture block and the OSK binds
-  # (Mod+O, swipe up from the bottom edge) are in modules/desktop/niri-hm.nix.
+  # 2-in-1: auto-rotation, touchscreen edge swipes and the on-screen keyboard
+  # (follows tablet mode; Mod+O, the bar button). See
+  # modules/hardware/convertible.nix and modules/desktop/umbriel-hm.nix.
   clanarchy.hardware.convertible.enable = true;
 
   # ZSA Voyager: udev rules for Oryx / Keymapp, plus Keymapp itself.

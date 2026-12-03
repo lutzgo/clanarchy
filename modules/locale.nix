@@ -13,7 +13,7 @@ in {
   #
   # language      — sets i18n.defaultLocale and all LC_* vars.
   # keyboard.*    — XKB layout wired to both GNOME/GDM (services.xserver.xkb)
-  #                 and Niri (niri-hm.nix reads osConfig.clanarchy.locale.keyboard).
+  #                 and Umbriel (umbriel-hm.nix reads osConfig.clanarchy.locale.keyboard).
   #                 XKB_DEFAULT_* env vars are also exported so other Wayland
   #                 compositors pick them up automatically.
   #
@@ -42,7 +42,7 @@ in {
         description = ''
           XKB keyboard layout (e.g. "us", "de").
           Applied to GDM/X11 sessions and exported as XKB_DEFAULT_LAYOUT.
-          Niri reads this via osConfig in niri-hm.nix.
+          Umbriel reads this via osConfig in umbriel-hm.nix.
         '';
       };
 
@@ -94,7 +94,7 @@ in {
     };
 
     # ── XKB env vars for Wayland compositors ─────────────────────────────────
-    # Niri reads keyboard config from its own KDL (niri-hm.nix wires it directly),
+    # Umbriel reads keyboard config from its own TOML (umbriel-hm.nix wires it directly),
     # but XKB_DEFAULT_* are exported as a fallback for other compositors / tools.
     environment.variables =
       {XKB_DEFAULT_LAYOUT = cfg.keyboard.layout;}

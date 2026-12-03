@@ -46,7 +46,7 @@ cp -r machines/biene machines/<name>
 
   # Activate the right roles and desktop
   clanarchy.roles.laptop.enable   = true;   # or server / vm / rpi
-  clanarchy.desktop.niri.enable   = true;   # or labwc / kde
+  clanarchy.desktop.umbriel.enable = true;  # flavour: keyboard | mouse | touch
 
   # Users
   clanarchy.users.admin.enable  = true;

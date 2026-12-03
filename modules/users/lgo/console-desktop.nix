@@ -13,7 +13,7 @@
   # reaches machines whose configuration declares its generator.
   #
   # Reached through `osConfig` rather than re-derived, the same way
-  # desktop/niri-hm.nix and desktop/labwc-hm.nix reach system options: the
+  # desktop/umbriel-hm.nix reaches system options: the
   # path is a property of the deployment, not of the home.
   mailPasswordFile =
     osConfig.clan.core.vars.generators.mail-accounts.files."lutz.plain".path;

@@ -39,7 +39,7 @@
     security.pam.services.sddm.fprintAuth = lib.mkIf config.clanarchy.desktop.kde.fprintd.enable true;
     security.pam.services.sudo.fprintAuth = lib.mkIf config.clanarchy.desktop.kde.fprintd.enable true;
 
-    # Fonts — same set as Niri machines for consistency
+    # Fonts — same set as the Umbriel machines for consistency
     fonts.packages = with pkgs; [
       nerd-fonts.monaspace
       noto-fonts

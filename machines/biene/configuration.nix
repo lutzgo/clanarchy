@@ -32,7 +32,7 @@
   # which is what clan machines update uses.
   nixpkgs.config.allowUnfree = true;
 
-  # machine-type (laptop, no Framework hw) and desktop (labwc + Noctalia)
+  # machine-type (laptop, no Framework hw) and desktop (Umbriel, mouse flavour)
   # are assigned via inventory.instances in clan.nix.
   # Home wifi is provisioned via the clan wifi service (clan.nix).
   # Fritz!Box is biene-specific — managed via the bespoke modules/wifi.nix.
@@ -42,18 +42,11 @@
   # glk) that hangs: measured 2026-11-29 after the jump to 26.11 (GTK 4.24),
   # regreet sat in drm_syncobj_array_wait_timeout the moment the password
   # field should appear — screen frozen, cursor still moving. The GL renderer
-  # works (tested live). greetd starts the greeter with a clean environment,
-  # so regreet needs it baked into its wrapper; sessionVariables covers the
-  # GTK4 apps in the logged-in session (Nautilus, Loupe, …).
+  # works (tested live). sessionVariables covers the GTK4 apps in the
+  # logged-in session (Nautilus, Loupe, …). The greeter is noctalia-greeter
+  # now, which is not GTK — regreet's wrapper with the same variable went
+  # with it (2026-12).
   environment.sessionVariables.GSK_RENDERER = "ngl";
-  programs.regreet.package = pkgs.symlinkJoin {
-    name = "regreet-gl";
-    inherit (pkgs.regreet) version; # the regreet module reads package.version
-    paths = [pkgs.regreet];
-    nativeBuildInputs = [pkgs.makeWrapper];
-    postBuild = "wrapProgram $out/bin/regreet --set GSK_RENDERER ngl";
-    meta.mainProgram = "regreet";
-  };
   clanarchy.users.admin.enable = true;
 
   # Hand big compiles to ernst.  biene had no builder at all until now, and
@@ -61,7 +54,7 @@
   # inkscape, quickshell and the icon themes locally, for hours, while a
   # 32-core machine sat idle one overlay away.
   clanarchy.remoteBuilder.client.enable = true;
-  clanarchy.desktop.labwc.valent.enable = true;
+  clanarchy.apps.valent.enable = true;
 
   # Fritz!Box 7590 MX — biene-specific second wifi network.
   # Run `clan vars generate biene --generator wifi-fritzbox` to store the PSK.

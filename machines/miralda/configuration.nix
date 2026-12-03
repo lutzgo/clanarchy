@@ -1,10 +1,4 @@
-# `config` is taken so the niri appearance block below can read the active
-# Stylix palette (config.lib.stylix.colors) instead of hardcoding hex.
-{
-  config,
-  lib,
-  ...
-}: {
+{lib, ...}: {
   networking.hostName = "miralda";
   # No networking.hostId: that is a ZFS requirement (it keys pool ownership).
 
@@ -21,8 +15,6 @@
   clanarchy.singlePasswordBoot = {
     enable = true;
     user = "lgo";
-    # The .desktop Exec line, not the session name — see the option docs.
-    command = "uwsm start -F -- /run/current-system/sw/bin/niri-session";
   };
 
   # DNS: no global `networking.search` — see modules/networking/resolved.nix
@@ -49,9 +41,9 @@
   # before, and reverting is this one word.
   clanarchy.theme = "rose-pine";
 
-  # lgo's niri look — shared with jens, birte and ernst's TV desktop; see
-  # modules/desktop/niri-look.nix.
-  imports = [../../modules/desktop/niri-look.nix];
+  # lgo's look — shared with jens, birte and ernst's TV desktop; see
+  # modules/desktop/look-lgo.nix.
+  imports = [../../modules/desktop/look-lgo.nix];
 
   # ZSA Voyager: udev rules for Oryx / Keymapp, plus Keymapp itself.
   # Oryx's *browser* features (live training, web flashing) need WebHID, which

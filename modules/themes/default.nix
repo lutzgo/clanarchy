@@ -1,4 +1,4 @@
-# Themed Stylix wiring for lgo's Niri workstations (miralda, jens).
+# Themed Stylix wiring for lgo's workstations (miralda, jens).
 #
 # This is the *mechanism* half of modules/themes; ./palettes.nix is the data
 # half. Splitting them is the whole point: everything below is identical for
@@ -13,7 +13,7 @@
 # meant editing an import list in flake.nix.
 #
 # Machines with a genuinely bespoke Stylix setup (biene, birte — machine-native
-# wallpaper resolutions, no regreet on birte) keep their own
+# wallpaper resolutions) keep their own
 # machines/<name>/stylix.nix and do not import this.
 {
   config,
@@ -30,7 +30,7 @@
   c = config.lib.stylix.colors;
 
   # Grain-textured background with the clanarchy snowflake emblem, generated
-  # from the active scheme.  Used by regreet and Plymouth; the Noctalia desktop
+  # from the active scheme.  Used by Plymouth; the Noctalia desktop
   # wallpaper is superseded per-workspace by modules/wallpapers/nix-anarchy.nix.
   nixWallpaper =
     pkgs.runCommand "clanarchy-wallpaper.png"
@@ -103,8 +103,5 @@ in {
         popups = 11;
       }
       // (theme.fontSizes or {});
-
-    # Both consumers use regreet; mkDefault so a future one can opt out.
-    targets.regreet.enable = lib.mkDefault true;
   };
 }

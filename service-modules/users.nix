@@ -11,7 +11,7 @@
 # must be present on every machine regardless of clan inventory.
 #
 # Roles:
-#   lgo    — power user: Niri, browsers, devtools, YubiKey
+#   lgo    — power user: Umbriel, browsers, devtools, YubiKey
 #   sabine — personal user: GNOME, LibreOffice, Thunderbird, Firefox
 #
 {
@@ -21,7 +21,7 @@
   manifest.readme = builtins.readFile ./users.md;
 
   roles.lgo = {
-    description = "lgo power user: Niri desktop, browsers, devtools, YubiKey.";
+    description = "lgo power user: Umbriel desktop, browsers, devtools, YubiKey.";
     perInstance = {...}: {
       nixosModule = {...}: {
         imports = [../modules/users/lgo.nix];

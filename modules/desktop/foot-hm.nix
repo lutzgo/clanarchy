@@ -1,4 +1,4 @@
-# Shared foot terminal config — imported by both niri-hm.nix and labwc-hm.nix.
+# Shared foot terminal config — imported by noctalia-hm.nix (every Umbriel user).
 # Sets MonaspiceAr Nerd Font Mono explicitly (lib.mkForce overrides Stylix injection
 # which can fail to render the Nerd Font variant) and scales the point size with
 # osConfig.clanarchy.display.scale so HiDPI and SD panels both get a comfortable size.

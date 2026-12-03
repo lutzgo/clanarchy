@@ -1,6 +1,5 @@
-# Shared NixOS config for all Noctalia-based Wayland compositors (niri, labwc).
-# Imported by both niri.nix and labwc.nix; each machine only loads one compositor
-# module so this file is never double-imported within a single configuration.
+# Shared NixOS config for the Noctalia-based Wayland desktop (Umbriel).
+# Imported by modules/desktop/umbriel.nix.
 {
   config,
   lib,
@@ -11,13 +10,15 @@
   imports = [../icon-theme.nix];
 
   options.clanarchy.desktop.greeter = lib.mkOption {
-    type = lib.types.enum ["regreet" "noctalia"];
-    default = "regreet";
+    type = lib.types.enum ["noctalia" "none"];
+    default = "noctalia";
     description = ''
-      The greetd greeter. "regreet" is the fleet default (GTK4 in cage,
-      Stylix-themed). "noctalia" is noctalia-greeter: its own small
+      The greeter. "noctalia" is noctalia-greeter under greetd: its own small
       compositor, appearance synced from the user's Noctalia shell (and so
-      from Stylix) — see modules/desktop/noctalia-hm.nix.
+      from Stylix) — see modules/desktop/noctalia-hm.nix. "none" leaves the
+      display manager to something else (birte: Jovian's SDDM).
+
+      regreet was the fleet greeter until 2026-12.
     '';
   };
 
@@ -35,23 +36,12 @@
   };
 
   config = {
-    # ReGreet — GTK4 greeter via cage; Stylix-themed in stylix.nix.
-    # Must pass --sessions /run/current-system/sw/share/wayland-sessions;
-    # never use --remember-session (panics after ZFS rollback wipes cache).
-    services.displayManager.regreet.enable = config.clanarchy.desktop.greeter == "regreet";
-
-    # Persist the greeter's state so it remembers the last user/session across
-    # reboots (root rolls back). regreet: state.toml (last_user,
-    # user_to_last_sess). noctalia-greeter: sync.toml (last session and the
-    # appearance Noctalia syncs); its greeter.toml is a Nix store link the
-    # module recreates on every boot.
-    environment.persistence."/persist".directories = [
-      (
-        if config.clanarchy.desktop.greeter == "noctalia"
-        then "/var/lib/noctalia-greeter"
-        else "/var/lib/regreet"
-      )
-    ];
+    # Persist the greeter's state so it remembers the last session across
+    # reboots (root rolls back): sync.toml (last session and the appearance
+    # Noctalia syncs). Its greeter.toml is a Nix store link the module
+    # recreates on every boot.
+    environment.persistence."/persist".directories =
+      lib.mkIf (config.clanarchy.desktop.greeter == "noctalia") ["/var/lib/noctalia-greeter"];
 
     # ── noctalia-greeter ──────────────────────────────────────────────────
     # greeter.toml is DECLARATIVE ("UI and Sync never write this", per the
@@ -81,15 +71,16 @@
         # so this is the value from then on as well.
         output.scale = config.clanarchy.display.scale;
       };
+      # Every desktop user's Noctalia syncs its look (and last session) to the
+      # greeter, without a polkit prompt.
+      passwordlessSyncUsers =
+        lib.attrNames (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
       cursorTheme = lib.mkIf (config ? stylix && config.stylix.cursor != null) {
         inherit (config.stylix.cursor) name package;
       };
     };
 
-    # UWSM — compositor-specific waylandCompositors entry is set per compositor.
-    programs.uwsm.enable = true;
-
-    # polkit — required for UWSM privilege escalation and session management.
+    # polkit — session management, the network and power widgets.
     security.polkit.enable = true;
 
     # NetworkManager
@@ -162,10 +153,8 @@
     # udisks2 — required by Noctalia USB drive manager (D-Bus device detection + auto-mount)
     services.udisks2.enable = true;
 
-    # accounts-daemon — required by regreet ≥ 0.3.0 for user enumeration via the
-    # org.freedesktop.Accounts D-Bus API.  Without it regreet panics on first start
-    # ("The name is not activatable") and leaves cage showing a white screen until
-    # greetd recovers (~44 s later).
+    # accounts-daemon — user enumeration (org.freedesktop.Accounts) for the
+    # greeter's user list and avatars.
     services.accounts-daemon.enable = true;
 
     # ── VPN.  Mullvad is gone as of 2026-09-07; IVPN runs through NetworkManager

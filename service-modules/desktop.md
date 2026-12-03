@@ -6,27 +6,25 @@ relevant desktop module. Replaces the previous pattern of importing all
 
 ## Roles
 
-| Role    | Description |
-|---------|-------------|
-| `niri`  | Niri Wayland compositor, UWSM session management, Noctalia shell, regreet greeter. |
-| `labwc` | labwc stacking Wayland compositor, UWSM, Noctalia shell, regreet greeter. |
-| `kde`   | KDE Plasma 6 with SDDM Wayland session. |
+| Role      | Description |
+|-----------|-------------|
+| `umbriel` | Umbriel Wayland compositor, Noctalia shell, noctalia-greeter — in a flavour. |
+| `kde`     | KDE Plasma 6 with SDDM Wayland session. |
 
-## Niri settings
+`niri` and `labwc` were roles until 2026-12; Umbriel replaced both
+(see `docs/architecture/decisions.md`).
+
+## Umbriel settings
 
 | Setting | Default | Description |
 |---------|---------|-------------|
+| `flavour` | `"keyboard"` | `keyboard`: scrolling columns, niri's binds, no dock. `mouse`: floating windows opening maximized, title bars, dock on an empty workspace, workspace 9 tiles adaptively. `touch`: every window full-screen, dock and bar on an empty workspace, touchscreen edge swipes. |
 | `display.scale` | `1.25` | Output scale factor for eDP-1 |
-| `display.width` | `2256` | Horizontal resolution |
-| `display.height` | `1504` | Vertical resolution |
-| `input.pointerSpeed` | `0.4` | Touchpad acceleration (-1.0 to 1.0) |
+| `input.pointerSpeed` | `0.4` | Touchpad/mouse acceleration (-1.0 to 1.0) |
 
-## labwc settings
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `display.scale` | `1.25` | Output scale factor for eDP-1 (via kanshi) |
-| `input.pointerSpeed` | `0.4` | Touchpad acceleration (-1.0 to 1.0) |
+Everything else (look, KeePassXC/Nextcloud autostart, fingerprint, the remote
+input portal) is a `clanarchy.desktop.umbriel.*` option set in the machine's
+own configuration — see `modules/desktop/umbriel.nix`.
 
 ## Usage
 
@@ -35,7 +33,8 @@ relevant desktop module. Replaces the previous pattern of importing all
 inventory.instances.desktop = {
   module.input = "self";
   module.name  = "@clanarchy/desktop";
-  roles.niri.machines.miralda = {};
-  roles.labwc.machines.biene = {};
+  roles.umbriel.machines.miralda = {};                                  # keyboard
+  roles.umbriel.machines.biene.settings.flavour = "mouse";
+  roles.umbriel.machines.birte.settings.flavour = "touch";
 };
 ```

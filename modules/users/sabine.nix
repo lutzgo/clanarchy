@@ -11,7 +11,7 @@ in {
 
   config = lib.mkIf cfg.enable {
     # nushell must be in /etc/shells for accounts-daemon to enumerate sabine.
-    # Without this regreet can't pre-select her; she'd have to type the username every login.
+    # Without this the greeter can't list her; she'd have to type the username every login.
     environment.shells = [pkgs.nushell];
 
     users.users.sabine = {

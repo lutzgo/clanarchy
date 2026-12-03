@@ -9,15 +9,45 @@ pointer rather than a second copy — a duplicated rationale is one that drifts.
 | Decision | Where the reasoning lives |
 |---|---|
 | `~/.gnupg/scdaemon.conf` must contain `disable-ccid`, or scdaemon races pcscd and reports "No such device" with the key present | `modules/users/lgo.nix` |
-| `pinentry-qt`, never `pinentry-gnome3` — the latter needs `gnome-keyring-daemon`, absent on Niri, and every PIN prompt then fails silently | `modules/hardware/yubikey.nix` |
+| `pinentry-qt`, never `pinentry-gnome3` — the latter needs `gnome-keyring-daemon`'s system prompter; under niri every PIN prompt failed silently | `modules/hardware/yubikey.nix` |
 | pcscd needs a polkit rule via `security.polkit.extraConfig` (not `extraRules`), because SSH sessions have no "active" logind session | `modules/hardware/zsa.nix`, `modules/hardware/yubikey.nix` |
-| greetd/tuigreet: pass `--sessions /run/current-system/sw/share/wayland-sessions`; never `--remember-session` or any cache-writing flag (tuigreet 0.9.1 panics on a stale cache after rollback, and greetd then hits its restart limit); never add TTY systemd overrides to the unit | `modules/desktop/desktop-common.nix` |
+| greetd: never give a greeter a cache it writes outside a persisted directory, and never add TTY systemd overrides to the unit (tuigreet 0.9.1 panicked on a stale `--remember-session` cache after rollback, and greetd then hit its restart limit). noctalia-greeter's state is `/var/lib/noctalia-greeter`, persisted | `modules/desktop/desktop-common.nix` |
 | Why birte is btrfs — and why that is not a separate decision from its channel | `modules/rootfs.nix` |
 | Why hibernation is refused on a ZFS root, and therefore on every stable machine | `modules/roles/laptop.nix` |
 | Why LUKS is opt-in on the btrfs template but ZFS encryption is on by default | `modules/disko/btrfs.nix` |
-| The niri overlay's `checkPhase = ":"` (an EMFILE sandbox test failure) | `lib/overlays.nix` |
 | Do **not** set `gtk.iconTheme` in `home-manager.sharedModules` — it conflicts with Stylix's GTK target and breaks HM activation for the affected user | `modules/icon-theme.nix` |
 | Machine composition: what `commonBase` and `commonHeadful` exist for | `lib/mk-machine.nix`, and [modules.md](modules.md) |
+
+## One compositor: Umbriel replaced niri and labwc (2026-12)
+
+Measured on jens (Framework 12) with the same Noctalia shell in every
+session, balanced power profile, on AC; compositor CPU % for idle / terminal
+flood / mpv windowed / mpv fullscreen, then package power in W:
+
+| Session | CPU % | Package W | Compositor PSS |
+|---|---|---|---|
+| niri | 1.6 / 15.6 / 11.1 / 6.1 | 4.13 / 15.67 / 5.66 / 5.06 | 81 MiB |
+| labwc | 0.8 / 5.0 / 6.3 / 4.3 | 4.11 / 15.45 / 5.22 / 5.04 | 55 MiB |
+| Umbriel | 1.1 / 7.2 / 7.8 / 5.1 | 4.08 / 15.65 / 5.43 / 5.06 | 87 MiB |
+| Plasma Bigscreen (KWin) | 0 / 12.8 / 6.7 / 6.7 | 3.63 / 15.64 / 5.04 / 5.02 | ~190 MiB |
+
+Power is a wash; Umbriel sits between labwc and niri on CPU. What decided it
+is features: Umbriel picks a layout per workspace (scrolling like niri,
+stacking like labwc), and alone among the three offers HDR
+(`wp_color_manager_v1`) beside tearing control. So one compositor in three
+**flavours** (`clanarchy.desktop.umbriel.flavour`: keyboard, mouse, touch)
+replaced two compositors, and with them UWSM (Umbriel's `start-umbriel`
+runs the session as systemd user units) and regreet (noctalia-greeter, which
+the Noctalia shell themes). Bench tooling and the trial guide are gone; the
+report is lgo's artifact "Compositor trial" (2026-12-02).
+
+What Umbriel and Noctalia still lack runs as small stand-ins listed in
+[the Umbriel wishlist](../guides/umbriel-wishlist.md), each to be deleted
+when upstream catches up — check with `scripts/check-feature.sh`.
+
+Valent's remote input worked only in Plasma during the trial (KDE's
+RemoteDesktop portal); the uinput portal backend is what brings it to
+Umbriel.
 
 ## `stylix.polarity` is load-bearing, not cosmetic
 

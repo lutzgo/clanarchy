@@ -34,7 +34,7 @@ These are pinned in `flake.nix` on purpose, each with its reason next to it.
 |---|---|---|
 | `simple-nixos-mailserver` | commit `9004c7d` | upstream dropped kresd; needs unbound in the mail container first |
 | ernst's kernel | `linuxPackages_6_18` (LTS) | the NAS changes kernel series only by hand; ZFS must support it |
-| `niri-tablet`, `oniri`, `noctalia`, `zjstatus` | tags / commits | upstream release pins |
+| `noctalia`, `zjstatus` | tags / commits | upstream release pins |
 
 ZFS machines are safe on this channel: if OpenZFS does not build against a
 kernel, evaluation fails in `check`, so the PR goes red before anything

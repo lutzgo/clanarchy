@@ -6,9 +6,9 @@
 
 | Layer | Technology |
 |-------|------------|
-| Compositors | Niri + Noctalia (miralda, jens, birte's Desktop Mode, ernst's TV desktop), labwc + Noctalia (biene) |
-| Session manager | UWSM |
-| Greeter | ReGreet (miralda, jens, biene), SDDM (birte via Jovian, ernst's HTPC role) |
+| Compositor | Umbriel + Noctalia everywhere, in three flavours: keyboard (miralda, jens), mouse (biene), touch (birte's Desktop Mode, ernst's TV desktop) |
+| Session manager | Umbriel's own `start-umbriel` (systemd user units; no UWSM since 2026-12) |
+| Greeter | noctalia-greeter (miralda, jens, biene, ernst), SDDM (birte via Jovian) |
 | Shell | Noctalia |
 | Secrets | clan vars + sops-nix |
 | Disk layout | ZFS + systemd-boot |
@@ -19,10 +19,10 @@
 
 | Machine | Hardware | Role | Desktop |
 |---------|----------|------|---------|
-| `miralda` | Framework 13 AMD | Daily driver (lgo) | Niri + Noctalia |
-| `jens` | Framework 12 Intel (convertible) | Portable daily driver (lgo) | Niri + Noctalia |
-| `biene` | Lenovo laptop | Sabine's machine | labwc + Noctalia |
-| `birte` | Steam Deck OLED (Galileo) | Handheld gaming | Steam Gaming Mode (Jovian) / Niri + Noctalia |
+| `miralda` | Framework 13 AMD | Daily driver (lgo) | Umbriel + Noctalia |
+| `jens` | Framework 12 Intel (convertible) | Portable daily driver (lgo) | Umbriel + Noctalia |
+| `biene` | Lenovo laptop | Sabine's machine | Umbriel (mouse) + Noctalia |
+| `birte` | Steam Deck OLED (Galileo) | Handheld gaming | Steam Gaming Mode (Jovian) / Umbriel (touch) + Noctalia |
 | `ernst` | AM5 / X870E homelab | Headless server (NAS + VM host + GPU compute) | — |
 
 ## Navigation

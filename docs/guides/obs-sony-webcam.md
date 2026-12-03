@@ -4,12 +4,12 @@ This guide covers using the Sony ILCE-7RM5 (a7R V) as a webcam via USB-C in OBS 
 
 ## NixOS configuration
 
-The required kernel module and packages are part of `clanarchy.desktop.niri` and activate automatically when the desktop is enabled.
+The required kernel module and packages are part of `clanarchy.desktop.umbriel` and activate automatically when the desktop is enabled.
 
 | What | Where | Details |
 |------|-------|---------|
-| `v4l2loopback` kernel module | `modules/desktop/niri.nix` | Virtual camera device at `/dev/video10`; loaded on boot |
-| `v4l-utils` | `modules/desktop/niri.nix` | `v4l2-ctl` for device diagnostics |
+| `v4l2loopback` kernel module | `modules/desktop/umbriel.nix` | Virtual camera device at `/dev/video10`; loaded on boot |
+| `v4l-utils` | `modules/desktop/umbriel.nix` | `v4l2-ctl` for device diagnostics |
 | `obs-studio` + plugins | `machines/miralda/apps.nix` | `programs.obs-studio` with `obs-vaapi` and `obs-backgroundremoval` |
 
 After a fresh deploy, `v4l2loopback` is loaded automatically on boot — no manual `modprobe` needed.
