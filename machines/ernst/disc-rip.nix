@@ -47,6 +47,12 @@
     then config.clan.core.vars.generators.zfs-ntfy-token.files."token".path
     else "";
 
+  # Which tracks a remux keeps (MakeMKV's app_DefaultSelectionString): every
+  # video stream, and English and German audio and subtitles, plus tracks
+  # that carry no language at all.  `-sel:mvcvideo` drops the 3D layer.
+  # MakeMKV's codes are ISO 639-2/T: "deu", not "ger" (read off a disc).
+  makemkvSelection = "-sel:all,+sel:video,+sel:audio&(eng|deu|nolang),+sel:subtitle&(eng|deu|nolang),-sel:mvcvideo,=100:all";
+
   discRip = pkgs.writeShellApplication {
     name = "disc-rip";
     runtimeInputs = with pkgs; [
@@ -72,9 +78,13 @@
       ABS_STAGE=${absStage}
       CD_OFFSET=6
       MAKEMKV_MINLEN=600
-      # The drive's SDF id, as MakeMKV logs it ("SDF auto v0a6: …") — see
-      # makemkv_settings in disc-rip.sh.  A different drive needs its own.
-      MAKEMKV_SDF_STOP=HL-DT-ST_BD-RE_BU40N_1.05_212404231347_MO8P6NC2922
+      # EMPTY since the LibreDrive flash (1.05 → 1.03, 2026-12-03): sdf_Stop
+      # would switch LibreDrive off.  See makemkv_settings in disc-rip.sh.
+      # A drive on stock firmware needs its SDF id here, as MakeMKV logs it
+      # ("SDF auto v0a6: …"); the 1.05 one was
+      # HL-DT-ST_BD-RE_BU40N_1.05_212404231347_MO8P6NC2922.
+      MAKEMKV_SDF_STOP=
+      MAKEMKV_SELECTION=${lib.escapeShellArg makemkvSelection}
       CDROM_ID=${pkgs.systemd}/lib/udev/cdrom_id
       NTFY_SPLIT=${ntfy.splitScript}
       NTFY_URL_FILE=${config.clan.core.vars.generators.zfs-ntfy.files."url".path}
@@ -91,6 +101,10 @@ in {
   # deploy is not a boot.
   boot.kernelModules = ["sg"];
 
+  # UDISKS_IGNORE: a disc here is for ripping.  The HTPC session automounted
+  # one under /run/media/go (measured 2026-12-03), and a mounted disc cannot
+  # be ejected from inside the rip unit — the job ended HELD.
+  #
   # EVERY "change" of the drive, with no media test here: udev's ID_CDROM_MEDIA
   # can be stale (an eject-request event skips cdrom_id and keeps the old
   # value), so the script probes the drive itself and decides.  An empty drive
@@ -99,6 +113,7 @@ in {
   # SYSTEMD_WANTS, which systemd only acts on when the device unit appears.
   services.udev.extraRules = ''
     SUBSYSTEM=="block", KERNEL=="sr[0-9]*", ACTION=="change", ENV{DISK_EJECT_REQUEST}!="?*", RUN+="${pkgs.systemd}/bin/systemctl start --no-block disc-rip@%k.service"
+    SUBSYSTEM=="block", KERNEL=="sr[0-9]*", ENV{UDISKS_IGNORE}="1"
   '';
 
   # One instance per drive, so a second "change" during a rip is a no-op start

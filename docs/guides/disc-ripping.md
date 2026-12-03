@@ -116,49 +116,65 @@ The key is stored in `/srv/state/disc-rip/.MakeMKV/settings.conf`, not in a
 clan var, because a rotating value behind a prompting generator would block
 every deploy.
 
-The same file also gets an `sdf_Stop` line, which `disc-rip` re-adds before
-every MakeMKV run. Without it, MakeMKV 2.0.0 on Linux hangs forever at
-"SDF auto" (its drive-capability probe). That was measured here on
-2026-12-03, and it's a known MakeMKV bug. The value is this drive's own SDF
-id (`MAKEMKV_SDF_STOP` in `disc-rip.nix`), so **a different drive needs its
-own id**: run MakeMKV once and copy the `SDF auto v0a6: …` line from its debug
-output.
+`disc-rip` also keeps one line of its own in that file: **which tracks to
+keep**. That's every video stream, plus English and German audio and
+subtitles (and tracks with no language); the 3D layer is dropped. The rule is
+`makemkvSelection` in `disc-rip.nix`. MakeMKV's language codes are `eng` and
+`deu` (not `ger`). Verified on a 4K disc: a German-only rule produced an MKV
+with no audio, and the real rule kept the English track.
+
+`sdf_Stop`: on a drive **without** LibreDrive firmware, MakeMKV 2.0.0 hangs
+forever at "SDF auto", and `sdf_Stop = "<the drive's SDF id>"` stops the hang.
+On a LibreDrive drive the same setting **switches LibreDrive off**. Since the
+flash it is unset (`MAKEMKV_SDF_STOP=` in `disc-rip.nix`), and `disc-rip`
+removes it from the file.
 
 ### Not supported
 
-- **UHD (4K) Blu-ray**, until the drive is flashed. See below. A 4K disc is
-  detected, nothing is ripped, the disc is ejected, and the notification says
-  "Disc needs LibreDrive".
+- **4K discs need LibreDrive.** If one still gets the verdict "Disc needs
+  LibreDrive" (after an automatic retry), the disc is ejected and nothing is
+  ripped.
 - **TV series** go through `video next-all`, and are then named and moved into
   `/srv/media/library/tvshows/` by hand (Sonarr's `Show/Season 01/` layout).
 
-## 4K / UHD Blu-ray: needs a firmware flash
+## 4K / UHD Blu-ray
 
-Measured on 2026-12-03 with a UHD disc in the drive:
+**Works since 2026-12-03.** The drive (LG BU40N, MT1959) was cross-flashed
+from stock 1.05 to the LibreDrive firmware **1.03**, and MakeMKV logs *"Using
+LibreDrive mode"*. A 4K title rips as a lossless remux, HEVC Main10 with HDR
+as on the disc. Expect 15–20 GB per hour of video.
 
-- The drive is an LG BU40N on the **MT1959** chipset, firmware **1.05**. That
-  chipset can do LibreDrive; MT1939 drives can't, at any firmware.
-- MakeMKV on stock firmware says: *"LibreDrive compatible drive is required
-  to open this disc - video can't be decrypted."* The same run also said
-  *"current AACS host certificate is revoked by your drive"*, so some newer
-  **regular** Blu-rays may fail for the same reason.
+**A series disc is not a movie.** `movie next` keeps only the longest title.
+Planet Erde II disc 1, for example, holds three ~52-minute episodes. For a
+disc like that:
 
-So 4K needs the drive cross-flashed to a LibreDrive firmware. The MakeMKV
-forum recommends `1.03-MK` for the BU40N (some people go down to `1.00`).
-This is a manual, one-time, at-your-own-risk step: a failed flash can brick
-the drive. It isn't automated here:
+```bash
+disc-rip video next-all "Planet Erde II"   # every title ≥ 5 min into ingest
+```
 
-1. Get the firmware and the flashing instructions from the MakeMKV forum's
-   LibreDrive / BU40N threads.
-2. Flash with no disc in the drive. On Linux, flashing with MakeMKV newer
-   than 1.17.7 is reported to hang, so most people flash from Windows or use
-   an older `makemkv-bin`.
-3. **Never install LG's official firmware update afterwards.** It turns
-   LibreDrive off again.
+…then move the files to `/srv/media/library/tvshows/<Show>/Season 01/` by
+hand, named `Show - S01E01.mkv`.
 
-Afterwards, MakeMKV's drive line reports a different firmware. That changes
-the SDF id, so `MAKEMKV_SDF_STOP` in `disc-rip.nix` must be updated (see "The
-MakeMKV key" above).
+**Never install LG's official firmware updates on this drive.** They turn
+LibreDrive off again.
+
+### How the flash was done (for a re-flash or a second drive)
+
+The flash ran on ernst itself, with no Windows. Everything lives in
+`/srv/state/disc-rip/firmware/`:
+
+| File | What |
+|---|---|
+| `mkv1176/` | MakeMKV **1.17.6** from `nixos-24.05`. 2.0.0's flash tool hangs. The source tarballs had to be fetched from `makemkv.com/download/old/` and added with `nix-store --add-fixed sha256` first; their hashes matched nixpkgs' pins |
+| `sdf.bin` | from `http://www.makemkv.com/svq/sdf.bin` |
+| `HL-DT-ST-BD-RE_BU40N-1.03-NM00000-211810241934.bin` | from the Verbatim 43888 pack (`github.com/nxyzo/Flashing-Verbatim-43888-BU40N-to-1.03MK`); sha256 `64900e8d…5d57` |
+| `backup/dump_user_…_1.05_….tar` | the drive's user data (calibration). A full dump is blocked by the firmware |
+
+`/root/flash-bu40n.sh [dry|enc|plain]` checks everything first (hash,
+disc-rip paused, drive empty, current firmware 1.05), then runs
+`makemkvcon f -d /dev/sr0 -f sdf.bin rawflash enc -i <image>`. `enc` worked on
+the first attempt. Afterwards `makemkvcon f -l` reported
+`HL-DT-ST_BD-RE_BU40N_1.03_211810241934_MO8P6NC2922`.
 
 ## Other commands
 
