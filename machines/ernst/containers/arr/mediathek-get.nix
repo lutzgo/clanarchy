@@ -14,15 +14,42 @@
 #
 # THIS FILE CO-DEFINES containers.arr — see ./common.nix.
 {pkgs, ...}: {
-  containers.arr.config = {pkgs, ...}: {
-    environment.systemPackages = [
-      (pkgs.writers.writePython3Bin "mediathek-get" {flakeIgnore = ["E501" "W503"];}
-        (builtins.replaceStrings ["@curl@" "@ffmpeg@" "@ffprobe@"] [
-          "${pkgs.curl}/bin/curl"
-          "${pkgs.ffmpeg-headless}/bin/ffmpeg"
-          "${pkgs.ffmpeg-headless}/bin/ffprobe"
-        ] (builtins.readFile ../../mediathek-get.py)))
-    ];
+  containers.arr.config = {
+    pkgs,
+    lib,
+    ...
+  }: let
+    tool = pkgs.writers.writePython3Bin "mediathek-get" {flakeIgnore = ["E501" "W503"];} (builtins.replaceStrings ["@curl@" "@ffmpeg@" "@ffprobe@"] [
+      "${pkgs.curl}/bin/curl"
+      "${pkgs.ffmpeg-headless}/bin/ffmpeg"
+      "${pkgs.ffmpeg-headless}/bin/ffprobe"
+    ] (builtins.readFile ../../mediathek-get.py));
+  in {
+    environment.systemPackages = [tool];
+
+    # The wish list (`mediathek-get want …`), checked daily.  The list lives
+    # in /var/lib/mediathek-get, inside the container root, which is on
+    # zroot/persist (/var/lib/nixos-containers) and survives reboots.
+    # `journalctl -M arr -u mediathek-get-watch` shows what each run found.
+    systemd.services.mediathek-get-watch = {
+      description = "Fetch wanted Mediathek episodes that have appeared";
+      after = ["network-online.target" "sonarr.service" "arr-api-keys.service"];
+      wants = ["network-online.target"];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${lib.getExe tool} watch";
+        Nice = 10;
+        IOSchedulingClass = "idle";
+      };
+    };
+    systemd.timers.mediathek-get-watch = {
+      wantedBy = ["timers.target"];
+      timerConfig = {
+        OnCalendar = "07:45";
+        Persistent = true;
+        RandomizedDelaySec = "10m";
+      };
+    };
   };
 
   environment.systemPackages = [
