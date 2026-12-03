@@ -123,6 +123,11 @@ in {
   # on a Blu-ray: `disc-rip log` follows it.
   systemd.services."disc-rip@" = {
     description = "Rip the disc in /dev/%i into the libraries";
+    # A deploy that changes the tool would otherwise RESTART a running rip:
+    # measured 2026-12-03 15:54, switch-to-configuration killed a 4K episode
+    # at 12.4 of 18.5 GB, started it over, and blocked the deploy until the
+    # new run finished.  The next disc picks up the new tool anyway.
+    restartIfChanged = false;
     after = ["srv-media.mount" "srv-audiobooks.mount" "srv-state.mount" "network-online.target"];
     wants = ["network-online.target"]; # MusicBrainz, AccurateRip, MakeMKV's key server
     serviceConfig = {
