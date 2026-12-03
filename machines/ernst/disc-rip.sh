@@ -92,8 +92,14 @@ valid_movie_name() {
 # quotes and the odd `$`).
 kv() { sed -n "s/^$2=//p" "$1" | head -n1; }
 
-media_props() { udevadm info -q property -n "$DEV"; }
+# A FRESH probe of the drive, never udev's database.  The database is what
+# the last probe saw, and an eject-request event keeps it unchanged: measured
+# 2026-12-03, `udevadm info` still listed an 18-track audio CD while a Blu-ray
+# was in the drive.
+media_props() { "$CDROM_ID" "$DEV" 2>/dev/null || true; }
 prop() { media_props | sed -n "s/^$1=//p" | head -n1; }
+has_media() { media_props | grep -q '^ID_CDROM_MEDIA=1'; }
+disc_label() { blkid -o value -s LABEL "$DEV" 2>/dev/null || true; }
 
 dirs() {
   install -d -m 2770 -g media "$INGEST" "$INGEST/music" "$INGEST/video" "$ABS_STAGE"
@@ -108,7 +114,54 @@ stash_logs() {
     < <(find "$1" \( -name '*.log' -o -name '*.cue' \) -print0)
 }
 
-eject_disc() { eject "$DEV" 2>/dev/null || true; }
+# The eject races udev: closing the drive after a rip makes udev probe it, and
+# while that probe holds the device the kernel answers the eject with EBUSY.
+# That race is how the first rip on ernst looped (2026-12-03): the disc stayed
+# in, the probe saw media, and the same CD was ripped again.  So: settle,
+# retry, and CHECK — and if the disc will not leave, say so and mark it held.
+eject_disc() {
+  local i
+  for i in 1 2 3 4 5; do
+    udevadm settle --timeout=10 || true
+    eject "$DEV" 2>&1 || true
+    sleep 2
+    has_media || { rm -f "$STATE/held"; return 0; }
+    log "eject attempt $i: the disc is still in"
+  done
+  touch "$STATE/held"
+  notify "Disc not ejected" "Take it out by hand — it will not be ripped again while it stays in." warning
+  return 1
+}
+
+# MakeMKV 2.0.0 on Linux hangs forever at "SDF auto" (its drive-capability
+# probe) unless the drive's own SDF id is listed as sdf_Stop — measured on
+# ernst 2026-12-03; forum.makemkv.com t=42148 / t=42372.  MakeMKV rewrites
+# settings.conf itself, so the line is re-asserted before every use.
+makemkv_settings() {
+  local conf=$STATE/.MakeMKV/settings.conf
+  install -d -m 0700 "$STATE/.MakeMKV"
+  touch "$conf"
+  if [ -n "$MAKEMKV_SDF_STOP" ] && ! grep -qF "sdf_Stop = \"$MAKEMKV_SDF_STOP\"" "$conf"; then
+    sed -i '/^sdf_Stop/d' "$conf"
+    printf 'sdf_Stop = "%s"\n' "$MAKEMKV_SDF_STOP" >> "$conf"
+  fi
+}
+
+# MusicBrainz allows one request a second and answers a burst with 503 —
+# measured: `-I` followed at once by the rip's own lookup failed that way.  So
+# a pause after the probe, and up to three attempts, emptying the output dir
+# in between.  run_cyanrip <dir> <args…>
+run_cyanrip() {
+  local dir=$1 i; shift
+  for i in 1 2 3; do
+    sleep 2
+    (cd "$dir" && cyanrip "$@") && return 0
+    log "cyanrip attempt $i failed"
+    find "$dir" -mindepth 1 -delete
+    sleep 15
+  done
+  return 1
+}
 
 # ── audio CD → music ────────────────────────────────────────────────────────
 
@@ -143,7 +196,7 @@ rip_music() {
     [ -n "$release" ] && args+=(-R "$release")
   fi
   notify "Ripping CD" "$(sed -n 's/^Album: *//p' <<< "$info" | head -n1) — $discid" cd
-  (cd "$out" && cyanrip "${args[@]}") || { rm -rf "$out"; die "cyanrip failed on $discid"; }
+  run_cyanrip "$out" "${args[@]}" || { rm -rf "$out"; die "cyanrip failed on $discid"; }
   rm -f "$STATE/next-music"
 
   stash_logs "$out"
@@ -203,7 +256,9 @@ rip_audiobook() {
     info=$(cyanrip -d "$DEV" -s "$CD_OFFSET" -I 2>&1 || true)
     local args=(-d "$DEV" -s "$CD_OFFSET" -o opus -b 64 -G -D "$cdn" -F "{track} - {title}" -L "$cdn" -M "$cdn")
     grep -q '^Found MusicBrainz release' <<< "$info" || args+=(-N -a "album=$AB_TITLE")
-    (cd "$dir" && cyanrip "${args[@]}") || die "cyanrip failed on $cdn"
+    install -d "$dir/.try"
+    run_cyanrip "$dir/.try" "${args[@]}" || { rm -rf "$dir/.try"; die "cyanrip failed on $cdn"; }
+    mv -T "$dir/.try/$cdn" "$dir/$cdn"; rm -rf "$dir/.try"
     stash_logs "$dir/$cdn"
   else
     # An MP3/data CD: the files are already encoded — copy, do not transcode.
@@ -297,7 +352,8 @@ longest_title() {
 
 rip_video() {
   local mode="" name="" label out info idx minlen=$MAKEMKV_MINLEN
-  label=$(prop ID_FS_LABEL); label=${label:-disc}
+  label=$(disc_label); label=${label:-disc}
+  makemkv_settings
   if [ -f "$STATE/next-video" ]; then
     mode=$(kv "$STATE/next-video" mode); name=$(kv "$STATE/next-video" name)
   fi
@@ -305,8 +361,20 @@ rip_video() {
 
   # Bounded: on a disc it cannot use, makemkvcon holds /dev/sg* and polls
   # forever instead of failing (measured with an audio CD, 2026-12-03).
-  info=$(timeout 600 makemkvcon -r --cache=1 --minlength="$minlen" info "dev:$DEV" 2>&1) \
-    || { notify "Disc unreadable" "makemkvcon info failed on $label — see journalctl -u disc-rip@sr0" warning; die "makemkvcon info failed"; }
+  # The LibreDrive verdict is checked BEFORE the exit status: on a UHD disc
+  # makemkvcon prints it and then keeps retrying the key exchange past any
+  # sane timeout (measured: still running after 300 s).
+  local inforc=0
+  info=$(timeout 600 makemkvcon -r --cache=1 --minlength="$minlen" info "dev:$DEV" 2>&1) || inforc=$?
+  if grep -q 'LibreDrive compatible drive is required' <<< "$info"; then
+    record "video  needs-libredrive  $label"
+    notify "Disc needs LibreDrive" "$label is a disc this drive's stock firmware cannot decrypt (4K/UHD). See docs/guides/disc-ripping.md, 4K." warning
+    return 0
+  fi
+  if [ "$inforc" != 0 ]; then
+    notify "Disc unreadable" "makemkvcon info failed (rc=$inforc) on $label — see journalctl -u disc-rip@sr0" warning
+    die "makemkvcon info failed"
+  fi
   if grep -q 'registration key\|evaluation period' <<< "$info"; then
     notify "MakeMKV key" "MakeMKV wants a key: disc-rip makemkv-key <key> (forum.makemkv.com, beta key thread)" warning
   fi
@@ -369,9 +437,17 @@ auto() {
   dirs
   modprobe sg 2>/dev/null || true   # MakeMKV talks to the drive through /dev/sg*
 
+  # udev starts this on EVERY change event of the drive, removal included:
+  # an empty drive is how a held disc is released.
   local p
   p=$(media_props)
-  grep -q '^ID_CDROM_MEDIA=1' <<< "$p" || { log "no medium in $DEV"; return 0; }
+  if ! grep -q '^ID_CDROM_MEDIA=1' <<< "$p"; then
+    rm -f "$STATE/held"; log "no medium in $DEV"; return 0
+  fi
+  if [ -f "$STATE/held" ]; then
+    log "the last disc could not be ejected and is still in — not ripping it again"
+    return 0
+  fi
 
   # Each rip runs in a subshell with errexit ON, and NOT in an `||` list —
   # bash disables errexit inside a tested subshell, which would let a failed
@@ -390,7 +466,7 @@ auto() {
     set +e; ( set -e; "$job" ); rc=$?; set -e
   fi
 
-  [ "${DRY:-0}" = 1 ] || eject_disc
+  [ "${DRY:-0}" = 1 ] || eject_disc || true
   if [ "$rc" != 0 ]; then
     record "FAILED  rc=$rc  see journalctl -u disc-rip@${DEV#/dev/}"
     notify "Rip failed" "journalctl -u disc-rip@${DEV#/dev/} — the disc was ejected" warning
@@ -430,7 +506,8 @@ case "$cmd" in
     dirs; printf '%s\n' "$2" > "$STATE/next-music"
     echo "Next audio CD → ${2}" ;;
   status)
-    if media_props | grep -q '^ID_CDROM_MEDIA=1'; then echo "drive:     disc in ($(prop ID_FS_LABEL))"; else echo "drive:     empty"; fi
+    if has_media; then echo "drive:     disc in ($(disc_label))"; else echo "drive:     empty"; fi
+    [ -f "$STATE/held" ] && echo "HELD:      the last disc would not eject; it is ignored until it is taken out"
     echo "job:       $(systemctl is-active disc-rip@sr0.service || true)"
     [ -f "$STATE/paused" ] && echo "PAUSED:    inserted discs are ignored (disc-rip resume)"
     if [ -f "$STATE/audiobook" ]; then
@@ -446,9 +523,9 @@ case "$cmd" in
   clear) rm -f "$STATE/next-video" "$STATE/next-music"; echo "video/music queue cleared (audiobook session untouched)" ;;
   makemkv-key)
     [ $# -eq 1 ] || die "usage: disc-rip makemkv-key <key>"
-    dirs; install -d -m 0700 "$STATE/.MakeMKV"
+    dirs; makemkv_settings
     conf=$STATE/.MakeMKV/settings.conf
-    touch "$conf"; sed -i '/^app_Key/d' "$conf"
+    sed -i '/^app_Key/d' "$conf"
     printf 'app_Key = "%s"\n' "$1" >> "$conf"
     echo "stored in $conf" ;;
   help|-h|--help) usage ;;

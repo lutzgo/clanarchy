@@ -116,12 +116,49 @@ The key is stored in `/srv/state/disc-rip/.MakeMKV/settings.conf`, not in a
 clan var, because a rotating value behind a prompting generator would block
 every deploy.
 
+The same file also gets an `sdf_Stop` line, which `disc-rip` re-adds before
+every MakeMKV run. Without it, MakeMKV 2.0.0 on Linux hangs forever at
+"SDF auto" (its drive-capability probe). That was measured here on
+2026-12-03, and it's a known MakeMKV bug. The value is this drive's own SDF
+id (`MAKEMKV_SDF_STOP` in `disc-rip.nix`), so **a different drive needs its
+own id**: run MakeMKV once and copy the `SDF auto v0a6: …` line from its debug
+output.
+
 ### Not supported
 
-- **UHD (4K) Blu-ray.** The BU40N needs LibreDrive-patched firmware for that,
-  and the drive has not been flashed.
+- **UHD (4K) Blu-ray**, until the drive is flashed. See below. A 4K disc is
+  detected, nothing is ripped, the disc is ejected, and the notification says
+  "Disc needs LibreDrive".
 - **TV series** go through `video next-all`, and are then named and moved into
   `/srv/media/library/tvshows/` by hand (Sonarr's `Show/Season 01/` layout).
+
+## 4K / UHD Blu-ray: needs a firmware flash
+
+Measured on 2026-12-03 with a UHD disc in the drive:
+
+- The drive is an LG BU40N on the **MT1959** chipset, firmware **1.05**. That
+  chipset can do LibreDrive; MT1939 drives can't, at any firmware.
+- MakeMKV on stock firmware says: *"LibreDrive compatible drive is required
+  to open this disc - video can't be decrypted."* The same run also said
+  *"current AACS host certificate is revoked by your drive"*, so some newer
+  **regular** Blu-rays may fail for the same reason.
+
+So 4K needs the drive cross-flashed to a LibreDrive firmware. The MakeMKV
+forum recommends `1.03-MK` for the BU40N (some people go down to `1.00`).
+This is a manual, one-time, at-your-own-risk step: a failed flash can brick
+the drive. It isn't automated here:
+
+1. Get the firmware and the flashing instructions from the MakeMKV forum's
+   LibreDrive / BU40N threads.
+2. Flash with no disc in the drive. On Linux, flashing with MakeMKV newer
+   than 1.17.7 is reported to hang, so most people flash from Windows or use
+   an older `makemkv-bin`.
+3. **Never install LG's official firmware update afterwards.** It turns
+   LibreDrive off again.
+
+Afterwards, MakeMKV's drive line reports a different firmware. That changes
+the SDF id, so `MAKEMKV_SDF_STOP` in `disc-rip.nix` must be updated (see "The
+MakeMKV key" above).
 
 ## Other commands
 
@@ -141,6 +178,13 @@ every deploy.
 | `/srv/state/disc-rip/history.log` | one line per job |
 | `/srv/state/disc-rip/logs/` | cyanrip logs and cue sheets, MakeMKV logs |
 | `/srv/media/ingest/disc/` | rips that wait for a name or for tags |
+
+## A disc that will not eject
+
+`disc-rip` retries the eject and then checks it. If the disc is still in, you
+get "Disc not ejected", and `disc-rip status` shows **HELD**. Take the disc
+out by hand: it won't be ripped again while it stays in, and the empty drive
+releases the hold.
 
 ## When it does not start on insert
 
