@@ -118,6 +118,21 @@ in {
     SUBSYSTEM=="block", KERNEL=="sr[0-9]*", ENV{UDISKS_IGNORE}="1"
   '';
 
+  # NO NON-ROOT MOUNTS OF THE OPTICAL DRIVE.  UDISKS_IGNORE above is a hint,
+  # and Kodi (the HTPC session, user go) mounts an inserted disc through
+  # udisks regardless: measured 2026-12-03, /run/media/go/<label> with the
+  # hint set.  A mounted disc is locked, so the job's eject failed with EBUSY
+  # (HELD) and the drive's own button did nothing.  polkit refuses the mount
+  # itself; ripping reads the drive as root through /dev/sg*, untouched.
+  security.polkit.extraConfig = ''
+    polkit.addRule(function(action, subject) {
+      if (action.id.indexOf("org.freedesktop.udisks2.filesystem-mount") === 0 &&
+          /^\/dev\/sr[0-9]+$/.test(action.lookup("device") || "")) {
+        return polkit.Result.NO;
+      }
+    });
+  '';
+
   # One instance per drive, so a second "change" during a rip is a no-op start
   # of an already-active unit, never a second rip.  Runs for an hour or more
   # on a Blu-ray: `disc-rip log` follows it.
