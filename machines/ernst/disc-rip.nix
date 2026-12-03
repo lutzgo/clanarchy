@@ -72,6 +72,10 @@
       ABS_STAGE=${absStage}
       CD_OFFSET=6
       MAKEMKV_MINLEN=600
+      # The drive's SDF id, as MakeMKV logs it ("SDF auto v0a6: …") — see
+      # makemkv_settings in disc-rip.sh.  A different drive needs its own.
+      MAKEMKV_SDF_STOP=HL-DT-ST_BD-RE_BU40N_1.05_212404231347_MO8P6NC2922
+      CDROM_ID=${pkgs.systemd}/lib/udev/cdrom_id
       NTFY_SPLIT=${ntfy.splitScript}
       NTFY_URL_FILE=${config.clan.core.vars.generators.zfs-ntfy.files."url".path}
       NTFY_TOKEN_FILE=${lib.escapeShellArg ntfyTokenFile}
@@ -87,11 +91,14 @@ in {
   # deploy is not a boot.
   boot.kernelModules = ["sg"];
 
-  # A tray closing on a disc is a "change" event with ID_CDROM_MEDIA=1; the
-  # eject is a "change" without it.  RUN + systemctl rather than SYSTEMD_WANTS,
-  # which systemd only acts on when the device unit first appears.
+  # EVERY "change" of the drive, with no media test here: udev's ID_CDROM_MEDIA
+  # can be stale (an eject-request event skips cdrom_id and keeps the old
+  # value), so the script probes the drive itself and decides.  An empty drive
+  # is also how a disc that would not eject is released.  Eject-button events
+  # are left out: cdrom_id ejects on those.  RUN + systemctl rather than
+  # SYSTEMD_WANTS, which systemd only acts on when the device unit appears.
   services.udev.extraRules = ''
-    SUBSYSTEM=="block", KERNEL=="sr[0-9]*", ACTION=="change", ENV{ID_CDROM_MEDIA}=="1", RUN+="${pkgs.systemd}/bin/systemctl start --no-block disc-rip@%k.service"
+    SUBSYSTEM=="block", KERNEL=="sr[0-9]*", ACTION=="change", ENV{DISK_EJECT_REQUEST}!="?*", RUN+="${pkgs.systemd}/bin/systemctl start --no-block disc-rip@%k.service"
   '';
 
   # One instance per drive, so a second "change" during a rip is a no-op start
