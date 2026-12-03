@@ -465,7 +465,12 @@ rip_video() {
 # ── DVD / Blu-ray → the open series session ──────────────────────────────────
 
 # The episodes on a scanned disc, one "<title> <seconds> <source>" line each,
-# in MakeMKV's title order (= the disc's playlist order).  TINFO attribute 26
+# in SEGMENT order — by the number of the first .m2ts a title plays — NOT in
+# MakeMKV's title order, which is the playlist order.  Measured 2026-12-03 on
+# Planet Erde II UHD disc 1: playlists 00149/00166/00167 play segments
+# 60/58/59, and frames from the rips showed 58 = Islands (E01), 60 = Jungles
+# (E03), i.e. the segments were in broadcast order and the playlists were
+# not.  Still a heuristic — the notification lists the mapping.  TINFO attribute 26
 # is a title's segment map: two playlists with the SAME map are one episode
 # twice (keep the first), and a playlist whose map contains the maps of two or
 # more others is a "play all" (drop it).  Short extras are already gone:
@@ -490,8 +495,8 @@ series_titles() {
         }
         if (inside >= 2) drop[i] = 1
       }
-      for (i = 0; i <= max; i++) if ((i in d) && !drop[i]) print i, d[i], src[i]
-    }'
+      for (i = 0; i <= max; i++) if ((i in d) && !drop[i]) { split(seg[i], f, ","); print f[1] + 0, i, d[i], src[i] }
+    }' | sort -n -k1,1 -k2,2 | cut -d' ' -f2-
 }
 
 # The session remembers, per disc, which title became which episode:
@@ -559,6 +564,9 @@ rip_series() {
     mkv=$(find "$out" -name '*.mkv' -printf '%s %p\n' | sort -n | tail -n1 | cut -d' ' -f2-)
     [ -n "$mkv" ] || { rm -rf "$out"; die "makemkvcon wrote no mkv for title $idx ($STATE/logs/$label-t$idx.makemkv.log) — re-insert the disc to retry it"; }
     mv -n "$mkv" "$dir/$name"   # ingest and tvshows share zdata/media: a rename
+    # `mv -n` refuses an existing target SILENTLY, and the rm below would then
+    # throw the fresh rip away.  Stop with the rip left where it is.
+    [ ! -e "$mkv" ] || die "$dir/$name appeared during the rip — not overwritten; the rip is kept at $mkv"
     chgrp media "$dir/$name"; chmod 0660 "$dir/$name"
     rm -rf "$out"
     record "series  $dir/$name  ← title $idx ($src)"
@@ -612,6 +620,7 @@ file_movie() {
   [ -e "$dir/$(safe "$name").mkv" ] && die "$dir/$(safe "$name").mkv exists — not overwriting"
   install -d -m 2770 -g media "$dir"
   mv -n "$mkv" "$dir/$(safe "$name").mkv"   # ingest and movies share zdata/media
+  [ ! -e "$mkv" ] || die "$dir/$(safe "$name").mkv appeared meanwhile — not overwritten; the rip is kept at $mkv"
   chgrp media "$dir/$(safe "$name").mkv"; chmod 0660 "$dir/$(safe "$name").mkv"
   record "movie  ok  $dir"
   notify "Movie filed" "$name → Jellyfin" dvd,white_check_mark
