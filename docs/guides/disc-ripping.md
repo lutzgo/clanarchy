@@ -16,7 +16,8 @@ With a queue entry:
 | `disc-rip audiobook start "Author" "Title"` | Opus 64 kbit/s per track, every CD until `finish` | `/srv/audiobooks/library/Author/Title/` | Audiobookshelf |
 | … `--kinder` | same | `/srv/audiobooks/kinder/Author/Title/` | Audiobookshelf (Kinder) |
 | `disc-rip movie next "Title (Year)"` | main feature, lossless MKV | `/srv/media/library/movies/Title (Year)/Title (Year).mkv` | Jellyfin, Radarr |
-| `disc-rip video next-all <name>` | every title ≥ 5 min | `/srv/media/ingest/disc/video/<name>/` | — (TV series, extras: by hand) |
+| `disc-rip series start "Show (Year)"` | every episode, every DVD/BD until `finish` | `/srv/media/library/tvshows/Show (Year)/Season 01/Show (Year) - S01E01.mkv` … | Jellyfin, Sonarr |
+| `disc-rip video next-all <name>` | every title ≥ 5 min | `/srv/media/ingest/disc/video/<name>/` | — (extras, odd discs: by hand) |
 
 The tray **ejects at the end of every job**, success or failure. Every step
 sends an ntfy message to the same topic as ernst's other alerts, so your phone
@@ -102,6 +103,38 @@ Expect 25–40 GB and roughly an hour per Blu-ray. A DVD takes 4–8 GB and
 the film in Radarr later (Monitor: None), Radarr adopts the existing file
 instead of downloading it.
 
+## TV series
+
+```bash
+disc-rip series start "Planet Erde II (2016)"     # season 1, from episode 1
+# insert disc 1 … "disc done" … insert disc 2 … and so on
+disc-rip series finish
+```
+
+- **While a session is open, every DVD/BD is the next disc of it.** Episodes
+  go straight into the library, one remux per episode:
+  `tvshows/Planet Erde II (2016)/Season 01/Planet Erde II (2016) - S01E01.mkv`.
+  Numbering carries on across discs.
+- **Name it as TheTVDB does**, so Sonarr and Jellyfin match it. German
+  titles work if TVDB lists them as aliases; the English title is the safe
+  choice.
+- Options on `start`: `--season N`, `--episode N` (first episode number, for
+  a later disc or season), `--min M` (minimum episode length in minutes,
+  default 15; lower it for cartoons). `disc-rip series episode|season|min <n>`
+  corrects an open session.
+- **What counts as an episode:** every title at least `--min` long. Not
+  counted: a "play all" playlist (one whose segments are those of two or more
+  others), and a second playlist with the same segments as an earlier one.
+- **The order is the disc's playlist order.** That's right on most discs but
+  not all. The "Ripping …" notification lists `S01E01 ← title 0 (00149.mpls,
+  52 min)` and so on. Check it against the episode guide; if a disc is out of
+  order, rename the files by hand.
+- Nothing is overwritten. If a target exists, the disc is refused before
+  anything is ripped, with a hint to fix the number with `series episode`.
+  If a rip fails halfway, the session points at the first episode that is
+  missing.
+- Preview without ripping: `DRY=1 disc-rip auto sr0` with the disc in.
+
 ### The MakeMKV key
 
 MakeMKV is free while in beta, but it wants the current beta key, which is
@@ -144,16 +177,9 @@ from stock 1.05 to the LibreDrive firmware **1.03**, and MakeMKV logs *"Using
 LibreDrive mode"*. A 4K title rips as a lossless remux, HEVC Main10 with HDR
 as on the disc. Expect 15–20 GB per hour of video.
 
-**A series disc is not a movie.** `movie next` keeps only the longest title.
-Planet Erde II disc 1, for example, holds three ~52-minute episodes. For a
-disc like that:
-
-```bash
-disc-rip video next-all "Planet Erde II"   # every title ≥ 5 min into ingest
-```
-
-…then move the files to `/srv/media/library/tvshows/<Show>/Season 01/` by
-hand, named `Show - S01E01.mkv`.
+**A series disc is not a movie.** `movie next` keeps only the longest title;
+use [series mode](#tv-series) for a disc like Planet Erde II, which holds three
+~52-minute episodes.
 
 **Never install LG's official firmware updates on this drive.** They turn
 LibreDrive off again.

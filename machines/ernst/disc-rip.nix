@@ -40,6 +40,7 @@
   absStage = "${absRoot}/.disc-rip"; # same dataset as the ABS libraries, outside both
   musicStaging = "/srv/media/staging/music"; # containers/arr/ids.nix paths.beetsStaging
   movies = "/srv/media/library/movies";
+  tvshows = "/srv/media/library/tvshows";
 
   ntfy = config.clanarchy.zfs.ntfy;
   ntfyTokenFile =
@@ -74,6 +75,7 @@
       INGEST=${ingest}
       MUSIC_STAGING=${musicStaging}
       MOVIES=${movies}
+      TVSHOWS=${tvshows}
       ABS_ROOT=${absRoot}
       ABS_STAGE=${absStage}
       CD_OFFSET=6
@@ -139,7 +141,7 @@ in {
       Group = "media";
       UMask = "0007";
       ProtectSystem = "strict";
-      ReadWritePaths = [stateDir ingest absRoot musicStaging movies];
+      ReadWritePaths = [stateDir ingest absRoot musicStaging movies tvshows];
       PrivateTmp = true;
       NoNewPrivileges = true;
       Nice = 10;
