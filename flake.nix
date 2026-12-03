@@ -685,6 +685,8 @@
             ./machines/ernst/containers/arr/indexers.nix
             ./machines/ernst/containers/arr/music.nix
             ./machines/ernst/containers/arr/books.nix
+            # `mediathek-get`: Mediathek episodes MediathekArr cannot find → Sonarr.
+            ./machines/ernst/containers/arr/mediathek-get.nix
             ./machines/ernst/containers/arr/lifecycle.nix
             ./machines/ernst/containers/traefik.nix
             ./machines/ernst/containers/authelia.nix
