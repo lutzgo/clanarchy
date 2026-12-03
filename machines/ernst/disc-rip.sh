@@ -65,6 +65,14 @@ Movies (Jellyfin / Radarr):
   disc-rip movie next "Title (Year)"     the next DVD/BD goes straight in
   disc-rip movie file <ingest-dir> "Title (Year)"
                                          file a disc ripped without a name
+Series (Jellyfin / Sonarr) — while a session is open, EVERY DVD/BD is
+the next disc of it:
+  disc-rip series start "Show (Year)" [--season N] [--episode N] [--min M]
+                               episodes → tvshows/Show (Year)/Season NN/
+                               Show (Year) - SNNENN.mkv  (titles ≥ M min, 15)
+  disc-rip series episode|season|min <n>   correct the session
+  disc-rip series finish                   close it
+
   disc-rip video next-all <name>         next DVD/BD: every title ≥ 5 min
                                          into ingest (TV series, extras)
 
@@ -363,15 +371,11 @@ longest_title() {
   '
 }
 
-rip_video() {
-  local mode="" name="" label out info idx minlen=$MAKEMKV_MINLEN
-  label=$(disc_label); label=${label:-disc}
-  makemkv_settings
-  if [ -f "$STATE/next-video" ]; then
-    mode=$(kv "$STATE/next-video" mode); name=$(kv "$STATE/next-video" name)
-  fi
-  [ "$mode" = all ] && minlen=300
-
+# mkv_scan <minlen-seconds> <label> — sets $info to makemkvcon's robot-mode
+# title list.  Returns 1 (already recorded and notified) when the disc needs
+# LibreDrive; dies when the scan fails.
+mkv_scan() {
+  local minlen=$1 label=$2
   # Bounded: on a disc it cannot use, makemkvcon holds /dev/sg* and polls
   # forever instead of failing (measured with an audio CD, 2026-12-03).
   # The LibreDrive verdict is checked BEFORE the exit status: on a UHD disc
@@ -391,7 +395,7 @@ rip_video() {
   if grep -q 'LibreDrive compatible drive is required' <<< "$info"; then
     record "video  needs-libredrive  $label"
     notify "Disc needs LibreDrive" "$label is a disc this drive's stock firmware cannot decrypt (4K/UHD). See docs/guides/disc-ripping.md, 4K." warning
-    return 0
+    return 1
   fi
   if [ "$inforc" != 0 ]; then
     notify "Disc unreadable" "makemkvcon info failed (rc=$inforc) on $label — see journalctl -u disc-rip@sr0" warning
@@ -400,6 +404,19 @@ rip_video() {
   if grep -q 'registration key\|evaluation period' <<< "$info"; then
     notify "MakeMKV key" "MakeMKV wants a key: disc-rip makemkv-key <key> (forum.makemkv.com, beta key thread)" warning
   fi
+
+}
+
+rip_video() {
+  local mode="" name="" label out idx minlen=$MAKEMKV_MINLEN
+  label=$(disc_label); label=${label:-disc}
+  makemkv_settings
+  if [ -f "$STATE/next-video" ]; then
+    mode=$(kv "$STATE/next-video" mode); name=$(kv "$STATE/next-video" name)
+  fi
+  [ "$mode" = all ] && minlen=300
+
+  mkv_scan "$minlen" "$label" || return 0
 
   if [ "${DRY:-0}" = 1 ]; then log "DRY: $label mode=${mode:-ingest} name=$name title=$(longest_title <<< "$info")"; return 0; fi
 
@@ -435,6 +452,124 @@ rip_video() {
     record "video  ingest  $dest"
     notify "Disc ripped — needs a name" "$dest. File it: disc-rip movie file $(basename "$dest") \"Title (Year)\"" dvd
   fi
+}
+
+# ── DVD / Blu-ray → the open series session ──────────────────────────────────
+
+# The episodes on a scanned disc, one "<title> <seconds> <source>" line each,
+# in MakeMKV's title order (= the disc's playlist order).  TINFO attribute 26
+# is a title's segment map: two playlists with the SAME map are one episode
+# twice (keep the first), and a playlist whose map contains the maps of two or
+# more others is a "play all" (drop it).  Short extras are already gone:
+# the scan ran with the session's minimum length.
+series_titles() {
+  awk -F'"' '
+    function idx(f,   k) { split(f, k, /[:,]/); if (k[2] + 0 > max) max = k[2] + 0; return k[2] + 0 }
+    /^TINFO:[0-9]+,9,0,/  { i = idx($1); split($2, t, ":"); d[i] = t[1]*3600 + t[2]*60 + t[3] }
+    /^TINFO:[0-9]+,16,0,/ { src[idx($1)] = $2 }
+    /^TINFO:[0-9]+,26,0,/ { seg[idx($1)] = $2 }
+    END {
+      for (i = 0; i <= max; i++) if (i in d) {
+        if (seg[i] in owner) drop[i] = 1; else owner[seg[i]] = i
+      }
+      for (i = 0; i <= max; i++) if ((i in d) && !drop[i] && index(seg[i], ",")) {
+        n = split(seg[i], a, ","); split("", set); for (x = 1; x <= n; x++) set[a[x]] = 1
+        inside = 0
+        for (j = 0; j <= max; j++) if ((j in d) && j != i && !drop[j]) {
+          m = split(seg[j], b, ","); all = 1
+          for (y = 1; y <= m; y++) if (!(b[y] in set)) { all = 0; break }
+          if (all) inside++
+        }
+        if (inside >= 2) drop[i] = 1
+      }
+      for (i = 0; i <= max; i++) if ((i in d) && !drop[i]) print i, d[i], src[i]
+    }'
+}
+
+rip_series() {
+  local s=$STATE/series label show season next min dir
+  show=$(kv "$s" show); season=$(kv "$s" season); next=$(kv "$s" next); min=$(kv "$s" min)
+  label=$(disc_label); label=${label:-disc}
+  makemkv_settings
+  mkv_scan $(( min * 60 )) "$label" || return 0
+
+  local titles
+  titles=$(series_titles <<< "$info")
+  [ -n "$titles" ] || { notify "No episodes found" "$label: no title of $min min or more. Lower it: disc-rip series min <minutes>" warning; return 0; }
+  dir="$TVSHOWS/$(safe "$show")/$(printf 'Season %02d' "$season")"
+
+  # Every target is checked BEFORE anything is ripped: a half-filed disc is
+  # worse than a refused one.
+  local plan="" e=$next idx secs src name
+  while read -r idx secs src; do
+    name="$(safe "$show") - $(printf 'S%02dE%02d' "$season" "$e").mkv"
+    [ -e "$dir/$name" ] && die "$dir/$name exists — fix the episode number: disc-rip series episode <n>"
+    plan+="$(printf 'S%02dE%02d' "$season" "$e") ← title $idx ($src, $((secs / 60)) min)"$'\n'
+    e=$((e + 1))
+  done <<< "$titles"
+
+  if [ "${DRY:-0}" = 1 ]; then log "DRY: $label → $dir"; printf '%s' "$plan"; return 0; fi
+  notify "Ripping $show" "$label → $(printf 'Season %02d' "$season"):"$'\n'"$plan" dvd
+
+  install -d -m 2770 -g media "$TVSHOWS/$(safe "$show")" "$dir"
+  e=$next
+  while read -r idx secs src; do
+    local out mkv
+    name="$(safe "$show") - $(printf 'S%02dE%02d' "$season" "$e").mkv"
+    out=$(mktemp -d "$INGEST/video/.rip-XXXXXX")
+    makemkvcon -r --minlength=$(( min * 60 )) mkv "dev:$DEV" "$idx" "$out" > "$STATE/logs/$label-t$idx.makemkv.log" 2>&1 \
+      || { rm -rf "$out"; die "makemkvcon failed on title $idx — $STATE/logs/$label-t$idx.makemkv.log"; }
+    mkv=$(find "$out" -name '*.mkv' -printf '%s %p\n' | sort -n | tail -n1 | cut -d' ' -f2-)
+    [ -n "$mkv" ] || { rm -rf "$out"; die "makemkvcon wrote no mkv for title $idx"; }
+    mv -n "$mkv" "$dir/$name"   # ingest and tvshows share zdata/media: a rename
+    chgrp media "$dir/$name"; chmod 0660 "$dir/$name"
+    rm -rf "$out"
+    e=$((e + 1))
+    # Per episode, so a failure halfway leaves the session pointing at the
+    # first episode that is NOT in the library.
+    sed -i "s/^next=.*/next=$e/" "$s"
+    record "series  $dir/$name  ← title $idx ($src)"
+  done <<< "$titles"
+  sed -i "s/^discs=.*/discs=$(( $(kv "$s" discs) + 1 ))/" "$s"
+  notify "$show: disc done" "$(printf 'S%02dE%02d' "$season" "$next")–$(printf 'E%02d' $((e - 1))) in Jellyfin. Next disc continues at E$(printf '%02d' "$e"), or: disc-rip series finish" dvd,white_check_mark
+}
+
+series_cmd() {
+  local s=$STATE/series
+  case "${1:-}" in
+    start)
+      shift
+      [ $# -ge 1 ] || die 'usage: disc-rip series start "Show (Year)" [--season N] [--episode N] [--min MINUTES]'
+      [ -f "$s" ] && die "a series session is open ($(kv "$s" show)); finish it first"
+      local show=$1 season=1 ep=1 min=15; shift
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --season) season=$2; shift 2 ;;
+          --episode) ep=$2; shift 2 ;;
+          --min) min=$2; shift 2 ;;
+          *) die "unknown option $1" ;;
+        esac
+      done
+      [[ $season =~ ^[0-9]+$ && $ep =~ ^[0-9]+$ && $min =~ ^[0-9]+$ ]] || die "season, episode and min are numbers"
+      dirs
+      printf 'show=%s\nseason=%s\nnext=%s\nmin=%s\ndiscs=0\n' "$show" "$season" "$ep" "$min" > "$s"
+      echo "Series session: $show, season $season, from episode $ep (titles ≥ $min min)."
+      echo "→ $TVSHOWS/$(safe "$show")/$(printf 'Season %02d' "$season")/.  Insert disc 1."
+      ;;
+    episode|season|min)
+      [ -f "$s" ] || die "no series session open"
+      [[ ${2:-} =~ ^[0-9]+$ ]] || die "usage: disc-rip series $1 <number>"
+      local key=$1; [ "$key" = episode ] && key=next
+      sed -i "s/^$key=.*/$key=$2/" "$s"
+      echo "$1 set to $2" ;;
+    finish)
+      [ -f "$s" ] || die "no series session open"
+      systemctl is-active -q disc-rip@sr0.service && die "a disc is still being ripped"
+      echo "Closed: $(kv "$s" show), $(kv "$s" discs) disc(s), next would have been E$(kv "$s" next)."
+      record "series  finished  $(kv "$s" show) ($(kv "$s" discs) discs)"
+      rm -f "$s" ;;
+    *) die 'usage: disc-rip series start|episode|season|min|finish' ;;
+  esac
 }
 
 # file_movie <mkv> "Title (Year)" — into Radarr's and Jellyfin's layout.
@@ -477,7 +612,8 @@ auto() {
   # and the failure notice below still run.
   local rc job=none audio
   audio=$(sed -n 's/^ID_CDROM_MEDIA_TRACK_COUNT_AUDIO=//p' <<< "$p")
-  if grep -qE '^ID_CDROM_MEDIA_(BD|DVD)' <<< "$p"; then job=rip_video
+  if grep -qE '^ID_CDROM_MEDIA_(BD|DVD)' <<< "$p"; then
+    if [ -f "$STATE/series" ]; then job=rip_series; else job=rip_video; fi
   elif [ -f "$STATE/audiobook" ]; then job=rip_audiobook
   elif [ "${audio:-0}" -gt 0 ]; then job=rip_music
   fi
@@ -504,6 +640,7 @@ case "$cmd" in help|-h|--help) usage; exit 0 ;; esac
 case "$cmd" in
   auto) auto "$@" ;;
   audiobook) audiobook_cmd "$@" ;;
+  series) series_cmd "$@" ;;
   movie)
     case "${1:-}" in
       next) [ $# -eq 2 ] || die 'usage: disc-rip movie next "Title (Year)"'
@@ -534,6 +671,9 @@ case "$cmd" in
     [ -f "$STATE/paused" ] && echo "PAUSED:    inserted discs are ignored (disc-rip resume)"
     if [ -f "$STATE/audiobook" ]; then
       echo "audiobook: $(kv "$STATE/audiobook" author) — $(kv "$STATE/audiobook" title) ($(kv "$STATE/audiobook" lib)), $(kv "$STATE/audiobook" discs) disc(s) so far"
+    fi
+    if [ -f "$STATE/series" ]; then
+      echo "series:    $(kv "$STATE/series" show) S$(printf %02d "$(kv "$STATE/series" season)") from E$(printf %02d "$(kv "$STATE/series" next)"), titles ≥ $(kv "$STATE/series" min) min, $(kv "$STATE/series" discs) disc(s) so far"
     fi
     [ -f "$STATE/next-video" ] && echo "next video: $(kv "$STATE/next-video" mode) $(kv "$STATE/next-video" name)"
     [ -f "$STATE/next-music" ] && echo "next CD:   $(cat "$STATE/next-music")"
