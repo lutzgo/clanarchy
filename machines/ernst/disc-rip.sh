@@ -1,0 +1,456 @@
+# machines/ernst/disc-rip.sh
+#
+# Body of `disc-rip`.  NOT standalone: disc-rip.nix prepends the path
+# constants (STATE, INGEST, MUSIC_STAGING, MOVIES, ABS_ROOT, ABS_STAGE,
+# CD_OFFSET, NTFY_SPLIT, NTFY_URL_FILE, NTFY_TOKEN_FILE, MAKEMKV_MINLEN) and
+# wraps this in writeShellApplication.  See docs/guides/disc-ripping.md.
+#
+# One entry point for both the udev-started unit (`disc-rip auto sr0`) and the
+# operator's commands.  Every queue is a file under $STATE, so the unit and
+# the operator agree on what the next disc is for without talking to each
+# other.
+#
+#   $STATE/audiobook     an open audiobook session; while it exists EVERY
+#                        audio or data CD is the next disc of that book
+#   $STATE/next-video    what the next DVD/BD is (movie "Title (Year)", or all)
+#   $STATE/next-music    a MusicBrainz release id or "untagged" for the next CD
+#   $STATE/paused        present: inserted discs are ignored
+#   $STATE/history.log   one line per finished job
+#
+# The tray is ejected at the end of EVERY job, success or not, so a disc that
+# stays in the drive is one nothing has touched — and a stray udev "change"
+# event (a deploy, `udevadm trigger`) cannot re-rip a finished disc.
+
+export HOME="$STATE"   # makemkvcon keeps its key and caches in ~/.MakeMKV
+DEV=/dev/sr0
+
+die() { echo "disc-rip: $*" >&2; exit 1; }
+log() { echo "disc-rip: $*"; }
+now() { date '+%F %T'; }
+record() { printf '%s\t%s\n' "$(now)" "$*" >> "$STATE/history.log"; }
+
+# ntfy, through the same var and URL splitter as the ZFS zedlet, so a rip lands
+# on the topic every other ernst alert uses.  Never fatal: a notification that
+# fails must not fail the rip it reports.
+notify() {
+  local title=$1 msg=$2 tags=${3:-cd} split base topic
+  [ -r "$NTFY_URL_FILE" ] || { log "(no ntfy var) $title: $msg"; return 0; }
+  split=$("$NTFY_SPLIT" "$NTFY_URL_FILE" 2>/dev/null) || { log "(ntfy url unusable) $title: $msg"; return 0; }
+  base=${split% *}
+  topic=${split#* }
+  local auth=()
+  if [ -n "$NTFY_TOKEN_FILE" ] && [ -r "$NTFY_TOKEN_FILE" ]; then
+    auth=(-H "Authorization: Bearer $(tr -d '[:space:]' < "$NTFY_TOKEN_FILE")")
+  fi
+  curl -fsS -m 15 "${auth[@]}" -H "Title: $title" -H "Tags: $tags" \
+    --data-binary "$msg" "$base/$topic" > /dev/null || log "ntfy publish failed"
+}
+
+usage() {
+  cat <<'EOF'
+disc-rip — rip a disc on ernst into the right library
+
+Inserting a disc starts `disc-rip@sr0` on its own.  What it does depends on
+the queue below; with nothing queued:
+  audio CD  → FLAC, MusicBrainz-tagged → music library (Navidrome)
+  DVD / BD  → main feature, lossless MKV → /srv/media/ingest/disc/video/
+
+Audiobooks (Audiobookshelf):
+  disc-rip audiobook start "Author" "Title" [--kinder]
+                               every CD inserted now is the next disc of it
+  disc-rip audiobook finish    move the book into the library
+  disc-rip audiobook abort     forget the session (keeps ripped files)
+
+Movies (Jellyfin / Radarr):
+  disc-rip movie next "Title (Year)"     the next DVD/BD goes straight in
+  disc-rip movie file <ingest-dir> "Title (Year)"
+                                         file a disc ripped without a name
+  disc-rip video next-all <name>         next DVD/BD: every title ≥ 5 min
+                                         into ingest (TV series, extras)
+
+Music:
+  disc-rip music next <mbid>             use this MusicBrainz release
+  disc-rip music next untagged           rip without MusicBrainz, to ingest
+
+Other:
+  disc-rip status | log | rip | pause | resume | clear
+  disc-rip makemkv-key <key>             store the MakeMKV (beta) key
+  DRY=1 disc-rip auto sr0                print what would happen
+EOF
+}
+
+# ── helpers ─────────────────────────────────────────────────────────────────
+
+# Names become directory names; a "/" in an artist or title must not.
+safe() { printf '%s' "$1" | tr '/' '-' | sed 's/^[. ]*//; s/[ .]*$//'; }
+
+valid_movie_name() {
+  [[ $1 =~ ^.+\ \([12][0-9]{3}\)$ ]] || die "'$1' is not 'Title (Year)' — the shape Radarr and Jellyfin both match on"
+}
+
+# key=value file → shell variables, without sourcing it (values hold spaces,
+# quotes and the odd `$`).
+kv() { sed -n "s/^$2=//p" "$1" | head -n1; }
+
+media_props() { udevadm info -q property -n "$DEV"; }
+prop() { media_props | sed -n "s/^$1=//p" | head -n1; }
+
+dirs() {
+  install -d -m 2770 -g media "$INGEST" "$INGEST/music" "$INGEST/video" "$ABS_STAGE"
+  install -d -m 0750 -g media "$STATE" "$STATE/logs"
+}
+
+# cyanrip's log and cue are provenance, not library content.  Timestamped,
+# because two discs of one album write logs of the same name.
+stash_logs() {
+  local f
+  while IFS= read -r -d '' f; do mv "$f" "$STATE/logs/$(date +%Y%m%d-%H%M%S)-$(basename "$f")"; done \
+    < <(find "$1" \( -name '*.log' -o -name '*.cue' \) -print0)
+}
+
+eject_disc() { eject "$DEV" 2>/dev/null || true; }
+
+# ── audio CD → music ────────────────────────────────────────────────────────
+
+rip_music() {
+  local discid release="" untagged=0 info out
+  info=$(cyanrip -d "$DEV" -s "$CD_OFFSET" -I 2>&1 || true)
+  discid=$(sed -n 's/^DiscID: *//p' <<< "$info" | head -n1)
+  [ -n "$discid" ] || die "could not read a DiscID — is it an audio CD?"
+  if [ -f "$STATE/next-music" ]; then
+    release=$(cat "$STATE/next-music")
+    [ "$release" = untagged ] && { untagged=1; release=""; }
+  fi
+
+  if [ "$untagged" = 0 ] && [ -z "$release" ] && ! grep -q '^Found MusicBrainz release' <<< "$info"; then
+    local url
+    url=$(grep -A1 '^MusicBrainz URL' <<< "$info" | tail -n1 | tr -d '[:space:]')
+    notify "CD not on MusicBrainz" "Disc $discid has no MusicBrainz release. Add it ($url) and re-insert, or: disc-rip music next <mbid> / disc-rip music next untagged" warning
+    record "music  no-match  $discid"
+    return 0
+  fi
+
+  if [ "${DRY:-0}" = 1 ]; then log "DRY: would rip $discid (release ${release:-auto}, untagged=$untagged)"; return 0; fi
+
+  # Ripped into ingest first, NOT into the staging tree: music-import runs at
+  # 06:00 and would publish half an album if it caught a rip in progress.
+  out=$(mktemp -d "$INGEST/music/.rip-XXXXXX")
+  local args=(-d "$DEV" -s "$CD_OFFSET" -o flac -L "{album}" -M "{album}")
+  if [ "$untagged" = 1 ]; then
+    args+=(-N -D "$discid")
+  else
+    args+=(-D "{album_artist}/{album}{if #date# > #0# (|date|)}")
+    [ -n "$release" ] && args+=(-R "$release")
+  fi
+  notify "Ripping CD" "$(sed -n 's/^Album: *//p' <<< "$info" | head -n1) — $discid" cd
+  (cd "$out" && cyanrip "${args[@]}") || { rm -rf "$out"; die "cyanrip failed on $discid"; }
+  rm -f "$STATE/next-music"
+
+  stash_logs "$out"
+
+  if [ "$untagged" = 1 ]; then
+    mv "$out/$discid" "$INGEST/music/$discid"
+    rmdir "$out"
+    notify "CD ripped (untagged)" "$INGEST/music/$discid — tag it by hand, then move it under /srv/media/staging/music/<Artist>/<Album>/" cd
+    record "music  untagged  $INGEST/music/$discid"
+    return 0
+  fi
+
+  # Into beets' staging tree, which music-publish copies into the library
+  # (ledger, case-insensitive artist merge, :media modes).  A second disc of
+  # the same album merges into the same folder.
+  local artist album
+  while IFS= read -r -d '' album; do
+    artist=$(basename "$(dirname "$album")")
+    install -d -m 2775 -g media "$MUSIC_STAGING/$artist"
+    cp -rn --reflink=auto -T "$album" "$MUSIC_STAGING/$artist/$(basename "$album")"
+    record "music  ok  $artist/$(basename "$album")"
+    notify "CD ripped" "$artist — $(basename "$album") → Navidrome (publishing now)" cd,white_check_mark
+  done < <(find "$out" -mindepth 2 -maxdepth 2 -type d -print0)
+  rm -rf "$out"
+  systemctl start --no-block music-import.service
+}
+
+# ── audio/data CD → the open audiobook session ──────────────────────────────
+
+retag() {   # retag <file> <disc>  — album/author/disc from the session
+  local f=$1 disc=$2 tmp
+  tmp="${f%.*}.retag.${f##*.}"
+  ffmpeg -nostdin -loglevel error -y -i "$f" -map 0 -map_metadata 0 -c copy \
+    -metadata album="$AB_TITLE" -metadata album_artist="$AB_AUTHOR" \
+    -metadata artist="$AB_AUTHOR" -metadata disc="$disc" "$tmp"
+  mv -f "$tmp" "$f"
+}
+
+rip_audiobook() {
+  local s=$STATE/audiobook n dir info audio
+  AB_AUTHOR=$(kv "$s" author)
+  AB_TITLE=$(kv "$s" title)
+  dir=$(kv "$s" stage)
+  n=$(( $(kv "$s" discs) + 1 ))
+  local cdn
+  cdn=$(printf 'CD%02d' "$n")
+  audio=$(prop ID_CDROM_MEDIA_TRACK_COUNT_AUDIO)
+
+  if [ "${DRY:-0}" = 1 ]; then log "DRY: would rip $cdn of '$AB_AUTHOR — $AB_TITLE' into $dir"; return 0; fi
+  notify "Ripping audiobook $cdn" "$AB_AUTHOR — $AB_TITLE" books
+  rm -rf "${dir:?}/$cdn"
+
+  if [ "${audio:-0}" -gt 0 ]; then
+    # MusicBrainz first, for the track titles; `-a` would switch the lookup off
+    # (measured: every title became "Unknown track"), so the book's own
+    # album/author are written afterwards by retag.
+    info=$(cyanrip -d "$DEV" -s "$CD_OFFSET" -I 2>&1 || true)
+    local args=(-d "$DEV" -s "$CD_OFFSET" -o opus -b 64 -G -D "$cdn" -F "{track} - {title}" -L "$cdn" -M "$cdn")
+    grep -q '^Found MusicBrainz release' <<< "$info" || args+=(-N -a "album=$AB_TITLE")
+    (cd "$dir" && cyanrip "${args[@]}") || die "cyanrip failed on $cdn"
+    stash_logs "$dir/$cdn"
+  else
+    # An MP3/data CD: the files are already encoded — copy, do not transcode.
+    local mnt
+    mnt=$(mktemp -d)
+    mount -o ro "$DEV" "$mnt" || die "data disc did not mount"
+    install -d "$dir/$cdn"
+    find "$mnt" -type f \( -iname '*.mp3' -o -iname '*.m4a' -o -iname '*.m4b' -o -iname '*.ogg' -o -iname '*.opus' -o -iname '*.flac' \) -print0 \
+      | sort -z | xargs -0 -r cp -t "$dir/$cdn"
+    umount "$mnt"; rmdir "$mnt"
+    [ -n "$(ls -A "$dir/$cdn")" ] || die "no audio files on the data disc"
+  fi
+
+  local f
+  for f in "$dir/$cdn"/*; do
+    case "$f" in *.jpg|*.png) continue ;; esac
+    retag "$f" "$n"
+  done
+  sed -i "s/^discs=.*/discs=$n/" "$s"
+  record "audiobook  $cdn  $AB_AUTHOR — $AB_TITLE"
+  notify "Audiobook $cdn done" "$AB_AUTHOR — $AB_TITLE. Insert the next disc, or: disc-rip audiobook finish" books,white_check_mark
+}
+
+audiobook_cmd() {
+  local s=$STATE/audiobook
+  case "${1:-}" in
+    start)
+      shift
+      [ $# -ge 2 ] || die 'usage: disc-rip audiobook start "Author" "Title" [--kinder]'
+      [ -f "$s" ] && die "a session is open ($(kv "$s" author) — $(kv "$s" title)); finish or abort it first"
+      local author=$1 title=$2 lib=library
+      [ "${3:-}" = --kinder ] && lib=kinder
+      local stage
+      stage="$ABS_STAGE/$(safe "$author") - $(safe "$title")"
+      [ -e "$ABS_ROOT/$lib/$(safe "$author")/$(safe "$title")" ] && die "already in the $lib library"
+      dirs
+      install -d -m 2770 -g media "$stage"
+      printf 'author=%s\ntitle=%s\nlib=%s\nstage=%s\ndiscs=0\n' "$author" "$title" "$lib" "$stage" > "$s"
+      echo "Session open: $author — $title → $lib.  Insert CD 1."
+      ;;
+    finish)
+      [ -f "$s" ] || die "no audiobook session open"
+      local author title lib stage n dest
+      author=$(kv "$s" author); title=$(kv "$s" title); lib=$(kv "$s" lib)
+      stage=$(kv "$s" stage); n=$(kv "$s" discs)
+      [ "$n" -gt 0 ] || die "no disc ripped yet"
+      systemctl is-active -q disc-rip@sr0.service && die "a disc is still being ripped"
+      dest="$ABS_ROOT/$lib/$(safe "$author")/$(safe "$title")"
+      [ -e "$dest" ] && die "$dest exists"
+      # Flat: "CD01 - 01 - Title.opus".  Audiobookshelf orders by the disc and
+      # track tags, the names make the order obvious to a person too.
+      local d f cover=""
+      for d in "$stage"/CD*; do
+        for f in "$d"/*; do
+          case "$f" in
+            *.jpg|*.png) [ -z "$cover" ] && cover=$f ;;
+            *) mv "$f" "$stage/$(basename "$d") - $(basename "$f")" ;;
+          esac
+        done
+      done
+      [ -n "$cover" ] && mv "$cover" "$stage/cover.${cover##*.}"
+      find "$stage" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
+      install -d -m 2770 -g media "$(dirname "$dest")"
+      mv -T "$stage" "$dest"   # same dataset (zdata/audiobooks): a rename
+      chgrp -R media "$dest"; find "$dest" -type f -exec chmod 0660 {} +
+      rm -f "$s"
+      record "audiobook  finished  $dest ($n discs)"
+      echo "$dest — $n disc(s).  Audiobookshelf picks it up on its next scan."
+      ;;
+    abort)
+      [ -f "$s" ] || die "no audiobook session open"
+      echo "Session closed.  Ripped discs stay in $(kv "$s" stage)."
+      rm -f "$s"
+      ;;
+    *) die 'usage: disc-rip audiobook start|finish|abort' ;;
+  esac
+}
+
+# ── DVD / Blu-ray ───────────────────────────────────────────────────────────
+
+# TINFO:<title>,9,0,"h:mm:ss" is the duration, ,11,0,"<bytes>" the size.  The
+# main feature is the longest title, the larger one on a tie (seamless-
+# branching discs list the same film more than once).
+longest_title() {
+  awk -F'[:,]' '
+    /^TINFO:[0-9]+,9,0,/ { split($0, a, "\""); split(a[2], t, ":"); d[$2] = t[1]*3600 + t[2]*60 + t[3] }
+    /^TINFO:[0-9]+,11,0,/ { split($0, a, "\""); s[$2] = a[2] + 0 }
+    END { best = -1; for (i in d) if (d[i] > bd || (d[i] == bd && s[i] > bs)) { best = i; bd = d[i]; bs = s[i] }; print best }
+  '
+}
+
+rip_video() {
+  local mode="" name="" label out info idx minlen=$MAKEMKV_MINLEN
+  label=$(prop ID_FS_LABEL); label=${label:-disc}
+  if [ -f "$STATE/next-video" ]; then
+    mode=$(kv "$STATE/next-video" mode); name=$(kv "$STATE/next-video" name)
+  fi
+  [ "$mode" = all ] && minlen=300
+
+  # Bounded: on a disc it cannot use, makemkvcon holds /dev/sg* and polls
+  # forever instead of failing (measured with an audio CD, 2026-12-03).
+  info=$(timeout 600 makemkvcon -r --cache=1 --minlength="$minlen" info "dev:$DEV" 2>&1) \
+    || { notify "Disc unreadable" "makemkvcon info failed on $label — see journalctl -u disc-rip@sr0" warning; die "makemkvcon info failed"; }
+  if grep -q 'registration key\|evaluation period' <<< "$info"; then
+    notify "MakeMKV key" "MakeMKV wants a key: disc-rip makemkv-key <key> (forum.makemkv.com, beta key thread)" warning
+  fi
+
+  if [ "${DRY:-0}" = 1 ]; then log "DRY: $label mode=${mode:-ingest} name=$name title=$(longest_title <<< "$info")"; return 0; fi
+
+  out=$(mktemp -d "$INGEST/video/.rip-XXXXXX")
+  if [ "$mode" = all ]; then
+    notify "Ripping all titles" "$label → $name" dvd
+    makemkvcon -r --minlength="$minlen" mkv "dev:$DEV" all "$out" > "$STATE/logs/$label.makemkv.log" 2>&1 \
+      || { rm -rf "$out"; die "makemkvcon failed — $STATE/logs/$label.makemkv.log"; }
+    rm -f "$STATE/next-video"
+    mv -T "$out" "$INGEST/video/$(safe "$name")"
+    record "video  all  $INGEST/video/$(safe "$name")"
+    notify "Disc ripped" "$label: all titles → $INGEST/video/$(safe "$name")" dvd,white_check_mark
+    return 0
+  fi
+
+  idx=$(longest_title <<< "$info")
+  [ "$idx" -ge 0 ] || { rm -rf "$out"; die "no title ≥ $minlen s on $label"; }
+  notify "Ripping ${name:-$label}" "title $idx, lossless remux" dvd
+  makemkvcon -r --minlength="$minlen" mkv "dev:$DEV" "$idx" "$out" > "$STATE/logs/$label.makemkv.log" 2>&1 \
+    || { rm -rf "$out"; die "makemkvcon failed — $STATE/logs/$label.makemkv.log"; }
+  local mkv
+  mkv=$(find "$out" -name '*.mkv' -printf '%s %p\n' | sort -n | tail -n1 | cut -d' ' -f2-)
+  [ -n "$mkv" ] || { rm -rf "$out"; die "makemkvcon wrote no mkv"; }
+
+  if [ "$mode" = movie ]; then
+    rm -f "$STATE/next-video"
+    file_movie "$mkv" "$name"
+    rm -rf "$out"
+  else
+    local dest
+    dest="$INGEST/video/$(safe "$label")-$(date +%Y%m%d-%H%M)"
+    mv -T "$out" "$dest"
+    record "video  ingest  $dest"
+    notify "Disc ripped — needs a name" "$dest. File it: disc-rip movie file $(basename "$dest") \"Title (Year)\"" dvd
+  fi
+}
+
+# file_movie <mkv> "Title (Year)" — into Radarr's and Jellyfin's layout.
+file_movie() {
+  local mkv=$1 name=$2 dir
+  valid_movie_name "$name"
+  dir="$MOVIES/$(safe "$name")"
+  [ -e "$dir/$(safe "$name").mkv" ] && die "$dir/$(safe "$name").mkv exists — not overwriting"
+  install -d -m 2770 -g media "$dir"
+  mv -n "$mkv" "$dir/$(safe "$name").mkv"   # ingest and movies share zdata/media
+  chgrp media "$dir/$(safe "$name").mkv"; chmod 0660 "$dir/$(safe "$name").mkv"
+  record "movie  ok  $dir"
+  notify "Movie filed" "$name → Jellyfin" dvd,white_check_mark
+  echo "$dir"
+}
+
+# ── dispatch for an inserted disc ───────────────────────────────────────────
+
+auto() {
+  DEV=/dev/${1:-sr0}
+  [ -f "$STATE/paused" ] && { log "paused — ignoring the disc"; return 0; }
+  dirs
+  modprobe sg 2>/dev/null || true   # MakeMKV talks to the drive through /dev/sg*
+
+  local p
+  p=$(media_props)
+  grep -q '^ID_CDROM_MEDIA=1' <<< "$p" || { log "no medium in $DEV"; return 0; }
+
+  # Each rip runs in a subshell with errexit ON, and NOT in an `||` list —
+  # bash disables errexit inside a tested subshell, which would let a failed
+  # mv carry on.  So `die` and any failing command end the rip, and the eject
+  # and the failure notice below still run.
+  local rc job=none audio
+  audio=$(sed -n 's/^ID_CDROM_MEDIA_TRACK_COUNT_AUDIO=//p' <<< "$p")
+  if grep -qE '^ID_CDROM_MEDIA_(BD|DVD)' <<< "$p"; then job=rip_video
+  elif [ -f "$STATE/audiobook" ]; then job=rip_audiobook
+  elif [ "${audio:-0}" -gt 0 ]; then job=rip_music
+  fi
+  if [ "$job" = none ]; then
+    notify "Data CD ignored" "No audiobook session is open, so a data CD has nowhere to go." warning
+    rc=0
+  else
+    set +e; ( set -e; "$job" ); rc=$?; set -e
+  fi
+
+  [ "${DRY:-0}" = 1 ] || eject_disc
+  if [ "$rc" != 0 ]; then
+    record "FAILED  rc=$rc  see journalctl -u disc-rip@${DEV#/dev/}"
+    notify "Rip failed" "journalctl -u disc-rip@${DEV#/dev/} — the disc was ejected" warning
+  fi
+  return "$rc"
+}
+
+# ── commands ────────────────────────────────────────────────────────────────
+
+cmd=${1:-help}; shift || true
+case "$cmd" in help|-h|--help) usage; exit 0 ;; esac
+[ "$(id -u)" = 0 ] || die "run as root (ssh root@ernst)"
+case "$cmd" in
+  auto) auto "$@" ;;
+  audiobook) audiobook_cmd "$@" ;;
+  movie)
+    case "${1:-}" in
+      next) [ $# -eq 2 ] || die 'usage: disc-rip movie next "Title (Year)"'
+            valid_movie_name "$2"; dirs
+            printf 'mode=movie\nname=%s\n' "$2" > "$STATE/next-video"
+            echo "Next DVD/BD → $MOVIES/$(safe "$2")/" ;;
+      file) [ $# -eq 3 ] || die 'usage: disc-rip movie file <ingest-dir> "Title (Year)"'
+            src="$INGEST/video/$2"
+            [ -d "$src" ] || die "no $src"
+            mkv=$(find "$src" -name '*.mkv' -printf '%s %p\n' | sort -n | tail -n1 | cut -d' ' -f2-)
+            [ -n "$mkv" ] || die "no mkv in $src"
+            file_movie "$mkv" "$3"
+            rm -rf "${src:?}" ;;
+      *) die 'usage: disc-rip movie next|file …' ;;
+    esac ;;
+  video)
+    if [ "${1:-}" != next-all ] || [ $# -ne 2 ]; then die 'usage: disc-rip video next-all <name>'; fi
+    dirs; printf 'mode=all\nname=%s\n' "$2" > "$STATE/next-video"
+    echo "Next DVD/BD → every title ≥ 5 min into $INGEST/video/$(safe "$2")/" ;;
+  music)
+    if [ "${1:-}" != next ] || [ $# -ne 2 ]; then die 'usage: disc-rip music next <mbid>|untagged'; fi
+    dirs; printf '%s\n' "$2" > "$STATE/next-music"
+    echo "Next audio CD → ${2}" ;;
+  status)
+    if media_props | grep -q '^ID_CDROM_MEDIA=1'; then echo "drive:     disc in ($(prop ID_FS_LABEL))"; else echo "drive:     empty"; fi
+    echo "job:       $(systemctl is-active disc-rip@sr0.service || true)"
+    [ -f "$STATE/paused" ] && echo "PAUSED:    inserted discs are ignored (disc-rip resume)"
+    if [ -f "$STATE/audiobook" ]; then
+      echo "audiobook: $(kv "$STATE/audiobook" author) — $(kv "$STATE/audiobook" title) ($(kv "$STATE/audiobook" lib)), $(kv "$STATE/audiobook" discs) disc(s) so far"
+    fi
+    [ -f "$STATE/next-video" ] && echo "next video: $(kv "$STATE/next-video" mode) $(kv "$STATE/next-video" name)"
+    [ -f "$STATE/next-music" ] && echo "next CD:   $(cat "$STATE/next-music")"
+    echo "recent:"; tail -n 5 "$STATE/history.log" 2>/dev/null | sed 's/^/  /' || true ;;
+  log) exec journalctl -fu disc-rip@sr0.service ;;
+  rip) exec systemctl start --no-block disc-rip@sr0.service ;;
+  pause) dirs; touch "$STATE/paused"; echo "paused" ;;
+  resume) rm -f "$STATE/paused"; echo "resumed" ;;
+  clear) rm -f "$STATE/next-video" "$STATE/next-music"; echo "video/music queue cleared (audiobook session untouched)" ;;
+  makemkv-key)
+    [ $# -eq 1 ] || die "usage: disc-rip makemkv-key <key>"
+    dirs; install -d -m 0700 "$STATE/.MakeMKV"
+    conf=$STATE/.MakeMKV/settings.conf
+    touch "$conf"; sed -i '/^app_Key/d' "$conf"
+    printf 'app_Key = "%s"\n' "$1" >> "$conf"
+    echo "stored in $conf" ;;
+  help|-h|--help) usage ;;
+  *) usage; exit 1 ;;
+esac

@@ -1,0 +1,127 @@
+# machines/ernst/disc-rip.nix — rip CDs, audiobook CDs, DVDs and Blu-rays into
+# the libraries.  Usage: docs/guides/disc-ripping.md.
+#
+# THE DRIVE.  A Verbatim USB BD-RW (an LG BU40N inside, 18a5:0427) on the hub
+# in socket 1-4, so /dev/sr0.  Its AccurateRip read offset is +6 — MEASURED
+# 2026-12-03 with `cyanrip -f`, confirmed on 9 tracks of one disc.
+#
+# THE SHAPE.  Closing the tray on a disc fires a udev "change" event; the rule
+# below starts disc-rip@sr0, which reads the queue in /srv/state/disc-rip and
+# picks one of four paths:
+#
+#   audio CD, no session   cyanrip → FLAC → /srv/media/staging/music → music-import → Navidrome
+#   CD, audiobook session  cyanrip → Opus 64k (or copied MP3s) → /srv/audiobooks/{library,kinder}
+#   DVD/BD, named          makemkvcon → main feature → /srv/media/library/movies/T (Y)/T (Y).mkv
+#   DVD/BD, unnamed        makemkvcon → main feature → /srv/media/ingest/disc/video/, named later
+#
+# WHY cyanrip AND NOT abcde/whipper: one binary does the secure rip, the
+# MusicBrainz lookup, AccurateRip verification, cover art and tagging.
+#
+# WHY MUSIC GOES THROUGH THE STAGING TREE and not straight into the library:
+# music-publish (containers/arr/music.nix) is the library's only writer — it
+# keeps the ledger Lidarr's renames need and merges artist folders
+# case-insensitively.  NOT through `music-stage`: that wrapper bakes in `-s`
+# (singletons), right for playlists and wrong for an album.  cyanrip's
+# MusicBrainz tags are already what beets would write.
+#
+# WHY A LOSSLESS REMUX: 34 TB free, and Radarr's profile is Remux already
+# (containers/arr/video.nix).  MakeMKV is unfree; see modules/roles/htpc.nix.
+# Its key lives in /srv/state/disc-rip/.MakeMKV, NOT in a clan var: it is
+# rotated upstream every few months, and a prompting generator blocks deploys.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}: let
+  stateDir = "/srv/state/disc-rip";
+  ingest = "/srv/media/ingest/disc"; # same dataset as movies/ and staging/: moves are renames
+  absRoot = "/srv/audiobooks";
+  absStage = "${absRoot}/.disc-rip"; # same dataset as the ABS libraries, outside both
+  musicStaging = "/srv/media/staging/music"; # containers/arr/ids.nix paths.beetsStaging
+  movies = "/srv/media/library/movies";
+
+  ntfy = config.clanarchy.zfs.ntfy;
+  ntfyTokenFile =
+    if ntfy.auth.enable
+    then config.clan.core.vars.generators.zfs-ntfy-token.files."token".path
+    else "";
+
+  discRip = pkgs.writeShellApplication {
+    name = "disc-rip";
+    runtimeInputs = with pkgs; [
+      cyanrip
+      makemkv
+      ffmpeg
+      util-linux # eject, mount
+      coreutils
+      findutils
+      gnugrep
+      gnused
+      gawk
+      curl
+      kmod
+      systemd
+    ];
+    text = ''
+      STATE=${stateDir}
+      INGEST=${ingest}
+      MUSIC_STAGING=${musicStaging}
+      MOVIES=${movies}
+      ABS_ROOT=${absRoot}
+      ABS_STAGE=${absStage}
+      CD_OFFSET=6
+      MAKEMKV_MINLEN=600
+      NTFY_SPLIT=${ntfy.splitScript}
+      NTFY_URL_FILE=${config.clan.core.vars.generators.zfs-ntfy.files."url".path}
+      NTFY_TOKEN_FILE=${lib.escapeShellArg ntfyTokenFile}
+
+      ${builtins.readFile ./disc-rip.sh}
+    '';
+  };
+in {
+  environment.systemPackages = [discRip];
+
+  # MakeMKV reaches the drive through SCSI generic; without `sg` there is no
+  # /dev/sg* at all (measured 2026-12-03).  Also modprobed by the unit, since a
+  # deploy is not a boot.
+  boot.kernelModules = ["sg"];
+
+  # A tray closing on a disc is a "change" event with ID_CDROM_MEDIA=1; the
+  # eject is a "change" without it.  RUN + systemctl rather than SYSTEMD_WANTS,
+  # which systemd only acts on when the device unit first appears.
+  services.udev.extraRules = ''
+    SUBSYSTEM=="block", KERNEL=="sr[0-9]*", ACTION=="change", ENV{ID_CDROM_MEDIA}=="1", RUN+="${pkgs.systemd}/bin/systemctl start --no-block disc-rip@%k.service"
+  '';
+
+  # One instance per drive, so a second "change" during a rip is a no-op start
+  # of an already-active unit, never a second rip.  Runs for an hour or more
+  # on a Blu-ray: `disc-rip log` follows it.
+  systemd.services."disc-rip@" = {
+    description = "Rip the disc in /dev/%i into the libraries";
+    after = ["srv-media.mount" "srv-audiobooks.mount" "srv-state.mount" "network-online.target"];
+    wants = ["network-online.target"]; # MusicBrainz, AccurateRip, MakeMKV's key server
+    serviceConfig = {
+      Type = "oneshot";
+      # `+`: outside the sandbox, so every ReadWritePaths entry exists before
+      # the namespace is built (a missing one is 226/NAMESPACE).  Not
+      # tmpfiles: a `d` rule can run before zdata is mounted — see yt-audio.nix.
+      ExecStartPre = [
+        "+${pkgs.coreutils}/bin/install -d -m 0750 -g media ${stateDir}"
+        "+${pkgs.coreutils}/bin/install -d -m 2770 -g media ${ingest} ${absStage}"
+        "+${pkgs.kmod}/bin/modprobe sg"
+      ];
+      ExecStart = "${lib.getExe discRip} auto %i";
+      # Root with the media group, the yt-audio arrangement: every library is
+      # 2770 root:media, and UMask 0007 gives the libraries' own modes.
+      Group = "media";
+      UMask = "0007";
+      ProtectSystem = "strict";
+      ReadWritePaths = [stateDir ingest absRoot musicStaging movies];
+      PrivateTmp = true;
+      NoNewPrivileges = true;
+      Nice = 10;
+      IOSchedulingClass = "idle";
+    };
+  };
+}
