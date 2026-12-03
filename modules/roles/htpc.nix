@@ -2149,6 +2149,11 @@ in {
         "steam-jupiter-unwrapped"
         "proton-ge-bin"
 
+        # Not an HTPC package: machines/ernst/disc-rip.nix (DVD/Blu-ray remux).
+        # Here because a second allowUnfreePredicate would REPLACE this one,
+        # not merge with it.
+        "makemkv"
+
         # NO "osmc-skin" ENTRY. It was here for the CC-BY-NC-SA clause while
         # this role shipped that skin; the skin was removed 2026-09-07 (see
         # mediaClient.addons) and the exemption went with it. Do not re-add
