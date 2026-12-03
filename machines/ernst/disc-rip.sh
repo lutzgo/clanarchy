@@ -486,8 +486,14 @@ series_titles() {
     }'
 }
 
+# The session remembers, per disc, which title became which episode:
+#   map=<disc label>|<title>|<season>|<episode>
+# written BEFORE the first rip of that disc.  A re-inserted disc reuses its
+# map and rips only the episodes whose files are missing — so a title that
+# failed (measured 2026-12-03: E03 died at 18 of 19 GB after a drive reset)
+# is retried under its own number instead of shifting the whole disc.
 rip_series() {
-  local s=$STATE/series label show season next min dir
+  local s=$STATE/series label show season next min dir known
   show=$(kv "$s" show); season=$(kv "$s" season); next=$(kv "$s" next); min=$(kv "$s" min)
   label=$(disc_label); label=${label:-disc}
   makemkv_settings
@@ -496,42 +502,58 @@ rip_series() {
   local titles
   titles=$(series_titles <<< "$info")
   [ -n "$titles" ] || { notify "No episodes found" "$label: no title of $min min or more. Lower it: disc-rip series min <minutes>" warning; return 0; }
-  dir="$TVSHOWS/$(safe "$show")/$(printf 'Season %02d' "$season")"
+  known=$(grep -F "map=$label|" "$s" || true)
 
-  # Every target is checked BEFORE anything is ripped: a half-filed disc is
-  # worse than a refused one.
-  local plan="" e=$next idx secs src name
+  # Plan first, rip second: every target is decided and checked BEFORE
+  # anything is ripped.
+  local plan="" e=$next idx secs src m sn en name todo=() newmaps=()
   while read -r idx secs src; do
-    name="$(safe "$show") - $(printf 'S%02dE%02d' "$season" "$e").mkv"
-    [ -e "$dir/$name" ] && die "$dir/$name exists — fix the episode number: disc-rip series episode <n>"
-    plan+="$(printf 'S%02dE%02d' "$season" "$e") ← title $idx ($src, $((secs / 60)) min)"$'\n'
-    e=$((e + 1))
+    if [ -n "$known" ]; then
+      m=$(grep -F "map=$label|$idx|" <<< "$known" | head -n1 || true)
+      [ -n "$m" ] || { log "title $idx is not in this disc's map — skipped"; continue; }
+      IFS='|' read -r _ _ sn en <<< "$m"
+    else
+      sn=$season; en=$e; e=$((e + 1))
+      newmaps+=("map=$label|$idx|$sn|$en")
+    fi
+    name="$TVSHOWS/$(safe "$show")/$(printf 'Season %02d' "$sn")/$(safe "$show") - $(printf 'S%02dE%02d' "$sn" "$en").mkv"
+    if [ -e "$name" ]; then
+      [ -n "$known" ] || die "$name exists — fix the episode number: disc-rip series episode <n>"
+      plan+="$(printf 'S%02dE%02d' "$sn" "$en") ← title $idx: already in the library"$'\n'
+      continue
+    fi
+    todo+=("$idx|$sn|$en|$src")
+    plan+="$(printf 'S%02dE%02d' "$sn" "$en") ← title $idx ($src, $((secs / 60)) min)"$'\n'
   done <<< "$titles"
 
-  if [ "${DRY:-0}" = 1 ]; then log "DRY: $label → $dir"; printf '%s' "$plan"; return 0; fi
-  notify "Ripping $show" "$label → $(printf 'Season %02d' "$season"):"$'\n'"$plan" dvd
+  if [ "${DRY:-0}" = 1 ]; then log "DRY: $label${known:+ (known disc)}"; printf '%s' "$plan"; return 0; fi
+  if [ "${#todo[@]}" -eq 0 ]; then
+    notify "$show: nothing to do" "$label: every episode of this disc is already in the library." dvd
+    return 0
+  fi
+  if [ -z "$known" ]; then
+    printf '%s\n' "${newmaps[@]}" >> "$s"
+    sed -i "s/^next=.*/next=$e/; s/^discs=.*/discs=$(( $(kv "$s" discs) + 1 ))/" "$s"
+  fi
+  notify "Ripping $show" "$label:"$'\n'"$plan" dvd
 
-  install -d -m 2770 -g media "$TVSHOWS/$(safe "$show")" "$dir"
-  e=$next
-  while read -r idx secs src; do
-    local out mkv
-    name="$(safe "$show") - $(printf 'S%02dE%02d' "$season" "$e").mkv"
+  local t out mkv
+  for t in "${todo[@]}"; do
+    IFS='|' read -r idx sn en src <<< "$t"
+    dir="$TVSHOWS/$(safe "$show")/$(printf 'Season %02d' "$sn")"
+    name="$(safe "$show") - $(printf 'S%02dE%02d' "$sn" "$en").mkv"
+    install -d -m 2770 -g media "$TVSHOWS/$(safe "$show")" "$dir"
     out=$(mktemp -d "$INGEST/video/.rip-XXXXXX")
     makemkvcon -r --minlength=$(( min * 60 )) mkv "dev:$DEV" "$idx" "$out" > "$STATE/logs/$label-t$idx.makemkv.log" 2>&1 \
-      || { rm -rf "$out"; die "makemkvcon failed on title $idx — $STATE/logs/$label-t$idx.makemkv.log"; }
+      || { rm -rf "$out"; die "makemkvcon failed on title $idx — re-insert the disc to retry it"; }
     mkv=$(find "$out" -name '*.mkv' -printf '%s %p\n' | sort -n | tail -n1 | cut -d' ' -f2-)
-    [ -n "$mkv" ] || { rm -rf "$out"; die "makemkvcon wrote no mkv for title $idx"; }
+    [ -n "$mkv" ] || { rm -rf "$out"; die "makemkvcon wrote no mkv for title $idx ($STATE/logs/$label-t$idx.makemkv.log) — re-insert the disc to retry it"; }
     mv -n "$mkv" "$dir/$name"   # ingest and tvshows share zdata/media: a rename
     chgrp media "$dir/$name"; chmod 0660 "$dir/$name"
     rm -rf "$out"
-    e=$((e + 1))
-    # Per episode, so a failure halfway leaves the session pointing at the
-    # first episode that is NOT in the library.
-    sed -i "s/^next=.*/next=$e/" "$s"
     record "series  $dir/$name  ← title $idx ($src)"
-  done <<< "$titles"
-  sed -i "s/^discs=.*/discs=$(( $(kv "$s" discs) + 1 ))/" "$s"
-  notify "$show: disc done" "$(printf 'S%02dE%02d' "$season" "$next")–$(printf 'E%02d' $((e - 1))) in Jellyfin. Next disc continues at E$(printf '%02d' "$e"), or: disc-rip series finish" dvd,white_check_mark
+  done
+  notify "$show: disc done" "$label:"$'\n'"$plan""Next new disc starts at E$(printf '%02d' "$(kv "$s" next)"), or: disc-rip series finish" dvd,white_check_mark
 }
 
 series_cmd() {
