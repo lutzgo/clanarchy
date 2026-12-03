@@ -6,7 +6,7 @@ day and files it into the library the playlist stands for.
 
 | Playlist | Downloaded by | Lands in | Shows up in |
 |---|---|---|---|
-| `ernst Video` | TubeSync, every 24 h | `/srv/media/youtube/video/ernst-video/` | Jellyfin → **YouTube** |
+| `ernst Video` | TubeSync, every 24 h, up to 4K | `/srv/media/youtube/video/ernst-video/` | Jellyfin → **YouTube** |
 | `ernst Hörspiel` | `yt-audio-import`, daily 05:30 | `/srv/audiobooks/library/<Channel>/<Title>/` | Audiobookshelf |
 | `ernst Kinder` | `yt-audio-import`, daily 05:30 | `/srv/audiobooks/kinder/<Channel>/<Title>/` | Audiobookshelf, Kinder library |
 | `ernst Musik` | `yt-audio-import`, daily 05:30 | `/srv/media/library/music/_youtube/<Artist>/` | Navidrome, album **YouTube** |
@@ -77,7 +77,10 @@ Ctrl-C ends the `journalctl`; the download carries on. The file format is one
     - **Name**: `ernst-video`
     - **Directory**: `ernst-video`
     - **Index schedule**: Every 24 hours
-    - **Source resolution**: 1080p (Full HD)
+    - **Source resolution**: 2160p (4K). The playlist holds hand-picked videos,
+      documentaries above all, so size matters less than quality here; a video
+      without 4K comes in at its best lower resolution. (Set up this way on
+      ernst on 2026-12-03.)
     - **Copy thumbnails**: ticked
     - everything else as it is
 4. Click the button at the bottom of the form.
@@ -97,7 +100,21 @@ downloaded to a tree Jellyfin never mounted until this library existed.
 
 ## Daily use
 
-YouTube app → under the video tap **Speichern** → tick the playlist.
+YouTube app → under the video tap **Speichern** → tick the playlist. On the
+website that is the bookmark icon (🔖) next to the download button; the
+download button itself is YouTube Premium's offline copy and offers no
+playlists.
+
+**Videos marked "made for kids" have no Speichern at all**; YouTube switches
+it off for them. For the audio libraries, register such a video directly; a
+single video link works where a playlist link is expected:
+
+```
+ssh root@ernst.skynet.lan "yt-audio-import add-book kinder 'https://www.youtube.com/watch?v=VIDEO-ID' 'AUTHOR' 'TITLE'"
+```
+
+The first time a library is created or a channel folder is new, Jellyfin's
+full scan can take several minutes before the videos appear in it.
 
 ## A whole playlist as one book
 
