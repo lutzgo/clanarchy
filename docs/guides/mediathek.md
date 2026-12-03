@@ -4,21 +4,38 @@ ARD, ZDF, 3sat, arte and ORF programmes reach the TV library in two ways.
 
 | Route | For | How |
 |---|---|---|
-| **MediathekArr** (automatic) | programmes it can find on its own | Sonarr searches, MediathekArr downloads, Sonarr imports. Nothing to do |
-| **`mediathek-get`** (by hand) | programmes it cannot find, e.g. *Wildes Deutschland*, *Universum* | you pick from a list, the tool downloads and imports into Sonarr |
+| **MediathekArr** (automatic) | most programmes, including *Universum* and *Wildes Deutschland* | Sonarr searches, MediathekArr downloads, Sonarr imports. Nothing to do |
+| **`mediathek-get`** (by hand) | what MediathekArr gets wrong or misses | you pick from a list, the tool downloads and imports into Sonarr |
 
-## Why MediathekArr misses some programmes
+## What MediathekArr does, and where it goes wrong
 
-MediathekArr searches the Mediathek by the series' **German name on
-TheTVDB**. Without one it answers nothing, with or without a ruleset (measured
-2026-12-03: *Wild Germany*, *Wild Austria* and *Universe (1987)* have no
-German TVDB name, and MediathekArr answered in under a millisecond without
-searching at all).
+MediathekArr answers Sonarr's **episode** searches (series + season +
+episode). It finds the Mediathek items by the series' German name from its
+metadata server, and without a community ruleset it uses best-effort
+matching, labelled `MATCH.UNCERTAIN` in the release name. It labels each
+release with **its own** episode number, and Sonarr imports by that number.
 
-Even with a German name, matching Mediathek titles to TVDB episodes is
-fragile: broadcasters title differently ("Die Uckermark" vs TVDB's "Wilde
-Uckermark"). Measured: exact title matching found 2 of 5 current *Wildes
-Deutschland* items and 95 of 250 *Universum* items.
+That breaks where MediathekArr's numbering and Sonarr's disagree. Measured
+2026-12-03:
+
+| Series | Agreement | Consequence |
+|---|---|---|
+| *Universe (1987)* / Universum | 633 of 634 dated episodes, all 158 since 2020 | automatic works; Sonarr grabbed eight new episodes on its own that day |
+| *Wild Germany* / Wildes Deutschland | all airdates agree, but **S01E01–E05 have rotated titles** ("Der Spreewald" is MediathekArr's E01, Sonarr's E05) | one misfile happened: Sonarr's S01E01 "Nordfriesland" holds *Der Spreewald* |
+
+So **Wild Germany S01E01–E05 are unmonitored in Sonarr**. Unmonitored
+episodes are never searched or grabbed automatically. Get those five with
+`mediathek-get`, which imports under Sonarr's numbering. Everything else in
+the series stays automatic.
+
+**Check a new German series the same way** before relying on automatic
+grabs: compare a few of Sonarr's episode titles with the release names
+MediathekArr returns for the same SxxEyy.
+
+A plain title search (`/api?t=tvsearch&q=…`, or `tvdbid` without season and
+episode) returns only ruleset matches, so 0 hits there do **not** mean
+MediathekArr cannot find a series. (That mistake was made here once, and the
+first version of this guide was built on it.)
 
 ## `mediathek-get`
 
@@ -52,10 +69,9 @@ DRY=1 mediathek-get get 2        # show what would happen
 Mediathek items expire, usually after weeks to months. What `list` shows
 today may be gone next month.
 
-**Wildes Österreich:** Sonarr's *Wild Austria* (TVDB 364902) is a 2018
-two-parter whose German title is *Österreich – Die Kraft des Wassers*. If you
-mean a different series called *Wildes Österreich*, add that one to Sonarr
-first. On 2026-12-03 the Mediathek had nothing under either name.
+**Wildes Österreich:** Sonarr's *Wild Austria* (TVDB 364902) is the 2018
+two-parter *Wildes Österreich – Die Kraft des Wassers*. On 2026-12-03 the
+Mediathek had nothing under that name.
 
 ### Where it lives
 
@@ -65,32 +81,11 @@ Sonarr's API key is staged. The host command of the same name is a wrapper.
 Downloads pass through `/srv/media/torrents/mediathek/manual/`, MediathekArr's
 own tree on the library's dataset.
 
-## Making MediathekArr find a programme itself
+## Rulesets
 
-Two edits on third-party sites, with your own accounts. Both are drafts: a
-ruleset cannot be tested locally, because MediathekArr only loads rulesets
-from its community server.
-
-**1. A German series name on TheTVDB** (thetvdb.com → the series → Edit →
-Translations → German → name):
-
-| TVDB id | Series | German name to add |
-|---|---|---|
-| 252410 | Wild Germany | `Wildes Deutschland` |
-| 170601 | Universe (1987) | `Universum` |
-
-MediathekArr's metadata server picks the name up from TVDB. After that, Sonarr
-episode searches reach the Mediathek and MediathekArr's best-effort matching
-applies.
-
-**2. A ruleset** at mediathekarr.pcjones.de, for matching beyond best effort.
-Strategy `ItemTitleExact`, minimum duration 35 minutes. The regex strips the
-programme prefix and keeps the episode name:
-
-| Topic | Title regex (field `title`) |
-|---|---|
-| `Wildes Deutschland` | `(?<=^(?:Wildes Deutschland\s*[–—-]\s*)?)\S.*` |
-| `Universum` | `(?<=^(?:Universum\s*:\s*)?)\S.*` |
-
-Expect the partial coverage measured above. `mediathek-get` stays the way to
-fill the gaps.
+A community ruleset (mediathekarr.pcjones.de, login required, accounts come
+from the maintainer) turns `MATCH.UNCERTAIN` into a defined mapping. It does
+**not** fix a numbering conflict like Wild Germany's season 1, because the
+numbers still come from MediathekArr's metadata. The series names it needs
+are already there: MediathekArr's metadata has *Wildes Deutschland*,
+*Universum* and *Wildes Österreich – Die Kraft des Wassers*.

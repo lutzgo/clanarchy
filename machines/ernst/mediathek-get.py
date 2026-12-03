@@ -5,11 +5,12 @@
 # (/run/arr-api-keys, by arr-api-keys.service) and /srv/media is mounted.
 # The host command of the same name is a wrapper around `nixos-container run`.
 #
-# What it is for: German broadcaster documentaries that MediathekArr cannot
-# find on its own — measured 2026-12-03 for Wild Germany, Wild Austria and
-# Universe (1987): MediathekArr builds its Mediathek query from TVDB's
-# GERMAN series name, and those three have none, so it answers nothing
-# before any ruleset or fallback runs.  See docs/guides/mediathek.md.
+# What it is for: Mediathek episodes that MediathekArr misses or would file
+# under the wrong number.  MediathekArr labels releases with ITS metadata's
+# episode numbers and Sonarr imports by number; where the two disagree
+# (measured 2026-12-03: Wild Germany S01E01–E05, rotated titles) an automatic
+# grab files the wrong episode.  This tool imports under SONARR's numbering,
+# by a title match the operator sees.  See docs/guides/mediathek.md.
 #
 #   mediathek-get list <series> [query]   Mediathek items + suggested episode
 #   mediathek-get get <n>[=SxxEyy] …      download item n of the last list,

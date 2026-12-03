@@ -1,6 +1,6 @@
 # machines/ernst/containers/arr/mediathek-get.nix — `mediathek-get`.
 #
-# Mediathek episodes MediathekArr cannot find, downloaded and handed to
+# Mediathek episodes MediathekArr misses or would misnumber, downloaded and handed to
 # Sonarr as the episode the operator confirmed.  Usage and the reason it
 # exists: docs/guides/mediathek.md.  Body: ../../mediathek-get.py.
 #
