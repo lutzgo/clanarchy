@@ -99,7 +99,12 @@ kv() { sed -n "s/^$2=//p" "$1" | head -n1; }
 media_props() { "$CDROM_ID" "$DEV" 2>/dev/null || true; }
 prop() { media_props | sed -n "s/^$1=//p" | head -n1; }
 has_media() { media_props | grep -q '^ID_CDROM_MEDIA=1'; }
-disc_label() { blkid -o value -s LABEL "$DEV" 2>/dev/null || true; }
+# The label from udev's database, NOT blkid on the disc: blkid's UDF probe
+# reads near the end of the disc, which on a UHD disc times out after 30 s and
+# RESETS the drive — and a reset drops LibreDrive mode under a running
+# MakeMKV (measured 2026-12-03, dmesg: Read(10) timeout, "device reset").
+# The label is cosmetic; staleness here costs a directory name, nothing more.
+disc_label() { udevadm info -q property -n "$DEV" 2>/dev/null | sed -n 's/^ID_FS_LABEL=//p' | head -n1; }
 
 dirs() {
   install -d -m 2770 -g media "$INGEST" "$INGEST/music" "$INGEST/video" "$ABS_STAGE"
@@ -133,18 +138,26 @@ eject_disc() {
   return 1
 }
 
-# MakeMKV 2.0.0 on Linux hangs forever at "SDF auto" (its drive-capability
-# probe) unless the drive's own SDF id is listed as sdf_Stop — measured on
-# ernst 2026-12-03; forum.makemkv.com t=42148 / t=42372.  MakeMKV rewrites
-# settings.conf itself, so the line is re-asserted before every use.
+# MakeMKV rewrites settings.conf itself, so our lines are re-asserted before
+# every use.  An EMPTY value removes the key: sdf_Stop is only for a drive
+# WITHOUT LibreDrive firmware (it stops the "SDF auto" hang of MakeMKV 2.0.0,
+# forum t=42148), and on a LibreDrive drive it switches LibreDrive OFF —
+# measured on ernst 2026-12-03 after the 1.03 flash: with it, "LibreDrive
+# compatible drive is required"; without it, "Using LibreDrive mode".
+# app_DefaultSelectionString is which tracks a remux keeps — see
+# MAKEMKV_SELECTION in disc-rip.nix.
+mkv_setting() {   # mkv_setting <conf> <key> <value>
+  if [ -z "$3" ]; then sed -i "/^$2 /d" "$1"; return 0; fi
+  grep -qF "$2 = \"$3\"" "$1" && return 0
+  sed -i "/^$2 /d" "$1"
+  printf '%s = "%s"\n' "$2" "$3" >> "$1"
+}
 makemkv_settings() {
   local conf=$STATE/.MakeMKV/settings.conf
   install -d -m 0700 "$STATE/.MakeMKV"
   touch "$conf"
-  if [ -n "$MAKEMKV_SDF_STOP" ] && ! grep -qF "sdf_Stop = \"$MAKEMKV_SDF_STOP\"" "$conf"; then
-    sed -i '/^sdf_Stop/d' "$conf"
-    printf 'sdf_Stop = "%s"\n' "$MAKEMKV_SDF_STOP" >> "$conf"
-  fi
+  mkv_setting "$conf" sdf_Stop "$MAKEMKV_SDF_STOP"
+  mkv_setting "$conf" app_DefaultSelectionString "$MAKEMKV_SELECTION"
 }
 
 # MusicBrainz allows one request a second and answers a burst with 503 —
@@ -364,8 +377,17 @@ rip_video() {
   # The LibreDrive verdict is checked BEFORE the exit status: on a UHD disc
   # makemkvcon prints it and then keeps retrying the key exchange past any
   # sane timeout (measured: still running after 300 s).
-  local inforc=0
-  info=$(timeout 600 makemkvcon -r --cache=1 --minlength="$minlen" info "dev:$DEV" 2>&1) || inforc=$?
+  # A second try on the LibreDrive verdict: the drive HAS LibreDrive firmware,
+  # yet the FIRST scan after the drive sat idle returned the verdict three
+  # times on 2026-12-03, and an immediate second scan engaged LibreDrive every
+  # time.  A genuinely unsupported disc says the same thing twice.
+  local inforc try
+  for try in 1 2; do
+    inforc=0
+    info=$(timeout 600 makemkvcon -r --cache=1 --minlength="$minlen" info "dev:$DEV" 2>&1) || inforc=$?
+    grep -q 'LibreDrive compatible drive is required' <<< "$info" || break
+    [ "$try" = 1 ] && { log "LibreDrive verdict on the first scan — retrying once"; sleep 30; }
+  done
   if grep -q 'LibreDrive compatible drive is required' <<< "$info"; then
     record "video  needs-libredrive  $label"
     notify "Disc needs LibreDrive" "$label is a disc this drive's stock firmware cannot decrypt (4K/UHD). See docs/guides/disc-ripping.md, 4K." warning
