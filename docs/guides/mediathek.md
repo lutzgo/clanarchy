@@ -66,6 +66,25 @@ DRY=1 mediathek-get get 2        # show what would happen
   only has "TBA" (most of *Universum*), MediathekArr's metadata, used only
   when season, episode and airdate all agree.
 
+### Wish list: fetch an episode once it appears
+
+```bash
+mediathek-get want "Wild Germany" "wildes deutschland" S01E01   # one or more SxxEyy
+mediathek-get wants                                             # what is on the list
+mediathek-get unwant 1                                          # n from `wants`
+```
+
+A timer in the arr container runs `mediathek-get watch` daily at 07:45. It
+fetches a wanted episode as soon as a Mediathek item matches it and takes it
+off the list. Because nobody watches it, it is stricter than `get`: only a
+match at score 0.9 or more, for exactly the wanted episode. A weaker match is
+only logged, for you to `list` and `get` by hand. An episode that has reached
+the library some other way drops off the list. Log:
+`journalctl -M arr -u mediathek-get-watch`.
+
+The list lives in `/var/lib/mediathek-get/wants.json` inside the container,
+on the persisted container root.
+
 Mediathek items expire, usually after weeks to months. What `list` shows
 today may be gone next month.
 

@@ -141,13 +141,8 @@ def code(e):
     return f"S{e['seasonNumber']:02d}E{e['episodeNumber']:02d}"
 
 
-def cmd_list(args):
-    only_missing = "--missing" in args
-    args = [a for a in args if a != "--missing"]
-    if not args:
-        die("usage: mediathek-get list <series id|title> [mediathek topic] [--missing]")
-    series = find_series(args[0])
-    query = " ".join(args[1:]) or series["title"]
+def scan(series, query, only_missing=False):
+    """Mediathek items for one topic, each with its suggested Sonarr episode."""
     res = http_json(MVW, json.dumps({
         "queries": [{"fields": ["topic"], "query": query}],
         "sortBy": "timestamp", "sortOrder": "desc", "size": 500,
@@ -180,6 +175,17 @@ def cmd_list(args):
             "hasFile": bool(ok and e["hasFile"]),
             "score": round(s, 2),
         })
+    return rows
+
+
+def cmd_list(args):
+    only_missing = "--missing" in args
+    args = [a for a in args if a != "--missing"]
+    if not args:
+        die("usage: mediathek-get list <series id|title> [mediathek topic] [--missing]")
+    series = find_series(args[0])
+    query = " ".join(args[1:]) or series["title"]
+    rows = scan(series, query, only_missing)
     os.makedirs(STATE, exist_ok=True)
     with open(f"{STATE}/last.json", "w") as f:
         json.dump({"seriesId": series["id"], "series": series["title"], "rows": rows}, f)
@@ -277,12 +283,116 @@ def fetch_and_import(last, row, eid, ecode):
         die(f"import did not take the file; it is still at {mkv}")
 
 
+# ── the wish list ────────────────────────────────────────────────────────────
+#
+# `want` records episodes that are not in the Mediathek yet; `watch` (daily,
+# mediathek-get-watch.timer) fetches each one as soon as an item matches it.
+# UNATTENDED, so stricter than `get`: only a row whose suggestion IS the
+# wanted episode, at score >= 0.9.  A weaker match is logged, never fetched.
+WANTS = f"{STATE}/wants.json"
+WATCH_SCORE = 0.9
+
+
+def load_wants():
+    try:
+        with open(WANTS) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return []
+
+
+def save_wants(w):
+    os.makedirs(STATE, exist_ok=True)
+    with open(WANTS + ".tmp", "w") as f:
+        json.dump(w, f, indent=1, ensure_ascii=False)
+    os.replace(WANTS + ".tmp", WANTS)
+
+
+def cmd_want(args):
+    if len(args) < 3:
+        die("usage: mediathek-get want <series id|title> <mediathek topic> <SxxEyy> …")
+    series = find_series(args[0])
+    topic, codes = args[1], args[2:]
+    wants = load_wants()
+    for c in codes:
+        e = episode_by_code(series["id"], c)
+        if any(w["episodeId"] == e["id"] for w in wants):
+            print(f"{code(e)} is already wanted")
+            continue
+        title = next((x["_title"] for x in episodes(series) if x["id"] == e["id"]), e.get("title"))
+        wants.append({"seriesId": series["id"], "series": series["title"], "topic": topic,
+                      "episodeId": e["id"], "code": code(e), "title": title})
+        print(f"wanted: {series['title']} {code(e)} {title}  (Mediathek topic '{topic}')")
+    save_wants(wants)
+
+
+def cmd_wants(_args):
+    wants = load_wants()
+    if not wants:
+        print("nothing wanted")
+    for i, w in enumerate(wants, 1):
+        print(f"{i:3}  {w['series']} {w['code']} {w['title']}  (topic '{w['topic']}')")
+
+
+def cmd_unwant(args):
+    wants = load_wants()
+    if len(args) != 1 or not args[0].isdigit() or not 1 <= int(args[0]) <= len(wants):
+        die(f"usage: mediathek-get unwant <n>   (n from `mediathek-get wants`, 1–{len(wants)})")
+    w = wants.pop(int(args[0]) - 1)
+    save_wants(wants)
+    print(f"no longer wanted: {w['series']} {w['code']} {w['title']}")
+
+
+def cmd_watch(_args):
+    wants = load_wants()
+    if not wants:
+        print("watch: nothing wanted")
+        return
+    keep = []
+    for (sid, topic), group in groupby_key(wants):
+        series = find_series(str(sid))
+        have = {e["id"] for e in sonarr(f"episode?seriesId={sid}") if e["hasFile"]}
+        rows = scan(series, topic)
+        for w in group:
+            if w["episodeId"] in have:
+                print(f"watch: {w['series']} {w['code']} is in the library now — dropped from the list")
+                continue
+            hits = [r for r in rows if r["episodeId"] == w["episodeId"]]
+            best = max(hits, key=lambda r: r["score"], default=None)
+            if best is None:
+                print(f"watch: {w['series']} {w['code']} {w['title']}: not in the Mediathek")
+                keep.append(w)
+            elif best["score"] < WATCH_SCORE:
+                print(f"watch: {w['series']} {w['code']}: only a weak match ({best['score']}) "
+                      f"'{best['title']}' — not fetched; `list` + `get` it by hand if it is right")
+                keep.append(w)
+            else:
+                try:
+                    fetch_and_import({"seriesId": sid, "series": w["series"]}, best, w["episodeId"], w["code"])
+                except SystemExit:
+                    keep.append(w)
+                    continue
+                if DRY:
+                    keep.append(w)   # nothing was fetched
+    save_wants(keep)
+
+
+def groupby_key(wants):
+    groups = {}
+    for w in wants:
+        groups.setdefault((w["seriesId"], w["topic"]), []).append(w)
+    return groups.items()
+
+
 def main():
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
         print("usage: mediathek-get list <series id|title> [mediathek topic] [--missing]\n"
-              "       mediathek-get get <n>[=SxxEyy] …      (DRY=1 to preview)")
+              "       mediathek-get get <n>[=SxxEyy] …      (DRY=1 to preview)\n"
+              "       mediathek-get want <series> <topic> <SxxEyy> …   fetch once it appears\n"
+              "       mediathek-get wants | unwant <n> | watch")
         return
-    {"list": cmd_list, "get": cmd_get}.get(sys.argv[1], lambda _: die(f"unknown command {sys.argv[1]}"))(sys.argv[2:])
+    {"list": cmd_list, "get": cmd_get, "want": cmd_want, "wants": cmd_wants,
+     "unwant": cmd_unwant, "watch": cmd_watch}.get(sys.argv[1], lambda _: die(f"unknown command {sys.argv[1]}"))(sys.argv[2:])
 
 
 main()
