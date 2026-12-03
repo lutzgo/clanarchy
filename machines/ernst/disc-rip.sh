@@ -404,6 +404,11 @@ mkv_scan() {
   if grep -q 'registration key\|evaluation period' <<< "$info"; then
     notify "MakeMKV key" "MakeMKV wants a key: disc-rip makemkv-key <key> (forum.makemkv.com, beta key thread)" warning
   fi
+  # The volume label as MakeMKV read it off the disc (CINFO:32).  This, not
+  # udev's ID_FS_LABEL, is what identifies a disc: udev's probe of a UHD disc
+  # can come back without a label (measured 2026-12-03 — the series map then
+  # saw "disc" and would have re-filed disc 1 as new episodes).
+  disc_volume=$(sed -n 's/^CINFO:32,0,"\(.*\)"$/\1/p' <<< "$info" | head -n1)
 
 }
 
@@ -417,6 +422,7 @@ rip_video() {
   [ "$mode" = all ] && minlen=300
 
   mkv_scan "$minlen" "$label" || return 0
+  label=${disc_volume:-$label}
 
   if [ "${DRY:-0}" = 1 ]; then log "DRY: $label mode=${mode:-ingest} name=$name title=$(longest_title <<< "$info")"; return 0; fi
 
@@ -498,10 +504,12 @@ rip_series() {
   label=$(disc_label); label=${label:-disc}
   makemkv_settings
   mkv_scan $(( min * 60 )) "$label" || return 0
+  label=${disc_volume:-$label}
 
   local titles
   titles=$(series_titles <<< "$info")
   [ -n "$titles" ] || { notify "No episodes found" "$label: no title of $min min or more. Lower it: disc-rip series min <minutes>" warning; return 0; }
+  [ -n "$disc_volume" ] || die "MakeMKV reported no volume label, so this disc cannot be told apart from the others — not ripping it into the series"
   known=$(grep -F "map=$label|" "$s" || true)
 
   # Plan first, rip second: every target is decided and checked BEFORE
