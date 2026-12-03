@@ -493,13 +493,15 @@
             # (Bluetooth 4.0, full-speed USB).  The host keeps the TP-Link
             # UB500 (2357:0604, Bluetooth 5).  It reports NO serial, and CSR
             # clones commonly share 0a12:0001, so it is pinned to its physical
-            # socket instead — measured 2026-11-05 as kernel port 1-4.  Moving
-            # it to another socket is a config change here.
+            # socket instead: behind the USB hub on 1-4 (a second hub inside
+            # it at 1-4.4), measured 2026-12-03 as kernel port 1-4.4.2.  Moving
+            # it to ANY other socket, including another hub socket, is a config
+            # change here — otherwise haos-hass fails to start (0 matches).
             {
               name = "bluetooth";
               vendorId = "0a12";
               productId = "0001";
-              port = "1-4";
+              port = "1-4.4.2";
             }
           ];
 
