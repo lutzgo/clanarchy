@@ -129,10 +129,16 @@ disc-rip series finish
   not all. The "Ripping …" notification lists `S01E01 ← title 0 (00149.mpls,
   52 min)` and so on. Check it against the episode guide; if a disc is out of
   order, rename the files by hand.
-- Nothing is overwritten. If a target exists, the disc is refused before
-  anything is ripped, with a hint to fix the number with `series episode`.
-  If a rip fails halfway, the session points at the first episode that is
-  missing.
+- **A failed episode: re-insert the same disc.** On a disc's first insert,
+  the session records which title became which episode (`map=` lines in
+  `/srv/state/disc-rip/series`). A re-inserted disc reuses that map and rips
+  only the episodes whose files are missing, under their original numbers.
+- Nothing is overwritten. If a *new* disc would land on an existing file, it
+  is refused before anything is ripped, with a hint to fix the number with
+  `series episode`.
+- **Don't unmount, eject or probe the disc while a rip runs.** On this drive
+  that can reset it, LibreDrive mode drops, and the episode fails near the end
+  (it happened on 2026-12-03). If a job ends HELD, take the disc out by hand.
 - Preview without ripping: `DRY=1 disc-rip auto sr0` with the disc in.
 
 ### The MakeMKV key
