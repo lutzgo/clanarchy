@@ -42,7 +42,9 @@ notify() {
   if [ -n "$NTFY_TOKEN_FILE" ] && [ -r "$NTFY_TOKEN_FILE" ]; then
     auth=(-H "Authorization: Bearer $(tr -d '[:space:]' < "$NTFY_TOKEN_FILE")")
   fi
-  curl -fsS -m 15 "${auth[@]}" -H "Title: $title" -H "Tags: $tags" \
+  # Retried: one publish died with curl (35) "Connection reset by peer"
+  # (2026-12-03), and that was the message saying the rip had failed.
+  curl -fsS -m 15 --retry 3 --retry-all-errors --retry-delay 5 "${auth[@]}" -H "Title: $title" -H "Tags: $tags" \
     --data-binary "$msg" "$base/$topic" > /dev/null || log "ntfy publish failed"
 }
 
