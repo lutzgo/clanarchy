@@ -141,9 +141,9 @@
 #     read of every metric in the house is not a management-network problem,
 #     and the same argument containers/traefik.nix makes for the Traefik
 #     dashboard applies unchanged.
-#   - No blackbox exporter, no per-service dashboards, no rule library.  Six
-#     alerts and one dashboard; M6's prompt asks for restraint and the restraint
-#     is the feature.
+#   - No blackbox exporter, no rule library.  Six alerts.  Dashboards were
+#     held to one as well (M6: "the restraint is the feature") until 2026-12,
+#     when per-service ones were asked for: monitoring-dashboards.nix.
 #   - No Loki.  Logs are a different milestone and a much larger disk question.
 {
   config,
@@ -949,8 +949,11 @@ in {
           # per-scrape cost is real and whose output nothing here reads:
           #
           #   arp, btrfs, dmi, edac, entropy, fibrechannel, infiniband,
-          #   ipvs, mdadm, nfs, nfsd, nvme, powersupplyclass, rapl,
-          #   selinux, softnet, tapestats, thermal_zone, xfs, zfs
+          #   ipvs, mdadm, nfs, nfsd, nvme, rapl, selinux, softnet,
+          #   tapestats, thermal_zone, xfs, zfs
+          #
+          # (powersupplyclass was on this list until the Machines dashboard
+          # gained a Battery panel, 2026-12; it reads one small sysfs dir.)
           #
           # `hwmon` and `thermal_zone` walk sysfs trees that are large on a
           # laptop; `nvme` and `mdadm` and `fibrechannel` are hardware nobody
@@ -995,7 +998,6 @@ in {
               "nfs"
               "nfsd"
               "nvme"
-              "powersupplyclass"
               "rapl"
               "selinux"
               "softnet"
@@ -2134,17 +2136,25 @@ in {
           else "/no-such-path";
 
         ##################################################################
-        # The single dashboard, as code.
+        # The dashboards, as code — a directory tree whose folders become
+        # Grafana folders (foldersFromFilesStructure below).
         #
-        # Grafana's file provider wants a DIRECTORY, so the one JSON file is
-        # wrapped in one.  Adding a second dashboard means adding a second
-        # cp — which is deliberately slightly annoying, because "exactly one
-        # dashboard" is a decision and not an accident.
+        # Fleet/clanarchy-fleet.json is the original overview, kept as JSON.
+        # Everything else is ./monitoring-dashboards.nix: written in Nix
+        # against the metric names this Prometheus holds. Until 2026-12 the
+        # fleet overview was the only dashboard, on purpose (M6: "the
+        # restraint is the feature"); the service dashboards were asked for.
         ##################################################################
-        dashboardDir = pkgs.runCommand "clanarchy-grafana-dashboards" {} ''
-          mkdir -p $out
-          cp ${./monitoring-dashboard.json} $out/clanarchy-fleet.json
-        '';
+        serviceDashboards = import ./monitoring-dashboards.nix {inherit lib;};
+        dashboardDir = pkgs.runCommand "clanarchy-grafana-dashboards" {} (''
+            mkdir -p $out/Fleet
+            cp ${./monitoring-dashboard.json} $out/Fleet/clanarchy-fleet.json
+          ''
+          + lib.concatStrings (lib.mapAttrsToList (path: dash: ''
+              mkdir -p "$out/${dirOf path}"
+              cp ${pkgs.writeText "${baseNameOf path}.json" (builtins.toJSON dash)} "$out/${path}.json"
+            '')
+            serviceDashboards));
       in
         lib.mkMerge [
           {
@@ -3733,7 +3743,10 @@ in {
                           # here would be lost on the next deploy, so say so
                           # rather than letting someone find out.
                           allowUiUpdates = false;
-                          options.path = dashboardDir;
+                          options = {
+                            path = dashboardDir;
+                            foldersFromFilesStructure = true;
+                          };
                         }
                       ];
                     };

@@ -17,6 +17,25 @@ the server machine; `node_exporter` on every machine.
 
 Everything is stock nixpkgs. No new flake input.
 
+## Dashboards
+
+Provisioned as code, read-only in the UI, in three Grafana folders:
+
+| Folder | Dashboard | Shows |
+|--------|-----------|-------|
+| Fleet | Clanarchy fleet | the overview every alert links to (`monitoring-dashboard.json`) |
+| Fleet | Machines | per machine (variable): up, uptime, failed units, battery, CPU, load per core, memory, swap, filesystems, disk I/O, network, hottest sensor |
+| Fleet | Storage (ernst) | pool health/usage/fragmentation, ARC, disk temperatures, SMART, HBA temperature and IOC resets, bytes written per day |
+| Services | Ingress and security | Traefik requests by status, p50/p95, 5xx share, traffic, TLS days left; Authelia logins and second factor; CrowdSec alerts by scenario, parsed log lines |
+| Services | Media automation | Sonarr/Radarr libraries, missing, queues and errors; Prowlarr grabs and failures; Bazarr; Seerr; qBittorrent transfer, states, ratio, peers |
+| Services | Mail (goclan.org) | queue, deferred, blocklists, FCrDNS; received/sent/delivered/rejected/bounced; SASL failures |
+| Services | Apps | Miniflux, Navidrome, Jellyfin (server-side HTTP), llama-swap host view |
+| Home | Home Assistant | unavailable entities, low batteries, power and energy, temperatures, soil moisture |
+
+Everything but the fleet overview is `monitoring-dashboards.nix`: Nix, one
+line per panel, written against the metric names this Prometheus actually
+holds. Adding a panel there is the way; the UI cannot save.
+
 ## Roles
 
 | Role | What it does |
