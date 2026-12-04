@@ -167,6 +167,7 @@
     ntfyBridge = 8000; # alertmanager-ntfy, loopback only
     grafana = 3000;
     llama = 11434; # llama-swap (M19), via the mon0 proxy
+    jellyfinApi = 9711; # monitoring-jellyfin-exporter.py, loopback inside the container
   };
 
   ############################################################################
@@ -1668,6 +1669,19 @@ in {
           description = "Home Assistant's HTTP port; the metrics ride the application port. Always 8123 under HAOS.";
         };
 
+        jellyfinApiKeyGenerator = lib.mkOption {
+          type = lib.types.str;
+          default = "jellyfin-metrics";
+          description = ''
+            Name of the clan vars generator holding a Jellyfin API key (file
+            `api-key`) for the `jellyfin-api` job: what is playing, how, and
+            the library's size, which Jellyfin's own /metrics does not say.
+            machines/ernst/containers/jellyfin.nix declares it. The job runs
+            whenever `jellyfinAddress` is set; without the key it reports
+            jellyfin_up 0.
+          '';
+        };
+
         homeAssistantTokenGenerator = lib.mkOption {
           type = lib.types.str;
           default = "haos-hass-metrics";
@@ -2080,6 +2094,16 @@ in {
         # whole file as the password.
         navidromePwFile = "${secretsDir}/navidrome-metrics-password";
 
+        # Jellyfin's API key, for the exporter inside the container. Same
+        # staging and tolerance as the Home Assistant token below.
+        jellyfinKeyFile = "${secretsDir}/jellyfin-api-key";
+        jellyfinKeyGen = let
+          g = settings.mediaStack.jellyfinApiKeyGenerator;
+        in
+          if config.clan.core.vars.generators ? ${g}
+          then config.clan.core.vars.generators.${g}
+          else {files."api-key".path = "/no-such-path";};
+
         # Home Assistant's bearer token, same staging and same tolerance.
         hassTokenFile = "${secretsDir}/homeassistant-token";
         hassTokenGen = let
@@ -2337,6 +2361,18 @@ in {
                   install -m 0400 -o ${toString prometheusUid} -g ${toString prometheusGid} \
                     /dev/null ${navidromePwFile}
                 fi
+
+                # Jellyfin's API key — only when the job exists.
+                ${lib.optionalString (settings.mediaStack.jellyfinAddress != "") ''
+                  if [ -r ${jellyfinKeyGen.files."api-key".path} ]; then
+                    install -m 0400 -o ${toString prometheusUid} -g ${toString prometheusGid} \
+                      ${jellyfinKeyGen.files."api-key".path} ${jellyfinKeyFile}
+                  else
+                    echo "monitoring-secrets: no Jellyfin API key at ${jellyfinKeyGen.files."api-key".path} — run 'clan vars generate'. Staging an empty file; jellyfin_up will be 0." >&2
+                    install -m 0400 -o ${toString prometheusUid} -g ${toString prometheusGid} \
+                      /dev/null ${jellyfinKeyFile}
+                  fi
+                ''}
 
                 # Home Assistant's bearer token — only when the job exists,
                 # so a fleet without HAOS stages nothing and logs nothing.
@@ -2672,6 +2708,32 @@ in {
                 users.groups.grafana.gid = lib.mkForce grafanaGid;
 
                 ################################################################
+                # Jellyfin's API, as metrics (monitoring-jellyfin-exporter.py).
+                # Here because this container is the one place on ernst that
+                # reaches Jellyfin on the Services VLAN — the host does not.
+                # Loopback only; the key is the staged file, read per scrape,
+                # so a rotated key needs no restart.
+                ################################################################
+                systemd.services.clanarchy-jellyfin-exporter = lib.mkIf (settings.mediaStack.jellyfinAddress != "") {
+                  description = "Jellyfin API metrics (now playing, library)";
+                  wantedBy = ["multi-user.target"];
+                  after = ["network-online.target"];
+                  wants = ["network-online.target"];
+                  serviceConfig = {
+                    ExecStart = "${pkgs.python3}/bin/python3 -I ${./monitoring-jellyfin-exporter.py} 127.0.0.1 ${toString ports.jellyfinApi} http://${settings.mediaStack.jellyfinAddress}:${toString settings.mediaStack.jellyfinPort} ${jellyfinKeyFile}";
+                    User = "prometheus";
+                    Group = "prometheus";
+                    Restart = "always";
+                    RestartSec = 10;
+                    DynamicUser = false;
+                    ProtectSystem = "strict";
+                    ProtectHome = true;
+                    PrivateTmp = true;
+                    NoNewPrivileges = true;
+                  };
+                };
+
+                ################################################################
                 # Prometheus.
                 #
                 # ── RETENTION, WITH THE ARITHMETIC ─────────────────────────────
@@ -2844,6 +2906,15 @@ in {
                       static_configs = [
                         {
                           targets = ["${settings.mediaStack.jellyfinAddress}:${toString settings.mediaStack.jellyfinPort}"];
+                          labels.instance = "jellyfin";
+                        }
+                      ];
+                    }
+                    ++ lib.optional (settings.mediaStack.jellyfinAddress != "") {
+                      job_name = "jellyfin-api";
+                      static_configs = [
+                        {
+                          targets = ["127.0.0.1:${toString ports.jellyfinApi}"];
                           labels.instance = "jellyfin";
                         }
                       ];

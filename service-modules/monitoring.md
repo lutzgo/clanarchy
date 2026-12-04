@@ -29,8 +29,15 @@ Provisioned as code, read-only in the UI, in three Grafana folders:
 | Services | Ingress and security | Traefik requests by status, p50/p95, 5xx share, traffic, TLS days left; Authelia logins and second factor; CrowdSec alerts by scenario, parsed log lines |
 | Services | Media automation | Sonarr/Radarr libraries, missing, queues and errors; Prowlarr grabs and failures; Bazarr; Seerr; qBittorrent transfer, states, ratio, peers |
 | Services | Mail (goclan.org) | queue, deferred, blocklists, FCrDNS; received/sent/delivered/rejected/bounced; SASL failures |
+| Services | Jellyfin | API up, playing and transcoding now, library sizes; a "Now playing" table (user, title, client, play method, hardware); streams by user and by method; hours watched per user over 7 days; transcode bitrate |
 | Services | Apps | Miniflux, Navidrome, Jellyfin (server-side HTTP), llama-swap host view |
 | Home | Home Assistant | unavailable entities, low batteries, power and energy, temperatures, soil moisture |
+
+The Jellyfin dashboard reads `jellyfin-api`, which
+`monitoring-jellyfin-exporter.py` serves on loopback inside the container:
+Jellyfin's own `/metrics` is ASP.NET only. It needs a Jellyfin API key, made
+once in Jellyfin (Dashboard → API Keys → +) and given to the `jellyfin-metrics`
+prompt (`machines/ernst/containers/jellyfin.nix`); without it `jellyfin_up` is 0.
 
 Everything but the fleet overview is `monitoring-dashboards.nix`: Nix, one
 line per panel, written against the metric names this Prometheus actually
