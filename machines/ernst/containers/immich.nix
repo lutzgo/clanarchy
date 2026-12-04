@@ -15,7 +15,7 @@
 #            because it is the single strongest argument against putting this
 #            vhost behind forward-auth and it is also its own small risk.
 #
-#   The TV reads it through Kodi (modules/roles/pkgs/immich-kodi.nix), over
+#   The TV reads it through Kodi (modules/desktop/kodi/immich-kodi.nix), over
 #   `https://photos.goclan.org` like any other client — NOT over a direct
 #   VLAN-90 hop.  That is deliberate and it is the reason this container's
 #   firewall has exactly one source address in it; see "THE KODI PATH" below.

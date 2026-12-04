@@ -56,7 +56,7 @@ Every machine takes the module default; setting `supersonic-wayland` fails at ev
 
 ## Kodi add-on (ernst)
 
-Shipped in the HTPC role's add-on list, built from `modules/roles/pkgs/navidrome-kodi.nix` — `kodiPackages` has no Navidrome add-on and no Subsonic client of any name, so it is out-of-tree and pinned to upstream's `v0.6.0` tag. Nothing to enable; it is in the client package `roles.htpc` already builds.
+Shipped in the Kodi module's add-on list (`modules/desktop/kodi.nix`), built from `modules/desktop/kodi/navidrome-kodi.nix` — `kodiPackages` has no Navidrome add-on and no Subsonic client of any name, so it is out-of-tree and pinned to upstream's `v0.6.0` tag. Nothing to enable; it is in the client package `roles.htpc` already builds.
 
 **It ships inert and needs three values entered from the sofa**, in Settings → Add-ons → Navidrome. Kodi keeps add-on settings in `~/.kodi/userdata/addon_data`, which `mediaClient.guiSettings` does not reach — that option writes Kodi's own `guisettings.xml`, not any add-on's — so this cannot be declared, the same as the YouTube API key and the Immich URL:
 

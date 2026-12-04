@@ -85,6 +85,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `desktop/umbriel/` | Stand-ins for what Umbriel/Noctalia lack (see `docs/guides/umbriel-wishlist.md`): `assist.py` (swipe-up dock reveal, adaptive tiling), `portal-uinput.py` (RemoteDesktop for Valent) |
 | `desktop/look-lgo.nix` | lgo's look (glow, blur, corners, opacity, base09 accent) for miralda, jens, birte, ernst |
 | `desktop/couch-hm.nix` | The couch accounts' (deck, go) dock and bar, no KeePassXC/Nextcloud |
+| `desktop/kodi.nix` + `desktop/kodi/` | `clanarchy.desktop.kodi`: Kodi (`windowing` gbm or wayland) with its add-ons (Jellyfin, YouTube, Tvheadend, MediathekView, Immich, Navidrome — the out-of-tree ones in `kodi/`), the settings it pins or repairs before every session start (guisettings, skin, joystick driver, favourites), `~/.kodi` persistence, phone-remote ports and its Steam entry. ernst |
 | `desktop/plasma-bigscreen.nix` | Plasma Bigscreen as a native session (ernst's second media mode): plasma6 without SDDM, the QML path, DrKonqi defused, Plasma env shed from other sessions |
 
 ### Roles

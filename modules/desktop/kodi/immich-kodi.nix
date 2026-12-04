@@ -1,4 +1,4 @@
-# modules/roles/pkgs/immich-kodi.nix
+# modules/desktop/kodi/immich-kodi.nix
 #
 # The Immich add-on for Kodi, so the living-room TV can browse the photo
 # library ernst serves (M22).  There is nothing in nixpkgs to use instead:

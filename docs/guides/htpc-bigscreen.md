@@ -304,7 +304,7 @@ which no longer exists.)
 ## Home Assistant drives Kodi over its own leg
 
 Kodi's HTTP control is on by default for this role
-(`mediaClient.remoteControl.enable` opens 8080/9090 TCP and 9777 UDP). Home
+(`clanarchy.desktop.kodi.remoteControl.enable` opens 8080/9090 TCP and 9777 UDP). Home
 Assistant reaches it over a point-to-point ULA pair, `kodi0` /
 `fdca:fe96::`, **not** over `10.0.50.10`.
 
