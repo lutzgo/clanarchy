@@ -136,7 +136,7 @@ in {
           # noctalia-greeter takes colours, wallpaper, theme mode and font
           # from this shell: sync them whenever they change. Key checked with
           # `noctalia config validate` (5.4.1). See desktop-common.nix.
-          // lib.optionalAttrs ((osConfig.clanarchy.desktop.greeter or "none") == "noctalia") {
+          // lib.optionalAttrs (osConfig.clanarchy.desktop.greeter.enable or false) {
             greeter_sync.auto_sync = true;
           };
 

@@ -852,7 +852,6 @@ in {
   # `imports`.
   imports = [
     ../desktop/plasma-bigscreen.nix
-    ../gaming-common.nix
   ];
 
   options.clanarchy.roles.htpc = {
@@ -1777,6 +1776,16 @@ in {
           machine boots into a session arm whose binary is not installed.
         '';
       }
+      {
+        # The switcher restarts greetd and relies on its initial_session.
+        assertion = config.clanarchy.desktop.greeter.enable;
+        message = "clanarchy.roles.htpc needs clanarchy.desktop.greeter.enable (greetd + noctalia-greeter).";
+      }
+      {
+        # Steam and the gamescope session come from the shared module.
+        assertion = config.clanarchy.desktop.gamescope.enable && config.clanarchy.desktop.gamescope.session.enable;
+        message = "clanarchy.roles.htpc needs clanarchy.desktop.gamescope (with session.enable) for its gaming arm.";
+      }
     ];
 
     # ── The desktop arm: Umbriel + Noctalia, touch flavour ─────────────────
@@ -1796,11 +1805,11 @@ in {
     };
 
     # The display manager: greetd with noctalia-greeter, the fleet's
-    # (modules/desktop/desktop-common.nix); SDDM until 2026-12. The couch
+    # (modules/desktop/greeter.nix); SDDM until 2026-12. The couch
     # user's Noctalia syncs its look to the greeter without a prompt.
     # Autologin is greetd's initial_session (below); the relogin SDDM did is
     # the session wrapper's now (`relogin` in sessionRun).
-    clanarchy.desktop.greeter = "noctalia";
+    # Enabled by the machine (machines/ernst/htpc.nix); asserted below.
 
     # Plasma Bigscreen, the second media mode — a session the wrapper runs.
     clanarchy.desktop.plasmaBigscreen.enable = cfg.bigscreen.enable;
@@ -2058,14 +2067,14 @@ in {
 
     hardware.xpadneo.enable = lib.mkIf cfg.controller.enable true;
 
-    # Steam + Proton-GE.  `persistenceDirectories` keeps its default
-    # ([ ".steam" ]): HTPC machines are impermanent like the rest of the
-    # fleet — home is rolled back on boot — so the Steam runtime bootstrap
-    # genuinely does need declaring.  The remaining per-user paths
-    # (.config, .local/share, .local/state, .cache) are declared by the
-    # machine's user module, which is also where the library symlink lives.
+    # Steam, Proton-GE, the gamescope session and the library under
+    # /srv/games are clanarchy.desktop.gamescope, enabled by the machine
+    # (machines/ernst/htpc.nix). This role adds the couch user's library
+    # entries, and so names that user as the one whose shortcuts.vdf is merged.
+    # This role ships its own steamos-session-select (the switcher).
+    clanarchy.desktop.gamescope.session.desktopSwitch.enable = false;
+
     clanarchy.gaming = {
-      enable = true;
       user = cfg.user;
 
       # Put the media client in the Steam library. Steam keeps non-Steam
@@ -2119,9 +2128,6 @@ in {
             else mediaArtwork.cover;
         };
     };
-
-    # The stock gamescope Steam session from nixpkgs — no Jovian.
-    programs.steam.gamescopeSession.enable = true;
 
     # nixpkgs builds the launcher as
     #   gamescope --steam ${args} -- steam ${steamArgs}
