@@ -1,4 +1,4 @@
-# modules/roles/pkgs/navidrome-kodi.nix
+# modules/desktop/kodi/navidrome-kodi.nix
 #
 # The Navidrome add-on for Kodi, so the living-room TV can play the music
 # library ernst already serves.  There is nothing in nixpkgs to use instead:
