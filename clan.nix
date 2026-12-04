@@ -1480,6 +1480,11 @@
           # target: ollama 0.32.3 answers 404 on /metrics (measured on ernst,
           # 2026-08-26), so the job could only ever be down.  The reasoning and
           # what M15 should do instead are in service-modules/monitoring.nix.
+          # The UDM Pro, through unpoller in the monitoring container: its
+          # address on the Services VLAN (the container's gateway). Needs the
+          # view-only account `unpoller` and the unifi-unpoller prompt.
+          unifi.url = "https://10.0.90.1";
+
           mediaStack = {
             arrAddress = "10.0.90.13";
             jellyfinAddress = "10.0.90.10";

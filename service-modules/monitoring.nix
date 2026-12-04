@@ -168,6 +168,7 @@
     grafana = 3000;
     llama = 11434; # llama-swap (M19), via the mon0 proxy
     jellyfinApi = 9711; # monitoring-jellyfin-exporter.py, loopback inside the container
+    unpoller = 9130; # UniFi (unpoller), loopback inside the container
   };
 
   ############################################################################
@@ -1384,6 +1385,27 @@ in {
       # those two do not either: `InstanceDown` keys on always_on="true", which
       # is a label only the MACHINE targets carry.  What these buy is the
       # dashboard and the history.
+      # The UniFi controller on the UDM Pro, through unpoller in the container
+      # (which reaches the UDM on the Services VLAN gateway; the host need
+      # not). Dashboards: service-modules/monitoring-unifi/.
+      unifi = {
+        url = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          example = "https://10.0.90.1";
+          description = "The UniFi controller (the UDM Pro). Empty disables the `unifi` job and its password prompt.";
+        };
+        user = lib.mkOption {
+          type = lib.types.str;
+          default = "unpoller";
+          description = ''
+            A LOCAL, view-only UniFi account made for this (UniFi OS → Admins
+            & Users → Create, "Restrict to local access only", role Network:
+            View Only). Its password is the `unifi-unpoller` prompt.
+          '';
+        };
+      };
+
       mediaStack = {
         arrAddress = lib.mkOption {
           type = lib.types.str;
@@ -2094,6 +2116,14 @@ in {
         # whole file as the password.
         navidromePwFile = "${secretsDir}/navidrome-metrics-password";
 
+        # The UniFi account's password, for unpoller. Prompted below, staged
+        # like everything else here.
+        unifiPwFile = "${secretsDir}/unifi-password";
+        unifiPwGen =
+          if config.clan.core.vars.generators ? unifi-unpoller
+          then config.clan.core.vars.generators.unifi-unpoller
+          else {files."password".path = "/no-such-path";};
+
         # Jellyfin's API key, for the exporter inside the container. Same
         # staging and tolerance as the Home Assistant token below.
         jellyfinKeyFile = "${secretsDir}/jellyfin-api-key";
@@ -2174,6 +2204,10 @@ in {
             mkdir -p $out/Fleet
             cp ${./monitoring-dashboard.json} $out/Fleet/clanarchy-fleet.json
           ''
+          + lib.optionalString (settings.unifi.url != "") ''
+            mkdir -p $out/Network
+            cp ${./monitoring-unifi}/*.json $out/Network/
+          ''
           + lib.concatStrings (lib.mapAttrsToList (path: dash: ''
               mkdir -p "$out/${dirOf path}"
               cp ${pkgs.writeText "${baseNameOf path}.json" (builtins.toJSON dash)} "$out/${path}.json"
@@ -2181,6 +2215,23 @@ in {
             serviceDashboards));
       in
         lib.mkMerge [
+          # The UniFi account's password. PROMPTED: the account is made in
+          # UniFi OS by hand (see settings.unifi.user), so it exists before the
+          # deploy that asks for it. Only declared when a controller is set,
+          # so a fleet without one is never prompted.
+          (lib.mkIf (settings.unifi.url != "") {
+            clan.core.vars.generators.unifi-unpoller = {
+              files."password".secret = true;
+              prompts."password" = {
+                description = "Password of the view-only UniFi account '${settings.unifi.user}' for unpoller (UniFi OS → Admins & Users)";
+                type = "hidden";
+              };
+              runtimeInputs = [pkgs.coreutils];
+              script = ''
+                printf '%s' "$(cat "$prompts/password")" > "$out/password"
+              '';
+            };
+          })
           {
             ####################################################################
             # It is an error to hold this role without the ntfy var.
@@ -2361,6 +2412,18 @@ in {
                   install -m 0400 -o ${toString prometheusUid} -g ${toString prometheusGid} \
                     /dev/null ${navidromePwFile}
                 fi
+
+                # The UniFi password — only when the job exists.
+                ${lib.optionalString (settings.unifi.url != "") ''
+                  if [ -r ${unifiPwGen.files."password".path} ]; then
+                    install -m 0400 -o ${toString prometheusUid} -g ${toString prometheusGid} \
+                      ${unifiPwGen.files."password".path} ${unifiPwFile}
+                  else
+                    echo "monitoring-secrets: no UniFi password at ${unifiPwGen.files."password".path} — run 'clan vars generate'. Staging an empty file; the unifi job will fail to log in." >&2
+                    install -m 0400 -o ${toString prometheusUid} -g ${toString prometheusGid} \
+                      /dev/null ${unifiPwFile}
+                  fi
+                ''}
 
                 # Jellyfin's API key — only when the job exists.
                 ${lib.optionalString (settings.mediaStack.jellyfinAddress != "") ''
@@ -2714,6 +2777,31 @@ in {
                 # Loopback only; the key is the staged file, read per scrape,
                 # so a rotated key needs no restart.
                 ################################################################
+                ################################################################
+                # UniFi (unpoller). As `prometheus`, which owns the staged
+                # password. The UDM's certificate is self-signed and the path
+                # is the Services VLAN to its own gateway address, hence no
+                # verification. DPI off: per-app traffic is a lot of series
+                # for a question nobody has asked yet.
+                ################################################################
+                services.prometheus.exporters.unpoller = lib.mkIf (settings.unifi.url != "") {
+                  enable = true;
+                  listenAddress = "127.0.0.1";
+                  port = ports.unpoller;
+                  user = "prometheus";
+                  group = "prometheus";
+                  controllers = [
+                    {
+                      inherit (settings.unifi) url user;
+                      pass = unifiPwFile;
+                      verify_ssl = false;
+                      save_sites = true;
+                      save_dpi = false;
+                      hash_pii = false;
+                    }
+                  ];
+                };
+
                 systemd.services.clanarchy-jellyfin-exporter = lib.mkIf (settings.mediaStack.jellyfinAddress != "") {
                   description = "Jellyfin API metrics (now playing, library)";
                   wantedBy = ["multi-user.target"];
@@ -2907,6 +2995,15 @@ in {
                         {
                           targets = ["${settings.mediaStack.jellyfinAddress}:${toString settings.mediaStack.jellyfinPort}"];
                           labels.instance = "jellyfin";
+                        }
+                      ];
+                    }
+                    ++ lib.optional (settings.unifi.url != "") {
+                      job_name = "unifi";
+                      static_configs = [
+                        {
+                          targets = ["127.0.0.1:${toString ports.unpoller}"];
+                          labels.instance = "udm";
                         }
                       ];
                     }

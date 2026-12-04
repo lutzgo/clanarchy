@@ -31,6 +31,7 @@ Provisioned as code, read-only in the UI, in three Grafana folders:
 | Services | Mail (goclan.org) | queue, deferred, blocklists, FCrDNS; received/sent/delivered/rejected/bounced; SASL failures |
 | Services | Jellyfin | API up, playing and transcoding now, library sizes; a "Now playing" table (user, title, client, play method, hardware); streams by user and by method; hours watched per user over 7 days; transcode bitrate |
 | Services | Apps | Miniflux, Navidrome, Jellyfin (server-side HTTP), llama-swap host view |
+| Network | UniFi – Sites, Gateway (UDM Pro), Switches, Access points, Clients | unpoller's own dashboards, vendored in `monitoring-unifi/` (see its README) |
 | Home | Home Assistant | unavailable entities, low batteries, power and energy, temperatures, soil moisture |
 
 The Jellyfin dashboard reads `jellyfin-api`, which
@@ -38,6 +39,12 @@ The Jellyfin dashboard reads `jellyfin-api`, which
 Jellyfin's own `/metrics` is ASP.NET only. It needs a Jellyfin API key, made
 once in Jellyfin (Dashboard → API Keys → +) and given to the `jellyfin-metrics`
 prompt (`machines/ernst/containers/jellyfin.nix`); without it `jellyfin_up` is 0.
+
+The UniFi dashboards read the `unifi` job: unpoller in the container, against
+`settings.unifi.url` (the UDM Pro). It logs in as a LOCAL view-only UniFi
+account (`settings.unifi.user`, default `unpoller`), made once in UniFi OS
+(Admins & Users → Create, "Restrict to local access only", Network: View
+Only); its password is the `unifi-unpoller` prompt.
 
 Everything but the fleet overview is `monitoring-dashboards.nix`: Nix, one
 line per panel, written against the metric names this Prometheus actually
