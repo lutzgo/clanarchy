@@ -547,12 +547,22 @@ in {
   };
 
   ###########################################################################
+  # No DHCP anywhere: every address here is static, per unit above.
+  #
+  # Until 2026-12 this was false only as a side effect — NetworkManager, which
+  # the Umbriel desktop arm brought in, sets it false. With the desktop now
+  # Plasma Bigscreen and no NetworkManager, the default (true) would give
+  # nixpkgs' catch-all unit below `DHCP=yes` for any physical NIC no 50-*/60-*
+  # unit claims. Stated, not inherited.
+  ###########################################################################
+  networking.useDHCP = false;
+
+  ###########################################################################
   # Restore the upstream [Match] on nixpkgs' catch-all DHCP unit.
   #
   # That unit normally carries `matchConfig = { Type = "ether"; Kind = "!*"; }`,
-  # but the whole block is `mkIf networking.useDHCP`, and useDHCP is FALSE on
-  # ernst (NetworkManager, pulled in by the couch stack's desktop modules,
-  # sets it false).  clan-core still writes
+  # but the whole block is `mkIf networking.useDHCP`, and useDHCP is false on
+  # ernst (above).  clan-core still writes
   # `networks."99-ethernet-default-dhcp".networkConfig.MulticastDNS`
   # unconditionally, so the unit survives with an EMPTY [Match] — which matches
   # EVERY link.  Verified:
@@ -569,12 +579,13 @@ in {
   };
 
   ###########################################################################
-  # NetworkManager: hands off the bridge and its uplink.
+  # NetworkManager: hands off the bridge and its uplink — if it ever runs.
   #
-  # ernst runs BOTH networkd (this file) and NetworkManager (from the couch
-  # stack's desktop modules).  NM auto-creating a DHCP profile on br0 during the cutover
-  # would be a lockout, so the hands-off is stated explicitly rather than left
-  # to udev's ID_NET_MANAGED_BY tagging.
+  # Since 2026-12 ernst runs networkd only: NetworkManager came with the
+  # Umbriel desktop arm, which is gone (the desktop is Plasma Bigscreen, which
+  # does not enable it). Kept for whatever brings NM back: NM auto-creating a
+  # DHCP profile on br0 would be a lockout, so the hands-off is stated
+  # explicitly rather than left to udev's ID_NET_MANAGED_BY tagging.
   #
   # Container veths are NOT listed: nixpkgs already ships a udev rule marking
   # v[eb]-* as NM_UNMANAGED whenever NetworkManager is enabled (see

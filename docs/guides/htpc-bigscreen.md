@@ -1,8 +1,10 @@
 # Plasma Bigscreen on the TV
 
-!!! success "Since 2026-12 Bigscreen runs natively — the second media mode beside Kodi"
+!!! success "Since 2026-12 Bigscreen runs natively — and it is the TV's desktop"
 
-    `bigscreen` is an ordinary arm of the HTPC session wrapper
+    Plasma Bigscreen is the `desktop` arm of the HTPC session wrapper
+    (Steam's "Switch to Desktop" lands there, as it does on birte under
+    Jovian). It is an ordinary arm
     (`modules/roles/htpc.nix`), started with Plasma Bigscreen's own session
     command, KWin pinned to the TV's card (`KWIN_DRM_DEVICES`). The Plasma
     side is `modules/desktop/plasma-bigscreen.nix`: plasma6 without SDDM, the
@@ -16,21 +18,24 @@
     container module (`modules/desktop/bigscreen.nix`), the boot dispatcher
     and the flag file are gone.
 
-`ernst` carries the `htpc` role, which offers four living-room modes,
-switchable at runtime:
+`ernst` carries the `htpc` role, which offers three living-room modes —
+the same three words birte's `steamos-session-select` takes — switchable at
+runtime:
 
 | Mode | What it is |
 |------|------------|
 | `gamescope` | Steam Big Picture — gaming mode |
 | `kodi` | Kodi — media mode (the default) |
-| `bigscreen` | Plasma Bigscreen — media mode, the TV shell |
-| `desktop` | Umbriel + Noctalia, touch flavour |
+| `desktop` | Plasma Bigscreen, the TV shell (`bigscreen` and `plasma` are aliases) |
 
-Switch between them from the couch account (or the launchers and Kodi
-favourites listed in `service-modules/machine-type.md`):
+Until 2026-12 `desktop` was an Umbriel + Noctalia desktop and `bigscreen` a
+fourth mode. Switch from the couch account, or from Steam ("Switch to
+Desktop", the "Media Mode" tile), Kodi's Favourites ("Gaming Mode",
+"Desktop") and Bigscreen's apps ("Return to Gaming Mode", "Return to Media
+Mode") — the table is in the header of `modules/roles/htpc.nix`:
 
 ```bash
-clanarchy-session-select gamescope    # or: kodi, bigscreen, desktop, logout
+clanarchy-session-select gamescope    # or: kodi, desktop, logout
 ```
 
 The choice is written to `/var/lib/clanarchy-session/current` and persists
@@ -340,7 +345,7 @@ that lives only on disk. Kodi stores it in plaintext.
 ## Troubleshooting
 
 ```bash
-clanarchy-session-select bigscreen           # as go, or over SSH
+clanarchy-session-select desktop             # as go, or over SSH
 journalctl -b _UID=$(id -u go) | tail        # the session's output, Plasma's included
 readlink -f /dev/dri/clanarchy-tv            # should be the dGPU's card node
 ```

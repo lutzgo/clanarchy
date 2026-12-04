@@ -49,6 +49,6 @@ youtube.overrideAttrs (old: {
     + ''
       substituteInPlace resources/lib/youtube_plugin/youtube/client/player_client.py \
         --replace-fail "                'android_vr'," \
-                       "                # 'android_vr',  # patched out: GVS 403, see modules/roles/pkgs/youtube-kodi.nix"
+                       "                # 'android_vr',  # patched out: GVS 403, see modules/desktop/kodi/youtube-kodi.nix"
     '';
 })

@@ -1,6 +1,6 @@
-# HTPC role — couch machine: boots into Steam Big Picture, Kodi or Plasma
-# Bigscreen, switches to an Umbriel + Noctalia desktop and back.  The Steam Deck experience on
-# ordinary hardware.
+# HTPC role — couch machine: boots into Steam Big Picture or Kodi, and
+# "Switch to Desktop" opens Plasma Bigscreen, KDE's TV shell — the switching
+# of a Steam Deck under Jovian (birte), on ordinary hardware.
 #
 # ── Why this is not Jovian ────────────────────────────────────────────────
 # Jovian-NixOS is Steam *Deck hardware* enablement (Deck kernel, OLED
@@ -22,17 +22,18 @@
 # `services.displayManager.defaultSession` is evaluated at build time, so it
 # cannot be flipped at runtime.  Instead the display manager is pointed at a
 # single wrapper session, `clanarchy-htpc`, whose Exec reads a state file and
-# runs the gamescope Steam session, Kodi, Plasma Bigscreen or the Umbriel
-# desktop.  Switching is then "write the file, restart the display manager" —
+# runs the gamescope Steam session, Kodi or Plasma Bigscreen (the desktop).
+# Switching is then "write the file, restart the display manager" —
 # the same shape as SteamOS.  The display manager is greetd with
 # noctalia-greeter; restarting it runs its autologin (`initial_session`) again.
 #
 #   /var/lib/clanarchy-session/current
-#     "gamescope" | "desktop" | "kodi" | "bigscreen"
+#     "gamescope" | "desktop" | "kodi"
 #
-# ("plasma" is still accepted everywhere a mode is read, as an alias of
-# "desktop": it is what Steam passes, and what a state file written before
-# 2026-11-04 holds.)
+# The same three words birte's `steamos-session-select` takes. "plasma" and
+# "bigscreen" are still accepted everywhere a mode is read, as aliases of
+# "desktop": the first is what Steam passes, the second what a state file
+# written before 2026-12 may hold (Bigscreen was a mode of its own then).
 #
 # ── Ways to switch, without a terminal ─────────────────────────────────────
 #
@@ -41,12 +42,9 @@
 #   from Kodi          power menu → Exit                    → Big Picture
 #                      Favourites → "Gaming Mode"           → Big Picture
 #                      Favourites → "Desktop"               → desktop
-#                      Favourites → "Bigscreen"             → bigscreen
-#   from Bigscreen     apps → "Gaming Mode" / "Media Mode" / "Desktop"
-#   from the desktop   launcher → "Return to Gaming Mode"   → Big Picture
-#                      launcher → "Return to Media Mode"    → kodi
-#                      launcher → "Bigscreen"               → bigscreen
-#   log out            (desktop, Bigscreen)                 → noctalia-greeter
+#   from the desktop   apps → "Return to Gaming Mode"       → Big Picture
+#                      apps → "Return to Media Mode"        → kodi
+#   log out            (the desktop)                        → noctalia-greeter
 #
 # Plus `clanarchy-session-select <mode>` over SSH.
 #
@@ -54,19 +52,18 @@
 # polkit rule lets that user restart display-manager.service (and nothing
 # else).
 #
-# ── Media mode: Kodi or Bigscreen ─────────────────────────────────────────
-# "bigscreen" is Plasma Bigscreen, KDE's TV shell, as an ordinary arm of the
-# wrapper (modules/desktop/plasma-bigscreen.nix) — a second media mode beside
-# Kodi. Until 2026-12 it was an nspawn container that never showed a picture
-# (no seat for KWin in a container); docs/guides/htpc-bigscreen.md has that
-# history.
+# ── The desktop: Plasma Bigscreen ─────────────────────────────────────────
+# An ordinary arm of the wrapper (modules/desktop/plasma-bigscreen.nix). Until
+# 2026-12 it was a second media mode beside an Umbriel desktop, and before
+# that an nspawn container that never showed a picture (no seat for KWin in a
+# container); docs/guides/htpc-bigscreen.md has that history.
 #
 # ── Relogin ───────────────────────────────────────────────────────────────
 # SDDM's `Relogin=true` used to log the couch user straight back in when a
 # session ended. greetd has no such thing, so the wrapper does it: when
 # Steam or Kodi exits (or crashes) and nobody asked for a switch, it restarts
-# the display manager, which runs the autologin again. The desktop and
-# Bigscreen arms do not — leaving them is a log-out, and lands on the greeter.
+# the display manager, which runs the autologin again. The desktop arm does
+# not — leaving it is a log-out, and lands on the greeter.
 {
   config,
   lib,
@@ -110,14 +107,8 @@
   sessionProcessPatterns =
     ["gamescope --steam"]
     ++ lib.optional kodi.enable "kodi.bin"
-    # The desktop arm. Umbriel runs as the systemd USER unit umbriel.service
-    # (ExecStart=…/bin/umbriel, no arguments) — outside the session scope a
-    # display-manager restart tears down, which is exactly the orphan case
-    # above. Killing it by name is what releases the card. Anchored at the
-    # end so `umbriel msg …` and `start-umbriel` do not match.
-    ++ ["/bin/umbriel$"]
-    # The Bigscreen arm: Plasma's session and its compositor.
-    ++ lib.optionals cfg.bigscreen.enable ["startplasma-wayland" "kwin_wayland"];
+    # The desktop arm, Plasma Bigscreen: Plasma's session and its compositor.
+    ++ ["startplasma-wayland" "kwin_wayland"];
 
   # Drop-box for "please switch to <mode>", read by a root service on the host.
   #
@@ -173,8 +164,8 @@
   # the header).
   logoutMarker = "${runDir}/logout";
 
-  # The TV's card under a name without colons. WLR_DRM_DEVICES (Umbriel) and
-  # KWIN_DRM_DEVICES (Bigscreen) are colon-separated lists, so the by-path
+  # The TV's card under a name without colons. KWIN_DRM_DEVICES (Bigscreen)
+  # is a colon-separated list, so the by-path
   # name (`pci-0000:03:00.0-card`) cannot be passed; the udev rule below adds
   # this alias to the same node.
   tvCard = "/dev/dri/clanarchy-tv";
@@ -401,27 +392,18 @@
     }
 
     case "$mode" in
-      desktop|plasma)
-        # Umbriel + Noctalia, touch flavour — the same desktop as birte's
-        # Desktop Mode. start-umbriel imports this environment into the user
-        # manager, so the compositor (umbriel.service) gets WLR_DRM_DEVICES:
-        # the TV's card only. Without it wlroots opens every card, and the
-        # couch user is denied all but this one (udev rule below).
-        ${lib.optionalString (cfg.display.gpuPciAddress != null) "export WLR_DRM_DEVICES=${tvCard}"}
-        ${config.programs.umbriel.package}/bin/start-umbriel || true
+      desktop|plasma|bigscreen)
+        # The desktop is Plasma Bigscreen, KDE's TV shell, as its own session
+        # file runs it — "Switch to Desktop" lands here, as on a Steam Deck.
+        # KWin gets the TV's card only; the couch user is denied the others
+        # (udev rule below).
+        ${lib.optionalString (cfg.display.gpuPciAddress != null) "export KWIN_DRM_DEVICES=${tvCard}"}
+        ${pkgs.kdePackages.plasma-workspace}/libexec/plasma-dbus-run-session-if-needed \
+          ${pkgs.kdePackages.plasma-bigscreen}/bin/plasma-bigscreen-wayland || true
         # Leaving the desktop is a log-out: the greeter, unless this was a
         # switch (then the switcher's display-manager restart follows).
         exit 0
         ;;
-      ${lib.optionalString cfg.bigscreen.enable ''
-      bigscreen)
-        # Plasma Bigscreen, as its own session file runs it.
-        ${lib.optionalString (cfg.display.gpuPciAddress != null) "export KWIN_DRM_DEVICES=${tvCard}"}
-        ${pkgs.kdePackages.plasma-workspace}/libexec/plasma-dbus-run-session-if-needed \
-          ${pkgs.kdePackages.plasma-bigscreen}/bin/plasma-bigscreen-wayland || true
-        exit 0
-        ;;
-    ''}
       ${lib.optionalString kodi.enable ''
       kodi|media)
         # Not exec: something has to run after Kodi exits.
@@ -473,7 +455,7 @@
     (pkgs.writeTextDir "share/wayland-sessions/clanarchy-htpc.desktop" ''
       [Desktop Entry]
       Name=Clanarchy HTPC
-      Comment=Steam Big Picture, Kodi, Bigscreen or the Umbriel desktop, selected at runtime
+      Comment=Steam Big Picture, Kodi or Plasma Bigscreen, selected at runtime
       Exec=${sessionRun}
       Type=Application
     '').overrideAttrs
@@ -493,22 +475,15 @@
       mode="''${1:-}"
       case "$mode" in
         gamescope|gamescope-wayland|steamos|gaming) mode=gamescope ;;
-        desktop|niri|umbriel|plasma|plasma-wayland|plasma-x11) mode=desktop ;;
+        desktop|niri|umbriel|plasma|plasma-wayland|plasma-x11|bigscreen|mediacenter) mode=desktop ;;
         ${lib.optionalString kodi.enable ''
         kodi|media|tv)                             mode=kodi ;;
       ''}
-        ${
-        # Only accept "bigscreen" when the arm is built — otherwise the
-        # switcher would record a mode the wrapper cannot run.
-        lib.optionalString cfg.bigscreen.enable ''
-          bigscreen|mediacenter)                      mode=bigscreen ;;
-        ''
-      }
         logout)                                      mode=logout ;;
         *)
           echo "usage: clanarchy-session-select {gamescope|desktop${
         lib.optionalString kodi.enable "|kodi"
-      }${lib.optionalString cfg.bigscreen.enable "|bigscreen"}|logout}" >&2
+      }|logout}" >&2
           exit 2
           ;;
       esac
@@ -647,30 +622,22 @@
   # Zero-argument front ends to sessionRequest, for Kodi's favourites. Kodi's
   # System.Exec builtin takes one string and its argument splitting is
   # Kodi's business; a program with no arguments sidesteps it entirely.
-  kodiSwitchers =
-    {
-      "Desktop" = {
-        bin = pkgs.writeShellScriptBin "clanarchy-switch-to-desktop" ''
-          exec ${lib.getExe sessionRequest} desktop
-        '';
-        thumb = "${pkgs.nixos-icons}/share/icons/hicolor/256x256/apps/nix-snowflake.png";
-      };
-      "Gaming Mode" = {
-        bin = pkgs.writeShellScriptBin "clanarchy-switch-to-gaming" ''
-          exec ${lib.getExe sessionRequest} gamescope
-        '';
-        thumb = "${pkgs.steam-unwrapped}/share/icons/hicolor/256x256/apps/steam.png";
-      };
-    }
-    // lib.optionalAttrs cfg.bigscreen.enable {
-      "Bigscreen" = {
-        bin = pkgs.writeShellScriptBin "clanarchy-switch-to-bigscreen" ''
-          exec ${lib.getExe sessionRequest} bigscreen
-        '';
-        # Bigscreen ships no app icon; its splash preview is the picture.
-        thumb = "${pkgs.kdePackages.plasma-bigscreen}/share/plasma/look-and-feel/org.kde.plasma.bigscreen/contents/previews/splash.png";
-      };
+  kodiSwitchers = {
+    # "Desktop" is Plasma Bigscreen; it ships no app icon, so its splash
+    # preview is the picture.
+    "Desktop" = {
+      bin = pkgs.writeShellScriptBin "clanarchy-switch-to-desktop" ''
+        exec ${lib.getExe sessionRequest} desktop
+      '';
+      thumb = "${pkgs.kdePackages.plasma-bigscreen}/share/plasma/look-and-feel/org.kde.plasma.bigscreen/contents/previews/splash.png";
     };
+    "Gaming Mode" = {
+      bin = pkgs.writeShellScriptBin "clanarchy-switch-to-gaming" ''
+        exec ${lib.getExe sessionRequest} gamescope
+      '';
+      thumb = "${pkgs.steam-unwrapped}/share/icons/hicolor/256x256/apps/steam.png";
+    };
+  };
 
   # Steam's Big Picture "Switch to Desktop" button shells out to
   # `steamos-session-select`.  Provide it under that name so the in-UI
@@ -681,8 +648,8 @@
     text = ''
       # Steam passes "plasma" / "plasma-wayland" / "desktop" here; anything
       # we don't recognise falls through to the usage error. "Switch to
-      # Desktop" lands on the Umbriel desktop; Bigscreen is media mode, one
-      # step further (the desktop's and Kodi's "Bigscreen" entries).
+      # Desktop" lands in Plasma Bigscreen, as on a Steam Deck under Jovian
+      # (birte).
       mode="''${1:-desktop}"
       exec clanarchy-session-select "$mode"
     '';
@@ -713,38 +680,13 @@
     exec = "${sessionSelect}/bin/clanarchy-session-select kodi";
     categories = ["AudioVideo"];
   };
-
-  # The other two trips, for the desktop's launcher and Bigscreen's app list:
-  # into Bigscreen, and from Bigscreen to the desktop. (Bigscreen reaches
-  # Gaming and Media Mode through the two launchers above.)
-  bigscreenLauncher = pkgs.makeDesktopItem {
-    name = "clanarchy-switch-to-bigscreen";
-    desktopName = "Bigscreen";
-    comment = "Restart into Plasma Bigscreen, the TV shell";
-    icon = "video-display";
-    exec = "${sessionSelect}/bin/clanarchy-session-select bigscreen";
-    categories = ["AudioVideo"];
-  };
-  desktopLauncher = pkgs.makeDesktopItem {
-    name = "clanarchy-switch-to-desktop";
-    desktopName = "Desktop";
-    comment = "Restart into the Umbriel desktop";
-    icon = "preferences-desktop";
-    exec = "${sessionSelect}/bin/clanarchy-session-select desktop";
-    categories = ["System"];
-  };
 in {
-  # The desktop arm is the fleet's Umbriel + Noctalia desktop
-  # (modules/desktop/umbriel.nix, imported by machines/ernst/htpc.nix).
-  # Stylix, which the shared Umbriel/Noctalia Home Manager modules need, is
-  # added in flake.nix (clan.machines.ernst) — `inputs` cannot be used in
-  # `imports`.
   imports = [
     ../desktop/plasma-bigscreen.nix
   ];
 
   options.clanarchy.roles.htpc = {
-    enable = lib.mkEnableOption "HTPC role (Steam Big Picture, Kodi or Bigscreen, and an Umbriel desktop, with runtime session switching)";
+    enable = lib.mkEnableOption "HTPC role (Steam Big Picture, Kodi, and Plasma Bigscreen as the desktop, with runtime session switching)";
 
     user = lib.mkOption {
       type = lib.types.str;
@@ -757,17 +699,15 @@ in {
     };
 
     defaultSession = lib.mkOption {
-      type = lib.types.enum ["gamescope" "desktop" "kodi" "bigscreen"];
+      type = lib.types.enum ["gamescope" "desktop" "kodi"];
       default = "gamescope";
       description = ''
         Which session to land in when no choice has been made yet — i.e.
         first boot, and after `/persist` is reset. Deck-like behaviour is
         `gamescope`; `kodi` for a machine that is mostly for watching things;
-        `desktop` (Umbriel + Noctalia) if it should feel like a desktop that
-        happens to game; `bigscreen` for KDE's TV shell.
+        `desktop` (Plasma Bigscreen, KDE's TV shell) to land in the shell.
 
-        `kodi` requires `clanarchy.desktop.kodi.enable`, `bigscreen` requires
-        `bigscreen.enable`.
+        `kodi` requires `clanarchy.desktop.kodi.enable`.
       '';
     };
 
@@ -984,12 +924,6 @@ in {
       };
     };
 
-    bigscreen.enable = lib.mkEnableOption ''
-      Plasma Bigscreen, KDE's TV shell, as a second media mode beside Kodi
-      ("bigscreen"). Runs natively as an arm of the session wrapper
-      (modules/desktop/plasma-bigscreen.nix); brings plasma6 onto the machine
-    '';
-
     controller.enable =
       lib.mkEnableOption ''
         wireless Xbox controller support — Bluetooth plus the xpadneo driver.
@@ -1025,35 +959,10 @@ in {
       living-room-appliance feel; leave it off to keep a login prompt in
       front of the array
     '';
-
-    screenLocker.enable = lib.mkEnableOption ''
-      the screen lock in the desktop arm (Noctalia's, via swayidle).
-
-      Off by default, because on a TV it locks you out rather than securing
-      anything. The fleet's desktop locks after five idle minutes and on
-      every suspend, and then demands the
-      couch user's password — which on this fleet is a clan var nobody has
-      memorised, typed on whatever input device happens to be in the room.
-      Meanwhile it guards nothing: with `autologin.enable` the machine already
-      hands that session to anyone who walks up and presses power, so the
-      locker only ever stands between the sofa and a session it will give away
-      on the next reboot anyway.
-
-      Turn it on for a couch machine that is somewhere semi-public *and* has
-      autologin off, where the lock is a real boundary rather than a puzzle
-    '';
   };
 
   config = lib.mkIf cfg.enable {
     assertions = [
-      {
-        assertion = cfg.defaultSession == "bigscreen" -> cfg.bigscreen.enable;
-        message = ''
-          clanarchy.roles.htpc.defaultSession = "bigscreen" requires
-          clanarchy.roles.htpc.bigscreen.enable = true — otherwise the
-          machine boots into a session arm that is not built.
-        '';
-      }
       {
         assertion = cfg.defaultSession == "kodi" -> kodi.enable;
         message = ''
@@ -1074,82 +983,26 @@ in {
       }
     ];
 
-    # ── The desktop arm: Umbriel + Noctalia, touch flavour ─────────────────
-    #
-    # Plasma until 2026-11-04, niri until 2026-12. The role owns the decision;
-    # modules/desktop/umbriel.nix owns the compositor, portals and the shared
-    # Home Manager config — the touch flavour, as birte's Desktop Mode: every
-    # window full-screen, bar and dock on an empty workspace.
-    clanarchy.desktop.umbriel = {
-      enable = true;
-      flavour = "touch";
-      # The TV. Under Plasma and niri it ran at scale 2 (see
-      # clanarchy.desktop.kodi.scaleFactor); a compositor's own guess from a 4K TV's
-      # reported size is far smaller.
-      outputs."HDMI-A-1".scale = 2.0;
-      input.pointerSpeed = 0.0;
-    };
-
     # The display manager: greetd with noctalia-greeter, the fleet's
-    # (modules/desktop/greeter.nix); SDDM until 2026-12. The couch
-    # user's Noctalia syncs its look to the greeter without a prompt.
-    # Autologin is greetd's initial_session (below); the relogin SDDM did is
-    # the session wrapper's now (`relogin` in sessionRun).
-    # Enabled by the machine (machines/ernst/htpc.nix); asserted below.
+    # (modules/desktop/greeter.nix); SDDM until 2026-12. Autologin is greetd's
+    # initial_session (below); the relogin SDDM did is the session wrapper's
+    # now (`relogin` in sessionRun). Enabled by the machine; asserted above.
 
-    # Plasma Bigscreen, the second media mode — a session the wrapper runs.
-    clanarchy.desktop.plasmaBigscreen.enable = cfg.bigscreen.enable;
+    # The desktop arm: Plasma Bigscreen, a session the wrapper runs. It was
+    # the Umbriel desktop (touch flavour) until 2026-12, and Plasma, niri and
+    # Plasma again before that; Bigscreen is what a TV wants and what birte's
+    # "Switch to Desktop" opens too. No lock and no screen-off in it
+    # (modules/desktop/plasma-bigscreen.nix): on a TV a blanked output is a
+    # trap — picking the HDMI input with the TV's remote is not input to
+    # ernst, so nothing would ever wake it (hit 2026-11-04).
+    clanarchy.desktop.plasmaBigscreen.enable = true;
 
-    # desktop-common.nix is written for the laptops. Its
-    # `05-networkmanager-owned` networkd rule marks EVERY physical
-    # ethernet/wlan link Unmanaged for systemd-networkd so NetworkManager can
-    # have it. ernst's uplink and bridge ports are networkd's
-    # (machines/ernst/networking.nix); with that rule active the machine
-    # drops off the network at boot.
-    #
-    # NetworkManager itself was already enabled here (plasma6 does the same),
-    # held off ernst's links by networking.networkmanager.unmanaged.
-    clanarchy.desktop.networkManagerOwnsLinks = false;
-
-    # The couch user gets a Home Manager config, so the shared Umbriel/Noctalia
-    # modules (home-manager.sharedModules, from umbriel.nix) have someone to
-    # configure. Home is rolled back on boot; HM re-links it each activation,
-    # and the dot-directories that matter are persisted in machines/ernst/htpc.nix.
-    # Home Manager activates AS the user, and registers the generation (its
-    # GC root and profile link) through nix-daemon. The server role limits
-    # the daemon to @wheel (modules/roles/server.nix), so on ernst
-    # home-manager-go.service died at
-    #   error: cannot open connection to remote store 'daemon':
-    #          Connection reset by peer
-    # and the desktop arm came up without its Noctalia config.
-    #
-    # The couch user ONLY, appended to that list rather than replacing it:
-    # this lets one more account talk to the daemon, and does not undo the
-    # hardening for anyone else. It grants no trusted-user rights.
-    nix.settings.allowed-users = [cfg.user];
-
-    home-manager.users.${cfg.user} = {lib, ...}: {
-      # The couch profile shared with birte's deck: visible dock, no
-      # KeePassXC or Nextcloud. lgo's bar and look come via `lgoLayout` in
-      # noctalia-hm.nix and modules/desktop/look-lgo.nix.
-      imports = [../desktop/couch-hm.nix];
-
-      home.username = cfg.user;
-      home.homeDirectory = config.users.users.${cfg.user}.home;
-      home.stateVersion = "25.11";
-
-      # NO IDLE HANDLING AT ALL unless the lock is asked for (screenLocker).
-      #
-      # Not just no lock: no monitor power-off either. The shared desktop
-      # (noctalia-hm.nix) turns the outputs off after 5.5 idle minutes, and on
-      # a TV that is a trap. The output goes dark, the TV sees no signal on its
-      # HDMI input — and picking that input with the TV's remote is not input
-      # to ernst, so nothing ever wakes it. Hit 2026-11-04: "the TV does not
-      # want to switch to HDMI 2" with niri sitting on a powered-off output.
-      # Kodi and Big Picture never blanked the screen either. The TV's own
-      # power saving is what handles a picture nobody is watching.
-      services.swayidle.enable = lib.mkIf (!cfg.screenLocker.enable) (lib.mkForce false);
-    };
+    # Realtime scheduling for PipeWire, which carries the TV's audio (the
+    # sink, profile, headroom and quantum rules below). It came with the
+    # Umbriel desktop arm (desktop-common.nix) until 2026-12; without it
+    # PipeWire's data loop runs at normal priority, the regime the TrueHD
+    # dropouts of 2026-11 were measured in.
+    security.rtkit.enable = true;
 
     # Hand the couch session exactly one GPU: the TV's.
     #
@@ -1317,10 +1170,6 @@ in {
       ];
     };
 
-    # The desktop's screen lock is handled in the couch user's Home Manager
-    # config above (screenLocker.enable). It replaced an /etc/xdg/kscreenlockerrc
-    # kiosk lock while the desktop arm was Plasma.
-
     # Wireless controller support.
     #
     # xpadneo is a kernel module and the radio is host hardware; every arm
@@ -1375,6 +1224,9 @@ in {
         inherit (f) thumb;
       })
       kodiSwitchers;
+    # "Bigscreen" was a favourite until Bigscreen became the desktop
+    # (2026-12); its command no longer exists.
+    clanarchy.desktop.kodi.removedFavourites = ["Bigscreen"];
 
     # nixpkgs builds the launcher as
     #   gamescope --steam ${args} -- steam ${steamArgs}
@@ -1418,7 +1270,7 @@ in {
       ];
 
     # Point the display manager at the wrapper session rather than at
-    # "steam" or "umbriel" directly; the wrapper decides at launch.
+    # "steam" or Bigscreen directly; the wrapper decides at launch.
     services.displayManager.sessionPackages = [sessionFile];
     services.displayManager.defaultSession = "clanarchy-htpc";
 
@@ -1502,7 +1354,6 @@ in {
         returnLauncher
       ]
       ++ lib.optional kodi.enable mediaLauncher
-      ++ lib.optionals cfg.bigscreen.enable [bigscreenLauncher desktopLauncher]
       ++ lib.optionals kodi.enable (map (f: f.bin) (lib.attrValues kodiSwitchers));
 
     # Owned by the couch user so switching needs no privilege escalation.

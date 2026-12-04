@@ -40,6 +40,18 @@ in {
     environment.systemPackages = [pkgs.kdePackages.plasma-bigscreen];
     services.displayManager.sessionPackages = [pkgs.kdePackages.plasma-bigscreen];
 
+    # Stylix's KDE target for Home Manager turns on with plasma6, and for a
+    # user named `admin` it does not build: it generates a
+    # writeShellApplication whose `username=admin` preamble line ShellCheck
+    # rejects as SC2209 (`admin` is a command name it knows; `deck` and `go`
+    # are not). admin never logs into Plasma, so the target goes, for admin
+    # only. MEASURED: ernst's build failed on stylix-kde-apply-plasma-theme
+    # the moment Bigscreen became its desktop (2026-12-04), and birte carried
+    # the same line in its own config.
+    home-manager.users.admin = lib.mkIf ((config ? stylix) && config.clanarchy.users.admin.enable) {
+      stylix.targets.kde.enable = false;
+    };
+
     # ── DrKonqi: a fork bomb on a couch machine ─────────────────────────────
     # nixpkgs' plasma6 module wires drkonqi-coredump-processor@ to EVERY
     # systemd-coredump@ instance, so any coredump starts a launcher in the

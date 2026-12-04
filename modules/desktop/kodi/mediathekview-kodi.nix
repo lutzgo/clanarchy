@@ -29,6 +29,6 @@ mediathekview.overrideAttrs (old: {
     + ''
       substituteInPlace resources/lib/notifierKodi.py \
         --replace-fail "        self.kodiUi.show_notification(30980, self.language(30981).format(maxresults))" \
-                       "        pass  # notification patched out: see modules/roles/pkgs/mediathekview-kodi.nix"
+                       "        pass  # notification patched out: see modules/desktop/kodi/mediathekview-kodi.nix"
     '';
 })

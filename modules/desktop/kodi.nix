@@ -175,6 +175,18 @@ in {
       description = "Entries merged into Kodi's Favourites by name (others are left alone): the session switches, on the couch machines.";
     };
 
+    removedFavourites = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [];
+      example = ["Bigscreen"];
+      description = ''
+        Favourites to delete, by name — the way an entry this module once
+        declared leaves the menu again (`favourites` only adds and corrects).
+        Matching is by name, so a hand-made favourite of the same name goes
+        too.
+      '';
+    };
+
     joystick.udevDriver.enable =
       lib.mkEnableOption "the joystick add-on's udev driver, which follows a Bluetooth pad that reconnects"
       // {default = true;};
@@ -1129,7 +1141,7 @@ in {
     # in the file is left alone. Unlike guisettings.xml, creating the file is
     # fine — Kodi has none until the first favourite exists, and an absent
     # file is exactly the state this fills.
-    systemd.services.clanarchy-kodi-favourites = lib.mkIf (cfg.favourites != {}) {
+    systemd.services.clanarchy-kodi-favourites = lib.mkIf (cfg.favourites != {} || cfg.removedFavourites != []) {
       description = "Add the session-switch favourites to Kodi, before the session starts";
 
       wantedBy = ["multi-user.target" "display-manager.service"];
@@ -1166,6 +1178,21 @@ in {
               mv -f "$tmp" "$fav"
               echo "kodi favourite '$name' set"
             }
+
+            drop() {
+              name="$1"
+              grep -qF "<favourite name=\"$name\"" "$fav" || return 0
+              tmp=$(mktemp "$fav.XXXXXX")
+              trap 'rm -f "$tmp"' RETURN
+              grep -vF "<favourite name=\"$name\"" "$fav" > "$tmp" || true
+              grep -qF '<favourites' "$tmp" \
+                || { echo "refusing to install a favourites.xml without its root" >&2; return 1; }
+              chmod --reference="$fav" "$tmp"
+              mv -f "$tmp" "$fav"
+              echo "kodi favourite '$name' removed"
+            }
+
+            ${lib.concatMapStringsSep "\n" (name: "drop ${lib.escapeShellArg name}") cfg.removedFavourites}
 
             ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: f: "ensure ${lib.escapeShellArg name} ${lib.escapeShellArg
               "    <favourite name=\"${name}\" thumb=\"${f.thumb}\">System.Exec(&quot;${f.command}&quot;)</favourite>"}")
