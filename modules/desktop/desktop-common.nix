@@ -35,7 +35,8 @@
     '';
   };
 
-  config = {
+  # Inert until a machine enables Umbriel (modules/desktop/umbriel.nix).
+  config = lib.mkIf config.clanarchy.desktop.umbriel.enable {
     # Persist the greeter's state so it remembers the last session across
     # reboots (root rolls back): sync.toml (last session and the appearance
     # Noctalia syncs). Its greeter.toml is a Nix store link the module

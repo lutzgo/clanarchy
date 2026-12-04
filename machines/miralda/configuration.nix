@@ -45,6 +45,9 @@
   # modules/desktop/look-lgo.nix.
   imports = [../../modules/desktop/look-lgo.nix];
 
+  # The desktop: Umbriel, keyboard-driven (modules/desktop/umbriel.nix).
+  clanarchy.desktop.umbriel.enable = true;
+
   # ZSA Voyager: udev rules for Oryx / Keymapp, plus Keymapp itself.
   # Oryx's *browser* features (live training, web flashing) need WebHID, which
   # librewolf and firefox do not implement — use chromium for those, or

@@ -2406,7 +2406,7 @@ in {
             # machines/ernst/networking.nix).  `mon0` does NOT match that glob.
             #
             # On a host running BOTH networkd and NetworkManager — which ernst
-            # does, via the htpc role pulling in kde.nix — an unlisted,
+            # does, via the couch stack's desktop modules — an unlisted,
             # unmatched link is exactly what NM auto-connects to: it would create
             # a profile, start DHCP on a point-to-point ULA link with no server
             # on it, and can strip the address the container's start script put

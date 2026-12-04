@@ -9,8 +9,12 @@ Where the shared code lives. Adding something new:
   blocks. Each uses helpers from `lib/mk-machine.nix`.
 - `lib/mk-machine.nix` — `mkModuleArgs`, `stylixKmsconFix`, and the two shared
   import lists: **`commonBase`** (every machine) and **`commonHeadful`**
-  (`commonBase` + stylix + display + NM DNS routing + apps + immich-upload).
-  `ernst` takes `commonBase`; the others take `commonHeadful`.
+  (`commonBase` + stylix + display + NM DNS routing + apps + immich-upload +
+  the Umbriel desktop + the user modules, all inert until enabled).
+  `ernst` takes `commonBase`; the others take `commonHeadful`. **Which desktop
+  and which people a machine has is set in its `configuration.nix`**
+  (`clanarchy.desktop.umbriel.enable`, `clanarchy.users.<name>.enable`), not
+  in the inventory.
 - `lib/overlays.nix` — the nixpkgs overlays, applied in **two** places:
   `nixpkgs.overlays` in `modules/base.nix` (every deployed machine) and
   `pkgsForSystem` in `clan.nix` (only the copies clan builds to run vars
@@ -79,7 +83,6 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `desktop/umbriel/` | Stand-ins for what Umbriel/Noctalia lack (see `docs/guides/umbriel-wishlist.md`): `assist.py` (swipe-up dock reveal, adaptive tiling), `portal-uinput.py` (RemoteDesktop for Valent) |
 | `desktop/look-lgo.nix` | lgo's look (glow, blur, corners, opacity, base09 accent) for miralda, jens, birte, ernst |
 | `desktop/couch-hm.nix` | The couch accounts' (deck, go) dock and bar, no KeePassXC/Nextcloud |
-| `desktop/kde.nix` | KDE Plasma 6 + SDDM (birte's "Switch to Desktop") |
 | `desktop/plasma-bigscreen.nix` | Plasma Bigscreen as a native session (ernst's second media mode): plasma6 without SDDM, the QML path, DrKonqi defused, Plasma env shed from other sessions |
 
 ### Roles
@@ -88,7 +91,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 |------|---------|
 | `roles/laptop.nix` | fwupd, thermald (Intel), power-profiles-daemon, weekly GC, lid-switch handling. `hybridSleep` defaults on only for a btrfs root and asserts its three preconditions, so hibernation cannot be half-configured |
 | `roles/server.nix` | Headless baseline: no GUI packages, `execWheelOnly`, store optimisation |
-| `roles/htpc.nix` | A gamescope Steam session, Kodi, Plasma Bigscreen and the Umbriel desktop behind one wrapper session (greetd autologin), switched at runtime. Also arbitrates the TV's claim on a GPU shared with ROCm compute, and demotes a crash-looping session instead of letting the display manager relogin it forever |
+| `roles/htpc.nix` | `clanarchy.roles.htpc`, imported and enabled by `machines/ernst/htpc.nix`: a gamescope Steam session, Kodi, Plasma Bigscreen and the Umbriel desktop behind one wrapper session (greetd autologin), switched at runtime. Also arbitrates the TV's claim on a GPU shared with ROCm compute, and demotes a crash-looping session instead of letting the display manager relogin it forever |
 | `roles/vm.nix`, `roles/rpi.nix` | VM guest tools; Raspberry Pi firmware (unused) |
 
 ### Users and apps
@@ -98,7 +101,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `users/admin.nix` | admin user: SSH keys, password, impermanence, HM stub |
 | `users/lgo.nix` | lgo: SSH config, browsers, devtools, Noctalia; `clanarchy.users.lgo.editor` = `govim` \| `helix` |
 | `users/sabine.nix` | sabine: impermanence, HM (her Noctalia bar is in `desktop/noctalia-hm.nix`) |
-| `users/sgo.nix` | sgo alt user (miralda only) |
+| `users/sgo.nix` | sgo: office user, mouse-driven Umbriel |
 | `mail-accounts.nix` | `clanarchy.mail.accounts`: the **shared** mailbox password generator. Not fleet-wide — imported by exactly the three machines that need it, because a clan var reaches only machines whose configuration declares its generator, and two generators would prompt separately for the same password |
 | `apps/default.nix` + `apps/*.nix` | `clanarchy.apps.*` bundles: communication, containers, desktop-tools, emulation, flatpak, gnome-core, graphics, media |
 
@@ -120,9 +123,7 @@ machine. Each has a `.md` readme beside it.
 
 | Module | Purpose | Used by |
 |---|---|---|
-| `@clanarchy/machine-type` | Hardware/role archetype: `laptop` / `server` / `htpc` / `vm` / `rpi`. Roles compose — a machine may hold more than one | laptops (laptop), ernst (server + htpc) |
-| `@clanarchy/desktop` | Desktop dispatch: `umbriel` (flavour) / `kde` | miralda, jens, biene, birte |
-| `@clanarchy/users` | User dispatch: `lgo` / `sabine` | miralda + jens, biene |
+| `@clanarchy/machine-type` | Hardware archetype: `laptop` / `server` / `vm` / `rpi` | laptops (laptop), ernst (server) |
 | `@clanarchy/yubikey` | Imports `modules/hardware/yubikey.nix` | miralda, jens |
 | `@clanarchy/printing` | Imports `modules/hardware/printing.nix` | miralda, jens |
 | `@clanarchy/software` | Per-user browser + mail app dispatch. The `librewolf` role installs extensions as an `ExtensionSettings` policy merged into the wrapped package — see `software.md` for why neither `/etc` policies nor `nixExtensions` work | all headful machines |

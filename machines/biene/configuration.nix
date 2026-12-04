@@ -48,6 +48,16 @@
   # with it (2026-12).
   environment.sessionVariables.GSK_RENDERER = "ngl";
   clanarchy.users.admin.enable = true;
+  clanarchy.users.sabine.enable = true;
+
+  # The desktop: Umbriel, mouse-driven — floating windows opening maximized,
+  # title bars, a dock (modules/desktop/umbriel.nix). 1366×768 panel at
+  # native scale: 1.25 would shrink the usable space to 1093×614.
+  clanarchy.desktop.umbriel = {
+    enable = true;
+    flavour = "mouse";
+    display.scale = 1.0;
+  };
 
   # Hand big compiles to ernst.  biene had no builder at all until now, and
   # the cost showed: deploying it from a 2026-06 nixpkgs meant compiling

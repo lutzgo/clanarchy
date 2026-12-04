@@ -845,14 +845,12 @@
   # would silently drop the other three.
   effectiveGuiSettings = baselineGuiSettings // cfg.mediaClient.guiSettings;
 in {
-  # The desktop arm is the fleet's Umbriel + Noctalia desktop. NOT through
-  # the inventory `desktop` service: that would make ernst a desktop machine
-  # in every sense the service implies, and this role only wants the session.
+  # The desktop arm is the fleet's Umbriel + Noctalia desktop
+  # (modules/desktop/umbriel.nix, imported by machines/ernst/htpc.nix).
   # Stylix, which the shared Umbriel/Noctalia Home Manager modules need, is
   # added in flake.nix (clan.machines.ernst) — `inputs` cannot be used in
   # `imports`.
   imports = [
-    ../desktop/umbriel.nix
     ../desktop/plasma-bigscreen.nix
     ../gaming-common.nix
   ];
@@ -1794,6 +1792,7 @@ in {
       # mediaClient.scaleFactor); a compositor's own guess from a 4K TV's
       # reported size is far smaller.
       outputs."HDMI-A-1".scale = 2.0;
+      input.pointerSpeed = 0.0;
     };
 
     # The display manager: greetd with noctalia-greeter, the fleet's
@@ -1813,7 +1812,7 @@ in {
     # (machines/ernst/networking.nix); with that rule active the machine
     # drops off the network at boot.
     #
-    # NetworkManager itself was already enabled here (kde.nix did the same),
+    # NetworkManager itself was already enabled here (plasma6 does the same),
     # held off ernst's links by networking.networkmanager.unmanaged.
     clanarchy.desktop.networkManagerOwnsLinks = false;
 

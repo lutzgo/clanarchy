@@ -141,7 +141,7 @@ daily run adds them to the same book.
 Example, used for the first one:
 
 ```
-ssh root@ernst.skynet.lan "yt-audio-import add-book kinder 'https://www.youtube.com/playlist?list=PLgl-_f-IW3BBUbVChZUByUe1vhtkhs6jU' 'Rolf Zuckowski' 'Rolfs Vogelhochzeit' '1-2,4-7,9-14,16-26'"
+ssh root@ernst.skynet.lan "yt-audio-import add-book kinder 'PLAYLIST-LINK' 'Rolf Zuckowski' 'Rolfs Vogelhochzeit' '1-2,4-7,9-14,16-26'"
 ```
 
 To see the positions first (3 and 15 there are hour-long videos by other

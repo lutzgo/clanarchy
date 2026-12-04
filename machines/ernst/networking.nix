@@ -551,8 +551,8 @@ in {
   #
   # That unit normally carries `matchConfig = { Type = "ether"; Kind = "!*"; }`,
   # but the whole block is `mkIf networking.useDHCP`, and useDHCP is FALSE on
-  # ernst (NetworkManager, pulled in by the htpc role via modules/desktop/
-  # kde.nix, sets it false).  clan-core still writes
+  # ernst (NetworkManager, pulled in by the couch stack's desktop modules,
+  # sets it false).  clan-core still writes
   # `networks."99-ethernet-default-dhcp".networkConfig.MulticastDNS`
   # unconditionally, so the unit survives with an EMPTY [Match] — which matches
   # EVERY link.  Verified:
@@ -571,8 +571,8 @@ in {
   ###########################################################################
   # NetworkManager: hands off the bridge and its uplink.
   #
-  # ernst runs BOTH networkd (this file) and NetworkManager (kde.nix, via the
-  # htpc role).  NM auto-creating a DHCP profile on br0 during the cutover
+  # ernst runs BOTH networkd (this file) and NetworkManager (from the couch
+  # stack's desktop modules).  NM auto-creating a DHCP profile on br0 during the cutover
   # would be a lockout, so the hands-off is stated explicitly rather than left
   # to udev's ID_NET_MANAGED_BY tagging.
   #
