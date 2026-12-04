@@ -429,6 +429,25 @@ in {
           '';
         };
 
+        hba = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = ''
+            Export each mpt3sas SAS HBA's ROC temperature (via `storcli`) and
+            its IOC reset count (from sysfs), via node_exporter's textfile
+            collector. Backs the `HbaTemperatureHigh`, `HbaResetting` and
+            `HbaCollectorFailing` alerts.
+
+            The HBA has no hwmon device. The kernel only logs its temperature
+            once the card's own threshold is passed, which is too late. On
+            2026-12-04 ernst froze, and after the reset ernst's SAS9305-16i sat
+            at 106–112 °C and did 98 fault resets in four hours, with nothing
+            here watching it.
+
+            `storcli` is UNFREE, so the machine has to allow it.
+          '';
+        };
+
         mailReputation = lib.mkOption {
           type = lib.types.bool;
           default = false;
@@ -674,6 +693,60 @@ in {
                       + ((.[0].COREDUMP_SIGNAL_NAME // "unknown") | @json)
                       + "} " + (length | tostring)
                   '
+            } > "$tmp"
+
+            chmod 0644 "$tmp"
+            mv -f "$tmp" "$out"
+            trap - EXIT
+          '';
+        };
+
+        # SAS HBA temperature and fault resets, as Prometheus metrics.
+        #
+        # `clanarchy_hba_collector_success` is 0 unless storcli answered for at
+        # least one controller and every controller it listed returned a
+        # temperature, so a broken storcli cannot pass for a cool card.
+        hbaCollector = pkgs.writeShellApplication {
+          name = "clanarchy-hba-collector";
+          runtimeInputs = [pkgs.storcli pkgs.jq pkgs.coreutils pkgs.gnugrep];
+          text = ''
+            out=${textfileDir}/hba.prom
+            tmp=$(mktemp "$out.XXXXXX")
+            trap 'rm -f "$tmp"' EXIT
+
+            temps=""
+            ok=0
+            # `nolog`: storcli otherwise writes storcli.log into the cwd.
+            if json=$(storcli64 /call show temperature J nolog 2>/dev/null); then
+              temps=$(jq -r '
+                .Controllers[]
+                | select(."Command Status".Status == "Success")
+                | ."Command Status".Controller as $c
+                | ."Response Data"."Controller Properties"[]
+                | select(.Ctrl_Prop | startswith("ROC temperature"))
+                | select(.Value | test("^[0-9]+$"))
+                | "clanarchy_hba_temperature_celsius{controller=\"\($c)\"} \(.Value)"
+              ' <<<"$json" || true)
+              listed=$(jq '[.Controllers[]] | length' <<<"$json" || echo 0)
+              got=$(grep -c . <<<"$temps" || true)
+              if [ "$listed" -gt 0 ] && [ "$got" -eq "$listed" ]; then ok=1; fi
+            fi
+
+            {
+              echo "# HELP clanarchy_hba_temperature_celsius SAS HBA ROC temperature, as reported by storcli."
+              echo "# TYPE clanarchy_hba_temperature_celsius gauge"
+              if [ -n "$temps" ]; then echo "$temps"; fi
+
+              echo "# HELP clanarchy_hba_ioc_resets_total IOC (controller firmware) resets since the mpt3sas driver loaded."
+              echo "# TYPE clanarchy_hba_ioc_resets_total counter"
+              for h in /sys/class/scsi_host/host*; do
+                [ "$(cat "$h/proc_name" 2>/dev/null)" = mpt3sas ] || continue
+                echo "clanarchy_hba_ioc_resets_total{host=\"''${h##*/}\",board=\"$(cat "$h/board_name")\"} $(cat "$h/ioc_reset_count")"
+              done
+
+              echo "# HELP clanarchy_hba_collector_success 1 if storcli returned a temperature for every controller it listed."
+              echo "# TYPE clanarchy_hba_collector_success gauge"
+              echo "clanarchy_hba_collector_success $ok"
             } > "$tmp"
 
             chmod 0644 "$tmp"
@@ -947,7 +1020,8 @@ in {
               || settings.exporters.coredumps
               || settings.exporters.ipv6Guard
               || settings.exporters.mailReputation
-              || settings.exporters.podmanHealth)
+              || settings.exporters.podmanHealth
+              || settings.exporters.hba)
             "--collector.textfile.directory=${textfileDir}";
         };
 
@@ -971,7 +1045,8 @@ in {
             || settings.exporters.coredumps
             || settings.exporters.ipv6Guard
             || settings.exporters.mailReputation
-            || settings.exporters.podmanHealth)
+            || settings.exporters.podmanHealth
+            || settings.exporters.hba)
           "d ${textfileDir} 0755 root root -";
 
         systemd.services.clanarchy-container-units = lib.mkIf settings.exporters.containers {
@@ -1054,6 +1129,33 @@ in {
           wantedBy = ["timers.target"];
           timerConfig = {
             OnBootSec = "2m";
+            OnUnitActiveSec = "1m";
+          };
+        };
+
+        systemd.services.clanarchy-hba = lib.mkIf settings.exporters.hba {
+          description = "Collect SAS HBA temperature and resets for node_exporter";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.getExe hbaCollector;
+            # storcli talks to the card through /dev/mpt3ctl (the ioctl node)
+            # and reads sysfs; it needs no network.
+            PrivateNetwork = true;
+            DevicePolicy = "closed";
+            DeviceAllow = ["/dev/mpt3ctl rw" "/dev/mpt2ctl rw"];
+            PrivateTmp = true;
+            ProtectHome = true;
+            ProtectSystem = "strict";
+            ReadWritePaths = [textfileDir];
+            NoNewPrivileges = true;
+          };
+        };
+
+        systemd.timers.clanarchy-hba = lib.mkIf settings.exporters.hba {
+          description = "Collect SAS HBA temperature and resets every minute";
+          wantedBy = ["timers.target"];
+          timerConfig = {
+            OnBootSec = "1m";
             OnUnitActiveSec = "1m";
           };
         };
@@ -3236,6 +3338,57 @@ in {
                                 annotations = {
                                   summary = "{{ $labels.exe }} has dumped core {{ $value }} times in an hour on {{ $labels.instance }}";
                                   description = "{{ $labels.exe }} is crash-looping with {{ $labels.signal }}. Inspect with: coredumpctl list {{ $labels.exe }}";
+                                };
+                              }
+
+                              # ── SAS HBA running hot ──────────────────────────
+                              #
+                              # 95 °C: the 9305-16i faulted at 106–112 °C on
+                              # 2026-12-04, so this leaves room to act before
+                              # the card starts resetting under the pool.
+                              {
+                                alert = "HbaTemperatureHigh";
+                                expr = ''clanarchy_hba_temperature_celsius > 95'';
+                                "for" = "5m";
+                                labels.severity = "critical";
+                                annotations = {
+                                  summary = "SAS HBA {{ $labels.controller }} at {{ $value }} °C on {{ $labels.instance }}";
+                                  description = "The HBA behind the data pool is overheating. Check the airflow over the card (case fan, dust, cabling). At ~105 °C it starts resetting itself.";
+                                };
+                              }
+
+                              # ── SAS HBA resetting itself ─────────────────────
+                              #
+                              # Any IOC reset is a firmware fault recovery with
+                              # every disk behind the card stalled while it
+                              # runs. The healthy count is zero.
+                              {
+                                alert = "HbaResetting";
+                                expr = ''increase(clanarchy_hba_ioc_resets_total[30m]) > 0'';
+                                labels.severity = "critical";
+                                annotations = {
+                                  summary = "SAS HBA {{ $labels.host }} ({{ $labels.board }}) is resetting on {{ $labels.instance }}";
+                                  description = "The mpt3sas controller has done IOC resets in the last 30 minutes. Check its temperature and: journalctl -k -g mpt3sas";
+                                };
+                              }
+
+                              # ── the HBA collector itself is broken ───────────
+                              #
+                              # Also fires when the file goes stale (the timer
+                              # stopped): node_exporter keeps serving the last
+                              # file it saw, so a dead timer would read as the
+                              # last temperature forever.
+                              {
+                                alert = "HbaCollectorFailing";
+                                expr = ''
+                                  clanarchy_hba_collector_success == 0
+                                  or (time() - node_textfile_mtime_seconds{file=~".*/hba\\.prom"}) > 600
+                                '';
+                                "for" = "15m";
+                                labels.severity = "warning";
+                                annotations = {
+                                  summary = "HBA temperature collector is not reporting on {{ $labels.instance }}";
+                                  description = "storcli returned no temperature, or hba.prom has not been rewritten for 10 minutes, so HbaTemperatureHigh is blind. Check journalctl -u clanarchy-hba.";
                                 };
                               }
 
