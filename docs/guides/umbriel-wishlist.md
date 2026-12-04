@@ -70,9 +70,7 @@ permission dialog — any process of the user can already write `/dev/uinput`
 
 ## Also watch
 
-- **Noctalia ≥ 5.6** has a richer Umbriel backend than the pinned 5.4.1. Bump
-  the `noctalia` input on its own, not alongside a desktop change.
-- **Panel orientation.** niri applied the DRM "panel orientation" property by
-  itself; Umbriel (wlroots) does not, so birte carries an explicit
-  `transform = "270"` (`machines/birte/configuration.nix`). Drop it if
-  Umbriel starts honouring the property.
+- **Noctalia 5.6** (since 2026-12: Home Manager's `programs.noctalia` on
+  nixpkgs' package, no flake input) has a richer Umbriel backend than the
+  5.4.1 the stand-ins above were written against. Re-check each stand-in
+  against it before adding another.

@@ -6,7 +6,6 @@
   config,
   lib,
   osConfig,
-  inputs,
   ...
 }: let
   ucfg = osConfig.clanarchy.desktop.umbriel;
@@ -87,8 +86,11 @@
   # Bar instances in the AI capsule (g3), OpenCode then Mimir.
   aiWidgets = lib.optional hasOpencode "opencode" ++ lib.optional hasMimir "mimir";
 in {
+  # programs.noctalia is Home Manager's own module (modules/programs/noctalia,
+  # the upstream module upstreamed), on nixpkgs' `noctalia` package. Until
+  # 2026-12 both came from the noctalia-shell flake input, whose module
+  # disabled Home Manager's copy.
   imports = [
-    inputs.noctalia.homeModules.default # provides programs.noctalia
     ./foot-hm.nix # shared foot terminal config
   ];
 
@@ -135,7 +137,7 @@ in {
           }
           # noctalia-greeter takes colours, wallpaper, theme mode and font
           # from this shell: sync them whenever they change. Key checked with
-          # `noctalia config validate` (5.4.1). See desktop-common.nix.
+          # `noctalia config validate` (5.4.1). See greeter.nix.
           // lib.optionalAttrs (osConfig.clanarchy.desktop.greeter.enable or false) {
             greeter_sync.auto_sync = true;
           };
