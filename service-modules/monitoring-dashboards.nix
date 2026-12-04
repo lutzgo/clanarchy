@@ -124,6 +124,40 @@
       };
     };
 
+  # An instant table of label values (e.g. what is playing now). `columns`:
+  # the labels to show, in order; everything else is hidden.
+  table = title: expr: columns: extra:
+    base "table" title [
+      ((t expr "")
+        // {
+          instant = true;
+          format = "table";
+        })
+    ]
+    extra
+    // {
+      fieldConfig = {
+        defaults = {};
+        overrides = [];
+      };
+      options.showHeader = true;
+      transformations = [
+        {
+          id = "organize";
+          options = {
+            excludeByName = {
+              Time = true;
+              Value = true;
+              __name__ = true;
+              job = true;
+              instance = true;
+            };
+            indexByName = lib.listToAttrs (lib.imap0 (i: c: lib.nameValuePair c i) columns);
+          };
+        }
+      ];
+    };
+
   row = title: {
     type = "row";
     inherit title;
@@ -506,6 +540,43 @@ in {
       ] {})
       (timeseries "SMTP connections (per hour)" [(t ''sum(increase(postfix_smtpd_connects_total[1h]))'' "connects")] {})
       (timeseries "SASL failures (per hour)" [(t ''sum(increase(postfix_smtpd_sasl_authentication_failures_total[1h]))'' "failures")] {})
+    ];
+  };
+
+  "Services/jellyfin" = dashboard {
+    uid = "clanarchy-jellyfin";
+    title = "Jellyfin";
+    tags = ["jellyfin" "media"];
+    panels = [
+      (stat "API" [(t ''jellyfin_up'' "up")] {
+        thresholds = [
+          {
+            color = "red";
+            value = null;
+          }
+          {
+            color = "green";
+            value = 1;
+          }
+        ];
+      })
+      (stat "Playing now" [(t ''count(jellyfin_now_playing{paused="false"}) or vector(0)'' "playing")] {})
+      (stat "Transcoding now" [(t ''count(jellyfin_now_playing{play_method="Transcode"}) or vector(0)'' "transcodes")] {})
+      (stat "Movies" [(t ''jellyfin_library_items{type="movie"}'' "movies")] {})
+      (stat "Series" [(t ''jellyfin_library_items{type="series"}'' "series")] {})
+      (stat "Episodes" [(t ''jellyfin_library_items{type="episode"}'' "episodes")] {})
+      (table "Now playing" ''jellyfin_now_playing'' ["user" "title" "type" "client" "device" "play_method" "hw" "paused"] {
+        w = 24;
+        h = 7;
+      })
+      (timeseries "Streams by user" [(t ''count by (user) (jellyfin_now_playing{paused="false"})'' "{{user}}")] {stack = true;})
+      (timeseries "Streams by play method" [(t ''count by (play_method) (jellyfin_now_playing)'' "{{play_method}}")] {stack = true;})
+      # One sample per scrape (60 s), so samples / 60 is hours.
+      (bargauge "Hours watched, 7 days" [(t ''sum by (user) (count_over_time(jellyfin_now_playing{paused="false"}[7d])) / 60'' "{{user}}")] {
+        unit = "h";
+        decimals = 1;
+      })
+      (timeseries "Transcode bitrate" [(t ''sum(jellyfin_stream_bitrate_bytes_per_second) * 8 or vector(0)'' "bitrate")] {unit = "bps";})
     ];
   };
 

@@ -161,6 +161,24 @@ in {
   # any drm device already present, our rule runs, symlink appears, settle
   # returns immediately.  On a normal boot the trigger is a no-op (the
   # symlink already exists) and the whole service completes in <100 ms.
+  # A Jellyfin API key for @clanarchy/monitoring's `jellyfin-api` job (what is
+  # playing, how, and how big the library is — Jellyfin's own /metrics says
+  # none of that). PROMPTED, like tubesync-jellyfin: the key is made in
+  # Jellyfin's own UI (Dashboard → API Keys → +), so it exists before the
+  # deploy that asks for it. Staged into the monitoring container by
+  # monitoring-secrets; this container never reads it.
+  clan.core.vars.generators.jellyfin-metrics = {
+    files."api-key".secret = true;
+    prompts."api-key" = {
+      description = "Jellyfin API key for the monitoring dashboard (Jellyfin → Dashboard → API Keys → +, name it \"prometheus\")";
+      type = "hidden";
+    };
+    runtimeInputs = [pkgs.coreutils];
+    script = ''
+      tr -d '[:space:]' < "$prompts/api-key" > "$out/api-key"
+    '';
+  };
+
   systemd.services.jellyfin-igpu-render-symlink = {
     description = "Ensure /dev/jellyfin-igpu-render exists for container@jellyfin";
     wantedBy = ["container@jellyfin.service"];
