@@ -58,6 +58,8 @@
     flavour = "mouse";
     display.scale = 1.0;
   };
+  clanarchy.desktop.greeter.enable = true;
+  # No clanarchy.desktop.gamescope: no gaming on this machine.
 
   # Hand big compiles to ernst.  biene had no builder at all until now, and
   # the cost showed: deploying it from a 2026-06 nixpkgs meant compiling

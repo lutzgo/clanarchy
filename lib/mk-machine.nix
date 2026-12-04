@@ -88,10 +88,13 @@
       ../modules/desktop/single-password-boot.nix
       ../modules/networking/skynet-dns-nm.nix
       ../modules/apps
-      # The desktop and the people. Each declares `clanarchy.desktop.umbriel`
-      # / `clanarchy.users.<name>` and guards its body on it, so importing
+      # The desktop, its greeter, Steam, and the people. Each declares its
+      # `clanarchy.desktop.*` / `clanarchy.users.<name>` option and guards
+      # its body on it, so importing
       # them headful-wide is inert until the machine's configuration.nix
       # enables them.
+      ../modules/desktop/greeter.nix
+      ../modules/desktop/gamescope.nix
       ../modules/desktop/umbriel.nix
       ../modules/users/lgo.nix
       ../modules/users/sabine.nix

@@ -161,15 +161,14 @@
   # is packaged separately here.
   clanarchy.apps.emulation.switch.enable = true;
 
-  # Machine-agnostic gaming bits (Steam + Proton-GE).
-  # Jovian / Deck-hardware wiring lives in jovian.nix and deck.nix.
-  clanarchy.gaming = {
+  # Steam + Proton-GE and deck's persisted ~/.steam
+  # (modules/desktop/gamescope.nix). Gaming Mode itself is Jovian's
+  # (jovian.nix), and the library on @games is wired in deck.nix.
+  clanarchy.desktop.gamescope = {
     enable = true;
-    user = "deck";
-    # persistenceDirectories keeps its default ([ ".steam" ]): birte's home
-    # is rolled back like the rest of the fleet, so the Steam runtime
-    # bootstrap genuinely needs declaring.  The remaining per-user paths are
-    # listed in deck.nix.
+    users = ["deck"];
+    libraryRoot = null;
+    session.enable = false;
   };
 
   system.stateVersion = "25.11";

@@ -83,8 +83,15 @@
   # panel.
   imports = [../../modules/desktop/look-lgo.nix];
 
-  # The desktop: Umbriel, keyboard-driven (modules/desktop/umbriel.nix).
+  # The desktop: Umbriel, keyboard-driven (modules/desktop/umbriel.nix), the
+  # greeter, and a Steam (gamescope) session beside it; the library is on
+  # the @games subvolume, /games/lgo.
   clanarchy.desktop.umbriel.enable = true;
+  clanarchy.desktop.greeter.enable = true;
+  clanarchy.desktop.gamescope = {
+    enable = true;
+    users = ["lgo"];
+  };
   clanarchy.desktop.umbriel.gaps = 10;
 
   # 2-in-1: auto-rotation, touchscreen edge swipes and the on-screen keyboard

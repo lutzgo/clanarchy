@@ -417,6 +417,16 @@
         sys.exit(main())
   '';
 in {
+  options.clanarchy.gaming.user = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    example = "go";
+    description = ''
+      The user whose Steam library receives `shortcuts` (its shortcuts.vdf is
+      merged as this user). Null: no shortcuts are managed.
+    '';
+  };
+
   options.clanarchy.gaming.shortcuts = lib.mkOption {
     type = lib.types.listOf shortcutType;
     default = [];
@@ -458,7 +468,10 @@ in {
     example = ["Kodi"];
   };
 
-  config = lib.mkIf (cfg.enable && (cfg.shortcuts != [] || cfg.removedShortcuts != [])) {
+  # Steam comes from modules/desktop/gamescope.nix, which imports this file.
+  config = lib.mkIf (config.clanarchy.desktop.gamescope.enable
+    && cfg.user != null
+    && (cfg.shortcuts != [] || cfg.removedShortcuts != [])) {
     assertions = [
       {
         assertion = lib.all (n: !(lib.elem n (map (s: s.name) cfg.shortcuts))) cfg.removedShortcuts;

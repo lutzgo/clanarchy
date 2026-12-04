@@ -55,8 +55,7 @@
       ".config" # Umbriel / Noctalia / HM config, gamescope + Steam client settings
       ".local/share" # Steam client data (the library itself is symlinked out, below)
       ".local/state" # systemd user state
-      # ".steam" is contributed by modules/gaming-common.nix via
-      # clanarchy.gaming.persistenceDirectories — not repeated here.
+      # ".steam" is contributed by clanarchy.desktop.gamescope (below).
       ".cache" # shader caches — re-derivable, but recompiling them on
       # every boot is exactly the stutter this box exists to avoid
     ];
@@ -319,6 +318,8 @@
   # the wallpaper module are imported in flake.nix.)
   imports = [
     ../../modules/roles/htpc.nix
+    ../../modules/desktop/greeter.nix
+    ../../modules/desktop/gamescope.nix
     ../../modules/desktop/umbriel.nix
     ../../modules/desktop/look-lgo.nix
     # The Immich add-on's API key, held outside Kodi (it leaked into logs).
@@ -332,8 +333,15 @@
   # stays exactly as it was.
   boot.loader.systemd-boot.consoleMode = "keep";
 
-  systemd.tmpfiles.rules = [
-    "d /srv/games/go 0700 go users - -"
-    "L+ /home/go/.local/share/Steam - - - - /srv/games/go"
-  ];
+  # The greeter and Steam the couch switcher runs (modules/desktop/).
+  # The library goes to zdata/games: /srv/games/go, linked to
+  # ~/.local/share/Steam. A mirrored 960 GB system pool is the wrong place for
+  # hundreds of GB of games, and zdata/games exists for exactly this (see
+  # machines/ernst/disko.nix, "future Steam library").
+  clanarchy.desktop.greeter.enable = true;
+  clanarchy.desktop.gamescope = {
+    enable = true;
+    users = ["go"];
+    libraryRoot = "/srv/games";
+  };
 }

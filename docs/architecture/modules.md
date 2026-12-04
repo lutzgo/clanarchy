@@ -75,7 +75,9 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `themes/palettes.nix` | The theme registry — one data entry per known-good theme |
 | `themes/default.nix` | Declares `clanarchy.theme` as an enum over those keys and applies it |
 | `wallpapers/nix-anarchy.nix` | Per-workspace nix-anarchy SVG wallpapers, recoloured to the active palette |
-| `desktop/desktop-common.nix` | Shared NixOS bits for the Noctalia desktop: noctalia-greeter (`clanarchy.desktop.greeter`), pipewire, fonts, NetworkManager |
+| `desktop/desktop-common.nix` | Shared NixOS bits for the Umbriel/Noctalia desktop: pipewire, fonts, NetworkManager, polkit |
+| `desktop/greeter.nix` | `clanarchy.desktop.greeter.enable`: noctalia-greeter under greetd, its persisted state, accounts-daemon. Every headful machine but birte (Jovian's Gaming Mode is built on SDDM) |
+| `desktop/gamescope.nix` | `clanarchy.desktop.gamescope`: Steam + Proton-GE for its `users`, their `.steam` persisted, each library at `<libraryRoot>/<user>` linked to `~/.local/share/Steam`, and (`session.enable`) the nixpkgs gamescope Steam session — a "Steam" entry at the greeter, with a `steamos-session-select` that ends it back to the greeter. miralda, jens, ernst (couch arm), birte (Steam only; Jovian owns its session) |
 | `desktop/noctalia-hm.nix` | Shared HM: Noctalia settings, starship, swayidle, packages, activation hooks |
 | `desktop/foot-hm.nix` | Shared HM: foot terminal (Stylix-themed) |
 | `desktop/umbriel.nix` | Umbriel: options (flavour keyboard/mouse/touch, look, autostarts), portals (incl. the uinput RemoteDesktop backend), gnome-keyring, fprintd, V4L2 loopback. No UWSM — `start-umbriel` runs the session as systemd user units |
@@ -112,7 +114,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `virtualisation.nix` | libvirt / qemu / podman shared setup |
 | `caldav-sync.nix` | CalDAV sync helpers |
 | `immich-upload.nix` | A watched darktable export folder pushed to Immich. Inert until enabled |
-| `gaming-shortcuts.nix` | `clanarchy.gaming.shortcuts`: declarative non-Steam entries merged into Steam's binary `shortcuts.vdf`, matching on name and leaving hand-added entries alone |
+| `gaming-shortcuts.nix` | `clanarchy.gaming.{user,shortcuts}` (imported by `desktop/gamescope.nix`): declarative non-Steam entries merged into Steam's binary `shortcuts.vdf`, matching on name and leaving hand-added entries alone |
 | `observability/zfs-ntfy.nix` | ZFS event notifications to ntfy |
 
 ## `service-modules/` — clan services
