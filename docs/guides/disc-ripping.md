@@ -13,7 +13,7 @@ With a queue entry:
 
 | Queued with | Next disc becomes | Lands in | Served by |
 |---|---|---|---|
-| `disc-rip audiobook start "Author" "Title"` | Opus 64 kbit/s per track, every CD until `finish` | `/srv/audiobooks/library/Author/Title/` | Audiobookshelf |
+| `disc-rip audiobook start "Author" "Title"` | Opus 64 kbit/s per track, every CD until the last disc (or `finish`) | `/srv/audiobooks/library/Author/Title/` | Audiobookshelf |
 | … `--kinder` | same | `/srv/audiobooks/kinder/Author/Title/` | Audiobookshelf (Kinder) |
 | `disc-rip movie next "Title (Year)"` | main feature, lossless MKV | `/srv/media/library/movies/Title (Year)/Title (Year).mkv` | Jellyfin, Radarr |
 | `disc-rip series start "Show (Year)"` | every episode, every DVD/BD until `finish` | `/srv/media/library/tvshows/Show (Year)/Season 01/Show (Year) - S01E01.mkv` … | Jellyfin, Sonarr |
@@ -59,8 +59,17 @@ move it under `/srv/media/staging/music/<Artist>/<Album>/`. The next
 ```bash
 disc-rip audiobook start "Rufus Beck" "Harry Potter und der Stein der Weisen"
 # insert CD 1 … wait for "Audiobook CD01 done" … insert CD 2 … and so on
-disc-rip audiobook finish
+# after the last CD: "Audiobook finished" — nothing more to type
 ```
+
+- **It finishes by itself after the last disc** — when MusicBrainz knows the
+  release, the CD just ripped is its last disc ("2 of 2"), and the session
+  holds at least that many discs. A one-CD Hörspiel is therefore done as soon
+  as it is ripped. Otherwise (no MusicBrainz match, an MP3 CD) the
+  notification says "Insert the next disc, or: disc-rip audiobook finish",
+  and `finish` is still how the book is closed.
+- **`--manual`** on `start` switches that off, for a book MusicBrainz lists as
+  several separate releases (each "1 of 1"): then only `finish` closes it.
 
 - **While a session is open, every CD is the next disc of that book**, music
   CD or not. Close it with `finish` or `abort` before ripping music.
@@ -71,6 +80,13 @@ disc-rip audiobook finish
 - `finish` flattens the discs into `CD01 - 01 - Title.opus` … and keeps the
   first disc's cover as `cover.jpg`. It then moves the book into the library
   in one rename, so Audiobookshelf never sees half a book.
+- **Covers:** the Cover Art Archive often has none for a Hörspiel, or only a
+  small one. `book-cover` (`machines/ernst/book-cover.py`) keeps a square
+  cover of at least 600 px and otherwise takes the book's cover from the
+  iTunes store, at 3000 px — only when the title *and* a word of the author
+  match. To fix covers already in a library:
+  `book-cover --sweep /srv/audiobooks/library` lists the books with none
+  (no image beside the audio, none embedded), `--apply` fetches them.
 - Ripped discs wait in `/srv/audiobooks/.disc-rip/`, outside both libraries.
   `abort` leaves them there.
 

@@ -58,8 +58,10 @@ the queue below; with nothing queued:
   DVD / BD  → main feature, lossless MKV → /srv/media/ingest/disc/video/
 
 Audiobooks (Audiobookshelf):
-  disc-rip audiobook start "Author" "Title" [--kinder]
-                               every CD inserted now is the next disc of it
+  disc-rip audiobook start "Author" "Title" [--kinder] [--manual]
+                               every CD inserted now is the next disc of it;
+                               finishes by itself after the last disc
+                               MusicBrainz knows of (--manual: never)
   disc-rip audiobook finish    move the book into the library
   disc-rip audiobook abort     forget the session (keeps ripped files)
 
@@ -306,14 +308,74 @@ rip_audiobook() {
     [ -n "$(ls -A "$dir/$cdn")" ] || die "no audio files on the data disc"
   fi
 
-  local f
+  # MusicBrainz's place of this disc in its release ("disc 2 of 3"), read
+  # before retag overwrites `disc` with the session's own count.
+  local f mb_disc="" mb_total=""
+  for f in "$dir/$cdn"/*; do
+    case "$f" in *.jpg|*.png) continue ;; esac
+    mb_disc=$(mb_tag "$f" disc); mb_total=$(mb_tag "$f" totaldiscs)
+    break
+  done
   for f in "$dir/$cdn"/*; do
     case "$f" in *.jpg|*.png) continue ;; esac
     retag "$f" "$n"
   done
   sed -i "s/^discs=.*/discs=$n/" "$s"
   record "audiobook  $cdn  $AB_AUTHOR — $AB_TITLE"
-  notify "Audiobook $cdn done" "$AB_AUTHOR — $AB_TITLE. Insert the next disc, or: disc-rip audiobook finish" books,white_check_mark
+
+  # The last disc of the release, and at least as many discs in the session
+  # as the release has: nothing is left to insert, so close the book.  Both
+  # conditions, so a box ripped out of order does not close at its last disc.
+  if [ "$(kv "$s" manual)" != 1 ] && [[ $mb_total =~ ^[0-9]+$ ]] && [[ $mb_disc =~ ^[0-9]+$ ]] \
+     && [ "$mb_disc" -eq "$mb_total" ] && [ "$n" -ge "$mb_total" ]; then
+    local dest
+    dest=$(ab_finish)
+    notify "Audiobook finished" "$AB_AUTHOR — $AB_TITLE: MusicBrainz lists $mb_total disc(s), all ripped. In Audiobookshelf after its next scan: $dest" books,white_check_mark
+  else
+    notify "Audiobook $cdn done" "$AB_AUTHOR — $AB_TITLE. Insert the next disc, or: disc-rip audiobook finish" books,white_check_mark
+  fi
+}
+
+# One tag of an audio file, from either the container or the stream (Opus
+# keeps cyanrip's tags on the stream); empty when absent.
+mb_tag() {
+  ffprobe -v error -show_entries "format_tags=$2:stream_tags=$2" -of default=nw=1:nk=1 "$1" 2>/dev/null \
+    | sed -n 's#/.*##; /^[0-9][0-9]*$/{p;q}'
+}
+
+# Move the open session's book into its library, and close the session.
+# Prints the destination.  Called by `audiobook finish` and by rip_audiobook
+# after the last disc (from inside disc-rip@, hence no is-active check here).
+ab_finish() {
+  local s=$STATE/audiobook author title lib stage n dest
+  author=$(kv "$s" author); title=$(kv "$s" title); lib=$(kv "$s" lib)
+  stage=$(kv "$s" stage); n=$(kv "$s" discs)
+  [ "$n" -gt 0 ] || die "no disc ripped yet"
+  dest="$ABS_ROOT/$lib/$(safe "$author")/$(safe "$title")"
+  [ -e "$dest" ] && die "$dest exists"
+  # Flat: "CD01 - 01 - Title.opus".  Audiobookshelf orders by the disc and
+  # track tags, the names make the order obvious to a person too.
+  local d f cover=""
+  for d in "$stage"/CD*; do
+    for f in "$d"/*; do
+      case "$f" in
+        *.jpg|*.png) [ -z "$cover" ] && cover=$f ;;
+        *) mv "$f" "$stage/$(basename "$d") - $(basename "$f")" ;;
+      esac
+    done
+  done
+  [ -n "$cover" ] && mv "$cover" "$stage/cover.${cover##*.}"
+  find "$stage" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
+  # The Cover Art Archive often has no cover for a Hörspiel, or a small one:
+  # book-cover keeps a square one >= 600 px and otherwise finds the book on
+  # iTunes.  Before the move, so Audiobookshelf's first scan sees it.
+  book-cover "$stage" "$author" "$title" >&2 || true
+  install -d -m 2770 -g media "$(dirname "$dest")"
+  mv -T "$stage" "$dest"   # same dataset (zdata/audiobooks): a rename
+  chgrp -R media "$dest"; find "$dest" -type f -exec chmod 0660 {} +
+  rm -f "$s"
+  record "audiobook  finished  $dest ($n discs)"
+  printf '%s\n' "$dest"
 }
 
 audiobook_cmd() {
@@ -321,45 +383,35 @@ audiobook_cmd() {
   case "${1:-}" in
     start)
       shift
-      [ $# -ge 2 ] || die 'usage: disc-rip audiobook start "Author" "Title" [--kinder]'
+      [ $# -ge 2 ] || die 'usage: disc-rip audiobook start "Author" "Title" [--kinder] [--manual]'
       [ -f "$s" ] && die "a session is open ($(kv "$s" author) — $(kv "$s" title)); finish or abort it first"
-      local author=$1 title=$2 lib=library
-      [ "${3:-}" = --kinder ] && lib=kinder
+      local author=$1 title=$2 lib=library manual=0 opt
+      shift 2
+      for opt in "$@"; do
+        case "$opt" in
+          --kinder) lib=kinder ;;
+          --manual) manual=1 ;;
+          *) die "unknown option '$opt' (expected --kinder, --manual)" ;;
+        esac
+      done
       local stage
       stage="$ABS_STAGE/$(safe "$author") - $(safe "$title")"
       [ -e "$ABS_ROOT/$lib/$(safe "$author")/$(safe "$title")" ] && die "already in the $lib library"
       dirs
       install -d -m 2770 -g media "$stage"
-      printf 'author=%s\ntitle=%s\nlib=%s\nstage=%s\ndiscs=0\n' "$author" "$title" "$lib" "$stage" > "$s"
-      echo "Session open: $author — $title → $lib.  Insert CD 1."
+      printf 'author=%s\ntitle=%s\nlib=%s\nstage=%s\ndiscs=0\nmanual=%s\n' "$author" "$title" "$lib" "$stage" "$manual" > "$s"
+      if [ "$manual" = 1 ]; then
+        echo "Session open: $author — $title → $lib.  Insert CD 1; close it with: disc-rip audiobook finish"
+      else
+        echo "Session open: $author — $title → $lib.  Insert CD 1.  It finishes by itself after the last disc MusicBrainz knows of; otherwise: disc-rip audiobook finish"
+      fi
       ;;
     finish)
       [ -f "$s" ] || die "no audiobook session open"
-      local author title lib stage n dest
-      author=$(kv "$s" author); title=$(kv "$s" title); lib=$(kv "$s" lib)
-      stage=$(kv "$s" stage); n=$(kv "$s" discs)
-      [ "$n" -gt 0 ] || die "no disc ripped yet"
       systemctl is-active -q disc-rip@sr0.service && die "a disc is still being ripped"
-      dest="$ABS_ROOT/$lib/$(safe "$author")/$(safe "$title")"
-      [ -e "$dest" ] && die "$dest exists"
-      # Flat: "CD01 - 01 - Title.opus".  Audiobookshelf orders by the disc and
-      # track tags, the names make the order obvious to a person too.
-      local d f cover=""
-      for d in "$stage"/CD*; do
-        for f in "$d"/*; do
-          case "$f" in
-            *.jpg|*.png) [ -z "$cover" ] && cover=$f ;;
-            *) mv "$f" "$stage/$(basename "$d") - $(basename "$f")" ;;
-          esac
-        done
-      done
-      [ -n "$cover" ] && mv "$cover" "$stage/cover.${cover##*.}"
-      find "$stage" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
-      install -d -m 2770 -g media "$(dirname "$dest")"
-      mv -T "$stage" "$dest"   # same dataset (zdata/audiobooks): a rename
-      chgrp -R media "$dest"; find "$dest" -type f -exec chmod 0660 {} +
-      rm -f "$s"
-      record "audiobook  finished  $dest ($n discs)"
+      local n dest
+      n=$(kv "$s" discs)
+      dest=$(ab_finish)
       echo "$dest — $n disc(s).  Audiobookshelf picks it up on its next scan."
       ;;
     abort)

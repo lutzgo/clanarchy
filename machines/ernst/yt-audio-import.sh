@@ -239,8 +239,26 @@ case "${1-}" in
 esac
 
 install -d -m 0750 "$STATE/tmp" "$STATE/cache"
+stamp="$STATE/tmp/.run-start"
+touch "$stamp"
 run_inbox
 run_books
+
+# A book's cover is the first video's thumbnail: 16:9 or 4:3, the square art
+# inside bars.  book-cover swaps it for the shop's cover when author and title
+# match one, and crops it to the art otherwise.  Only folders this run wrote
+# a cover into (-cnewer: the move into the library sets ctime), so a cover
+# fixed by hand is never touched again.
+for lib in audiobooks kinder; do
+  root=$(lib_dir "$lib")
+  [ -d "$root" ] || continue
+  find "$root" -mindepth 3 -maxdepth 3 -name cover.jpg -cnewer "$stamp" -print0 |
+    while IFS= read -r -d '' c; do
+      d=$(dirname "$c")
+      book-cover "$d" "$(basename "$(dirname "$d")")" "$(basename "$d")" || true
+    done
+done
+rm -f "$stamp"
 
 # A book's 2nd..nth thumbnail cannot be moved (cover.jpg exists, by design)
 # and stays behind in the temp tree; MoveFiles also leaves the directories.
