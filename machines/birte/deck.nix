@@ -54,8 +54,7 @@
   # machine in the fleet (modules/btrfs-impermanence.nix blanks @root and
   # @home).  Only what is declared here survives, so HM state, desktop
   # dotfiles and the Steam client's own data must be listed explicitly.
-  # `.steam` is contributed separately by modules/gaming-common.nix via
-  # clanarchy.gaming.persistenceDirectories.
+  # `.steam` is contributed separately by modules/desktop/gamescope.nix.
   environment.persistence."/persist".users.deck = {
     directories = [
       ".config" # app config, HM-managed dotfiles

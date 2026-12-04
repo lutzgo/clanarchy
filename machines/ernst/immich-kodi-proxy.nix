@@ -4,7 +4,7 @@
 #
 # ── WHY, MEASURED 2026-11-07 ────────────────────────────────────────────────
 #
-#   The Immich add-on (modules/roles/pkgs/immich-kodi.nix) authenticates the
+#   The Immich add-on (modules/desktop/kodi/immich-kodi.nix) authenticates the
 #   only way Kodi lets a plugin attach a header to a URL it hands back: a
 #   `|x-api-key=<key>` suffix on every thumbnail, original and video URL.
 #   Kodi treats that suffix as part of the path, so the key was written to:

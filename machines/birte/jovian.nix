@@ -14,7 +14,7 @@
 # The desktop itself (Umbriel, Noctalia, pipewire, fonts) is
 # clanarchy.desktop.umbriel, enabled in configuration.nix as on jens and
 # miralda. SDDM is Jovian's.
-# `programs.steam` + Proton-GE come from modules/gaming-common.nix.
+# `programs.steam` + Proton-GE come from modules/desktop/gamescope.nix.
 #
 {
   jovian = {
@@ -54,9 +54,8 @@
 
   # Jovian owns the display manager on this machine: SDDM, auto-logging
   # `deck` into gamescope and back into whatever "Switch to Desktop" picked.
-  # The desktop role's noctalia-greeter (modules/desktop/desktop-common.nix)
-  # would be a second display manager fighting it for the seat.
-  clanarchy.desktop.greeter = "none";
+  # So birte is the one headful machine that does NOT enable
+  # clanarchy.desktop.greeter (modules/desktop/greeter.nix).
 
   # Every Jovian package below is reached through `pkgs.jovianPackages.*`, not
   # `pkgs.*`.  Jovian moved its whole package set into a `makeScope` namespace

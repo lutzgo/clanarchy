@@ -55,8 +55,7 @@
       ".config" # Umbriel / Noctalia / HM config, gamescope + Steam client settings
       ".local/share" # Steam client data (the library itself is symlinked out, below)
       ".local/state" # systemd user state
-      # ".steam" is contributed by modules/gaming-common.nix via
-      # clanarchy.gaming.persistenceDirectories — not repeated here.
+      # ".steam" is contributed by clanarchy.desktop.gamescope (below).
       ".cache" # shader caches — re-derivable, but recompiling them on
       # every boot is exactly the stutter this box exists to avoid
     ];
@@ -64,9 +63,11 @@
 
   # ── THE LIVING-ROOM AUDIO CHAIN, and the settings it forces ──────────────
   #
-  # Declared here rather than in modules/roles/htpc.nix because every value
-  # below is a fact about ONE set of cables. The role owns the mechanism
-  # (mediaClient.audioProfile, mediaClient.guiSettings); this owns the answer.
+  # Declared here rather than in the modules because every value below is a
+  # fact about ONE set of cables. The modules own the mechanism
+  # (clanarchy.roles.htpc.display.audioProfile, clanarchy.desktop.kodi.guiSettings);
+  # this owns the answer. The two are one unit: the profile renames the sink
+  # the settings name.
   #
   #   ernst dGPU HDMI ──> FeinTech AX211 audio extractor ──> LG TV  (HDMI 2.1,
   #                              │                                  4K120 path)
@@ -101,11 +102,13 @@
   # sink reports AC3/E-AC3/TrueHD only, so DTS decodes to 7.1 LPCM instead —
   # which the soundbar takes happily. Hence dtspassthrough stays off; turning
   # it on would claim a path that does not exist.
-  clanarchy.roles.htpc.mediaClient = {
-    # Without this the sink comes up stereo and Kodi reports "No passthrough
-    # capabilities" — no Atmos, no bitstreaming, and no error to explain it.
-    audioProfile = "output:hdmi-surround71-extra3";
+  # Without this the sink comes up stereo and Kodi reports "No passthrough
+  # capabilities" — no Atmos, no bitstreaming, and no error to explain it.
+  clanarchy.roles.htpc.display.audioProfile = "output:hdmi-surround71-extra3";
 
+  clanarchy.desktop.kodi = {
+    enable = true;
+    user = "go";
     guiSettings = let
       # Exactly as Kodi stores it: the PipeWire node name, "|", the display
       # name. Both halves must match a device Kodi enumerated, and the
@@ -303,7 +306,7 @@
     # in Services -> Control, which is runtime state this cannot set.
     # Reachability from the phone's VLAN is the UDM-Pro's business, the
     # same as it was for Jellyfin.
-    mediaClient.remoteControl.enable = true;
+    # → clanarchy.desktop.kodi.remoteControl.enable, below.
 
     # Plasma Bigscreen: the second media mode beside Kodi, run natively
     # on the host (modules/desktop/plasma-bigscreen.nix). It was an
@@ -319,6 +322,9 @@
   # the wallpaper module are imported in flake.nix.)
   imports = [
     ../../modules/roles/htpc.nix
+    ../../modules/desktop/greeter.nix
+    ../../modules/desktop/gamescope.nix
+    ../../modules/desktop/kodi.nix
     ../../modules/desktop/umbriel.nix
     ../../modules/desktop/look-lgo.nix
     # The Immich add-on's API key, held outside Kodi (it leaked into logs).
@@ -332,8 +338,17 @@
   # stays exactly as it was.
   boot.loader.systemd-boot.consoleMode = "keep";
 
-  systemd.tmpfiles.rules = [
-    "d /srv/games/go 0700 go users - -"
-    "L+ /home/go/.local/share/Steam - - - - /srv/games/go"
-  ];
+  # The greeter and Steam the couch switcher runs (modules/desktop/).
+  # The library goes to zdata/games: /srv/games/go, linked to
+  # ~/.local/share/Steam. A mirrored 960 GB system pool is the wrong place for
+  # hundreds of GB of games, and zdata/games exists for exactly this (see
+  # machines/ernst/disko.nix, "future Steam library").
+  clanarchy.desktop.kodi.remoteControl.enable = true;
+
+  clanarchy.desktop.greeter.enable = true;
+  clanarchy.desktop.gamescope = {
+    enable = true;
+    users = ["go"];
+    libraryRoot = "/srv/games";
+  };
 }

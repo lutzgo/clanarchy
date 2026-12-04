@@ -45,8 +45,15 @@
   # modules/desktop/look-lgo.nix.
   imports = [../../modules/desktop/look-lgo.nix];
 
-  # The desktop: Umbriel, keyboard-driven (modules/desktop/umbriel.nix).
+  # The desktop: Umbriel, keyboard-driven (modules/desktop/umbriel.nix), the
+  # greeter, and a Steam (gamescope) session beside it; the library is on
+  # the @games subvolume, /games/lgo.
   clanarchy.desktop.umbriel.enable = true;
+  clanarchy.desktop.greeter.enable = true;
+  clanarchy.desktop.gamescope = {
+    enable = true;
+    users = ["lgo"];
+  };
 
   # ZSA Voyager: udev rules for Oryx / Keymapp, plus Keymapp itself.
   # Oryx's *browser* features (live training, web flashing) need WebHID, which

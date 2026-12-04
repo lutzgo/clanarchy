@@ -6,8 +6,8 @@ per-machine feature list: module args, the shared imports from
 
 | Machine | Hardware | Root | Desktop | Notes |
 |---|---|---|---|---|
-| `miralda` | Framework 13 AMD | btrfs + impermanence, LUKS | Umbriel (keyboard) + noctalia-greeter | lgo's daily driver. YubiKey PIV for age. Gruvbox Light Hard — the only light palette in the fleet. |
-| `jens` | Framework 12 Intel, convertible | btrfs + impermanence, LUKS | Umbriel (keyboard) + noctalia-greeter | Deliberately the same machine as miralda from the user's side. Differences are hardware (Intel, 1920×1200, `clanarchy.hardware.convertible.enable`) and the palette (Selenized Black). No local model — Intel iGPU, so ROCm does not apply. |
+| `miralda` | Framework 13 AMD | btrfs + impermanence, LUKS | Umbriel (keyboard) + noctalia-greeter + Steam (gamescope) session | lgo's daily driver. YubiKey PIV for age. Gruvbox Light Hard — the only light palette in the fleet. |
+| `jens` | Framework 12 Intel, convertible | btrfs + impermanence, LUKS | Umbriel (keyboard) + noctalia-greeter + Steam (gamescope) session | Deliberately the same machine as miralda from the user's side. Differences are hardware (Intel, 1920×1200, `clanarchy.hardware.convertible.enable`) and the palette (Selenized Black). No local model — Intel iGPU, so ROCm does not apply. |
 | `biene` | Lenovo laptop | ZFS + impermanence, unencrypted | Umbriel (mouse) + noctalia-greeter + Noctalia | Sabine's machine. Lid close → power off, by preference. |
 | `birte` | Steam Deck OLED (Galileo) | btrfs + impermanence, unencrypted | Jovian Steam Gaming Mode; Umbriel (touch) + Noctalia via SDDM | btrfs because Jovian's Valve kernel must not be gated by out-of-tree OpenZFS. The only machine in the fleet that hibernates, for the same reason. |
 | `ernst` | AM5 / X870E homelab | ZFS + impermanence; mirrored encrypted `zroot` + raidz1 encrypted `zdata` | headless, plus an HTPC session on the TV | NAS + VM host + GPU compute. Two machine-type roles: `server` and `htpc`. ~20 containerised services. |

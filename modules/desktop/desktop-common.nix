@@ -9,19 +9,6 @@
 }: {
   imports = [../icon-theme.nix];
 
-  options.clanarchy.desktop.greeter = lib.mkOption {
-    type = lib.types.enum ["noctalia" "none"];
-    default = "noctalia";
-    description = ''
-      The greeter. "noctalia" is noctalia-greeter under greetd: its own small
-      compositor, appearance synced from the user's Noctalia shell (and so
-      from Stylix) — see modules/desktop/noctalia-hm.nix. "none" leaves the
-      display manager to something else (birte: Jovian's SDDM).
-
-      regreet was the fleet greeter until 2026-12.
-    '';
-  };
-
   options.clanarchy.desktop.networkManagerOwnsLinks = lib.mkOption {
     type = lib.types.bool;
     default = true;
@@ -37,50 +24,6 @@
 
   # Inert until a machine enables Umbriel (modules/desktop/umbriel.nix).
   config = lib.mkIf config.clanarchy.desktop.umbriel.enable {
-    # Persist the greeter's state so it remembers the last session across
-    # reboots (root rolls back): sync.toml (last session and the appearance
-    # Noctalia syncs). Its greeter.toml is a Nix store link the module
-    # recreates on every boot.
-    environment.persistence."/persist".directories =
-      lib.mkIf (config.clanarchy.desktop.greeter == "noctalia") ["/var/lib/noctalia-greeter"];
-
-    # ── noctalia-greeter ──────────────────────────────────────────────────
-    # greeter.toml is DECLARATIVE ("UI and Sync never write this", per the
-    # binary): keyboard, cursor and auth come from here. Colours, wallpaper,
-    # theme mode and font are NOT set here — the user's Noctalia shell syncs
-    # them into sync.toml whenever they change (shell.greeter_sync.auto_sync
-    # in noctalia-hm.nix), so the greeter follows Stylix through Noctalia
-    # rather than through a second, hand-written palette mapping.
-    # passwordlessSyncUsers lets that sync run without a polkit prompt; the
-    # machine names its users.
-    services.displayManager.noctalia-greeter = lib.mkIf (config.clanarchy.desktop.greeter == "noctalia") {
-      enable = true;
-      settings = {
-        keyboard =
-          {inherit (config.clanarchy.locale.keyboard) layout;}
-          // lib.optionalAttrs (config.clanarchy.locale.keyboard.variant != null) {
-            inherit (config.clanarchy.locale.keyboard) variant;
-          }
-          // lib.optionalAttrs (config.clanarchy.locale.keyboard.options != null) {
-            inherit (config.clanarchy.locale.keyboard) options;
-          };
-        # An empty submit is how a fingerprint login starts (as on regreet).
-        auth.allow_empty_password = config.services.fprintd.enable;
-        # Scale before the first sync, too. Without it the greeter picked its
-        # own (too large on jens' 186-PPI panel) until Noctalia had synced
-        # `[output] scales` into sync.toml. greeter.toml wins over sync.toml,
-        # so this is the value from then on as well.
-        output.scale = config.clanarchy.display.scale;
-      };
-      # Every desktop user's Noctalia syncs its look (and last session) to the
-      # greeter, without a polkit prompt.
-      passwordlessSyncUsers =
-        lib.attrNames (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
-      cursorTheme = lib.mkIf (config ? stylix && config.stylix.cursor != null) {
-        inherit (config.stylix.cursor) name package;
-      };
-    };
-
     # polkit — session management, the network and power widgets.
     security.polkit.enable = true;
 
@@ -148,15 +91,16 @@
       pulse.enable = true;
     };
 
+    # accounts-daemon — user enumeration (org.freedesktop.Accounts): Noctalia's
+    # user avatar here; the greeter's user list in greeter.nix, which also
+    # enables it.
+    services.accounts-daemon.enable = true;
+
     # UPower — required by Noctalia battery widget
     services.upower.enable = true;
 
     # udisks2 — required by Noctalia USB drive manager (D-Bus device detection + auto-mount)
     services.udisks2.enable = true;
-
-    # accounts-daemon — user enumeration (org.freedesktop.Accounts) for the
-    # greeter's user list and avatars.
-    services.accounts-daemon.enable = true;
 
     # ── VPN.  Mullvad is gone as of 2026-09-07; IVPN runs through NetworkManager
     #
