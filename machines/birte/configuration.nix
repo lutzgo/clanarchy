@@ -25,6 +25,14 @@
   # (noctalia-hm.nix, `lgoLayout`). birte used to have its own Catppuccin
   # Mocha theme in machines/birte/stylix.nix.
   imports = [../../modules/desktop/look-lgo.nix];
+
+  # The "Switch to Desktop" session behind Jovian's Gaming Mode
+  # (machines/birte/jovian.nix): Umbriel's touch flavour, every window
+  # full-screen.
+  clanarchy.desktop.umbriel = {
+    enable = true;
+    flavour = "touch";
+  };
   clanarchy.theme = "rose-pine";
   clanarchy.wallpapers.nixAnarchy.users = ["deck"];
 

@@ -85,7 +85,8 @@ in {
 
     input.pointerSpeed = lib.mkOption {
       type = lib.types.float;
-      default = 0.0;
+      # 0.4, as the niri and labwc roles had — the feel every machine has.
+      default = 0.4;
       description = "Touchpad and mouse sensitivity, -1.0 to 1.0 (libinput's acceleration speed). 0.0 is libinput's neutral baseline.";
     };
 

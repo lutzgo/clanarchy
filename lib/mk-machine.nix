@@ -88,6 +88,14 @@
       ../modules/desktop/single-password-boot.nix
       ../modules/networking/skynet-dns-nm.nix
       ../modules/apps
+      # The desktop and the people. Each declares `clanarchy.desktop.umbriel`
+      # / `clanarchy.users.<name>` and guards its body on it, so importing
+      # them headful-wide is inert until the machine's configuration.nix
+      # enables them.
+      ../modules/desktop/umbriel.nix
+      ../modules/users/lgo.nix
+      ../modules/users/sabine.nix
+      ../modules/users/sgo.nix
       # M22. The darktable end of the photo pipeline: a watched export folder
       # pushed to Immich on ernst. Imported here and INERT until enabled, the
       # same shape as hardware/convertible.nix in commonBase — it declares

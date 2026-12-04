@@ -82,6 +82,9 @@
   # ernst's TV desktop). Gaps are this machine's own: smaller, for the 12"
   # panel.
   imports = [../../modules/desktop/look-lgo.nix];
+
+  # The desktop: Umbriel, keyboard-driven (modules/desktop/umbriel.nix).
+  clanarchy.desktop.umbriel.enable = true;
   clanarchy.desktop.umbriel.gaps = 10;
 
   # 2-in-1: auto-rotation, touchscreen edge swipes and the on-screen keyboard

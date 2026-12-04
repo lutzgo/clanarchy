@@ -33,8 +33,6 @@
     # Other clans can consume these by adding clanarchy as a flake input and
     # referencing module.input = "clanarchy".
     modules."@clanarchy/machine-type" = import ./service-modules/machine-type.nix;
-    modules."@clanarchy/desktop" = import ./service-modules/desktop.nix;
-    modules."@clanarchy/users" = import ./service-modules/users.nix;
     modules."@clanarchy/software" = import ./service-modules/software.nix;
     modules."@clanarchy/local-ai" = import ./service-modules/local-ai.nix;
     modules."@clanarchy/monitoring" = import ./service-modules/monitoring.nix;
@@ -52,10 +50,9 @@
 
     inventory.instances = {
       # ── Machine archetypes ─────────────────────────────────────────────────
-      # Each machine is assigned to a hardware/role archetype.  Most machines
-      # take exactly one; ernst takes two — it stays a headless server (SSH
-      # hardening, GC, store optimisation) and additionally gains the couch
-      # HTPC stack.  The roles are composed, not exclusive.
+      # Each machine is assigned to a hardware/role archetype. The desktop,
+      # the couch stack (ernst, birte) and the users are not roles: they are
+      # modules enabled in each machine's configuration.nix.
       machine-type = {
         module.input = "self";
         module.name = "@clanarchy/machine-type";
@@ -64,167 +61,6 @@
         roles.laptop.machines.biene = {}; # no Framework hardware
         roles.laptop.machines.birte = {}; # Steam Deck OLED — battery-backed handheld
         roles.server.machines.ernst = {};
-        # ernst doubles as the living-room machine: boots into Kodi on the TV
-        # and switches to Steam Big Picture, Bigscreen or the Umbriel desktop at runtime.
-        # ZFS throughout — the gaming arm is the stock nixpkgs
-        # gamescope session, not Jovian (see modules/roles/htpc.nix for why
-        # that distinction holds).
-        roles.htpc.machines.ernst.settings = {
-          user = "go";
-          # The living room watches more than it plays, so the machine should
-          # come up in the media client rather than in Steam. Gaming is one
-          # `clanarchy-session-select gamescope` away, and Kodi's own Exit
-          # lands there too (see the kodi arm in modules/roles/htpc.nix).
-          defaultSession = "kodi";
-          # Autologin on: this is a TV appliance and should behave like one —
-          # power on, land in the session, no keyboard required.
-          #
-          # This was previously off, on the reasoning that ernst fronts the NAS
-          # array and physical access should meet a login prompt.  That trade
-          # is being made deliberately, and it is narrower than it looks: `go`
-          # is not in `wheel`, and roles/server.nix sets
-          # `security.sudo.execWheelOnly`, so the couch session cannot sudo at
-          # all.  The array is reachable from it only as far as the filesystem
-          # permissions allow, which is the same exposure a logged-in `go`
-          # already had — autologin changes who can *start* that session, not
-          # what it can do.
-          #
-          # What it does mean: anyone with physical access to the living room
-          # gets that session.  If ernst ever grows a couch-reachable path to
-          # something privileged, revisit this first.
-          autologin.enable = true;
-
-          # The TV hangs off the dGPU (Navi 31 / RX 7900 XTX at 0000:03:00.0,
-          # card1-HDMI-A-1).  The iGPU at 0000:7b:00.0 stays reserved for the
-          # GL.iNet Comet KVM on card0-HDMI-A-2, which is why the GPU is pinned
-          # by PCI address rather than left to the compositor's own choice:
-          # card numbering is *inverted* here (the dGPU is card1) and can flip
-          # on a kernel bump, which would put the session on the KVM's head and
-          # take the compute card away from ROCm.
-          #
-          # The same dGPU is the ROCm card (see roles.ollama below), AND THAT
-          # IS A CONFLICT.  This comment used to say it was not:
-          #
-          #   "A session and ROCm workloads share a GPU without trouble —
-          #    compute goes through the render node, KMS through the card
-          #    node — so this is a note for future readers rather than a
-          #    conflict."
-          #
-          # The sentence is true about DEVICE NODES and irrelevant, because
-          # the two do not compete for nodes.  They compete for VRAM, and
-          # VRAM is finite in a way the node argument never addressed.
-          #
-          # MEASURED on ernst 2026-10-09, when it stopped being theoretical:
-          # llama-swap loaded a model sized against an IDLE card, the session
-          # could no longer pin a framebuffer, and gamescope answered ENOMEM
-          # by calling abort() — nine times in eleven minutes, each one
-          # relogged in by SDDM, until the model's idle ttl expired and ended
-          # it with nobody having intervened.  Kernel, every time:
-          #
-          #   amdgpu: [drm] *ERROR* Not enough memory for command submission!
-          #   [drm:amdgpu_dm_plane_helper_prepare_fb] *ERROR* Failed to pin
-          #     framebuffer with error -12
-          #
-          # What keeps them apart now is TWO things, neither of which is this
-          # comment: a VRAM reserve the evaluator enforces (`vram.reserveMiB`
-          # under roles.inference) and `gpu.preempt.units` below.  There was a
-          # third — a 503 gate on karakeep's leg — and it was REMOVED three
-          # days after it landed, because it never saved the bookmark it was
-          # meant to save.  See
-          # docs/incidents/ernst-card1-vram-starvation-2026-10-09.md and the
-          # note on `systemd.services.llama-swap` in local-ai.nix.
-          #
-          # Naming it here also makes the session wait for the TV to be awake
-          # before starting a compositor on that card; a TV that is off reads
-          # as `disconnected`, and gamescope answers a card with no connected
-          # output by segfaulting.  See modules/roles/htpc.nix.
-          display.gpuPciAddress = "0000:03:00.0";
-
-          # Hand the card back at the one moment the session is about to need
-          # it.  Not while a session merely exists — this machine autologins
-          # into one at boot and holds it all day, so that would mean never
-          # running inference at all.
-          gpu.preempt.units = ["llama-swap.service"];
-          gpu.gamingHold.units = ["llama-swap.service"];
-
-          # Demote rather than relogin a dying session forever.
-          #
-          # `kodi` first because it is measured cheaper, not because it is
-          # preferred: 326 MiB of VRAM against Big Picture's ~1350, so it is
-          # the mode most likely to survive whatever just exhausted the card
-          # — and it is the one a person on the sofa can drive with a remote.
-          # `desktop` (Umbriel) after it, as the last rung that still draws
-          # something.
-          crashLoop = {
-            enable = true;
-            fallbackChain = ["kodi" "desktop"];
-          };
-
-          # The living-room set is an HDR LG, and the couch use case is
-          # watching films rather than only playing games: without this the
-          # gamescope session is SDR, so Jellyfin's HDR material has to be
-          # tone-mapped to SDR on the server — a 4K Dolby Vision transcode
-          # that ernst's iGPU manages at barely realtime (0.87x measured
-          # 2026-09-04). HDR output is what lets the client direct-play it
-          # instead, which costs the server nothing at all.
-          display.hdr.enable = true;
-
-          # Phone remote (Kore) for the couch, since the TV remote cannot
-          # reach Kodi: no CEC adapter is fitted, and CEC over the GPU's HDMI
-          # does not exist on consumer cards.
-          #
-          # This opens a full control surface — browse, play, shut the machine
-          # down — on the box that fronts the array, so it is only half the
-          # job: Kodi's own web server must be given a username and password
-          # in Services -> Control, which is runtime state this cannot set.
-          # Reachability from the phone's VLAN is the UDM-Pro's business, the
-          # same as it was for Jellyfin.
-          mediaClient.remoteControl.enable = true;
-
-          # Plasma Bigscreen: the second media mode beside Kodi, run natively
-          # on the host (modules/desktop/plasma-bigscreen.nix). It was an
-          # nspawn container until 2026-12 and never showed a picture there —
-          # a container has no seat for KWin; the history is in
-          # docs/guides/htpc-bigscreen.md. As a plain session it worked on
-          # jens, remote input included (compositor trial, 2026-12-02).
-          bigscreen.enable = true;
-        };
-      };
-
-      # ── Desktop environments ───────────────────────────────────────────────
-      # Each machine is assigned to exactly one desktop role.
-      # The service imports only the relevant desktop module for that machine.
-      desktop = {
-        module.input = "self";
-        module.name = "@clanarchy/desktop";
-        # Umbriel everywhere since 2026-12 (it replaced niri and labwc); the
-        # flavour says how a machine is driven — modules/desktop/umbriel.nix.
-        #
-        # miralda, jens: keyboard — scrolling columns, niri's binds.
-        roles.umbriel.machines.miralda = {};
-        roles.umbriel.machines.jens = {};
-        # biene: mouse — floating windows opening maximized, title bars, a
-        # dock. 1366×768 panel at native scale: 1.25 would shrink the usable
-        # space to 1093×614.
-        roles.umbriel.machines.biene.settings = {
-          flavour = "mouse";
-          display.scale = 1.0;
-        };
-        # birte: touch — the "Switch to Desktop" session behind Jovian's
-        # Gaming Mode (machines/birte/jovian.nix), every window full-screen.
-        # The panel is portrait 800×1280; its rotation is in
-        # machines/birte/configuration.nix.
-        roles.umbriel.machines.birte.settings.flavour = "touch";
-      };
-
-      # ── Users ───────────────────────────────────────────────────────────────
-      # admin is imported directly in flake.nix (sets system-wide HM options).
-      users = {
-        module.input = "self";
-        module.name = "@clanarchy/users";
-        roles.lgo.machines.miralda = {};
-        roles.lgo.machines.jens = {};
-        roles.sabine.machines.biene = {};
       };
 
       # ── SSH baseline ────────────────────────────────────────────────────────

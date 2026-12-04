@@ -559,7 +559,6 @@
           [(mkModuleArgs {})]
           ++ commonHeadful
           ++ [
-            ./modules/users/sgo.nix
             # Palette is selected by name in machines/miralda/configuration.nix
             # (clanarchy.theme); see modules/themes/palettes.nix for the registry.
             ./modules/themes

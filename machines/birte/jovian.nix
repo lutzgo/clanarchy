@@ -11,8 +11,9 @@
 #   power on → SDDM auto-logs `deck` → gamescope-session → Steam Big Picture
 #   "Switch to Desktop" → SDDM → Umbriel (touch flavour) + Noctalia
 #
-# The desktop itself (Umbriel, Noctalia, pipewire, fonts) is the inventory
-# `desktop` service's umbriel role, as on jens and miralda. SDDM is Jovian's.
+# The desktop itself (Umbriel, Noctalia, pipewire, fonts) is
+# clanarchy.desktop.umbriel, enabled in configuration.nix as on jens and
+# miralda. SDDM is Jovian's.
 # `programs.steam` + Proton-GE come from modules/gaming-common.nix.
 #
 {
