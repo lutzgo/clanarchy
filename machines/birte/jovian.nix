@@ -28,9 +28,9 @@
       autoStart = true; # boot straight into Gaming Mode
       user = "deck"; # Jovian provisions the `deck` user
 
-      # "Switch to Desktop" lands in Umbriel — umbriel.desktop, the session
-      # programs.umbriel registers (modules/desktop/umbriel.nix). Until
-      # 2026-12 this was niri through UWSM (niri-uwsm).
+      # "Switch to Desktop" lands in Plasma Bigscreen, KDE's TV shell
+      # (modules/desktop/plasma-bigscreen.nix) — the same desktop ernst's TV
+      # opens. Until 2026-12 it was Umbriel, and before that niri.
       #
       # steamos-manager accepts any session FILE it can find under
       # $XDG_DATA_DIRS/wayland-sessions (session.rs, valid_desktop_sessions;
@@ -38,9 +38,11 @@
       # display manager are not on that path by themselves — see
       # environment.systemPackages below.
       #
-      # This was Plasma, and before that Plasma Bigscreen, whose controller
-      # input died in xdg-desktop-portal 1.22.1 (see docs/history.md).
-      desktopSession = "umbriel";
+      # Bigscreen was birte's Desktop Mode once before, and was dropped when
+      # controller input died in xdg-desktop-portal 1.22.1. Back since
+      # 2026-12 on a newer portal; the controller is the first thing to check
+      # after a deploy.
+      desktopSession = "plasma-bigscreen-wayland";
     };
 
     # Decky Loader — plugin manager for the Steam overlay.
@@ -105,13 +107,12 @@
   #
   # SteamOS ships a "Return to Gaming Mode" desktop shortcut; Jovian does not.
   # On a Deck with no keyboard attached a terminal is no way out, so this
-  # entry — found by Noctalia's launcher — is the way back to Steam without
-  # SSH.
+  # entry — in Bigscreen's app list — is the way back to Steam without SSH.
   environment.systemPackages = [
     # Every registered session's .desktop file, on $XDG_DATA_DIRS — which is
     # where steamos-manager looks for valid desktop sessions (see
     # jovian.steam.desktopSession above). services.displayManager.sessionPackages
-    # (where programs.umbriel registers umbriel.desktop) only reaches SDDM's
+    # (where plasma-bigscreen-wayland.desktop is registered) only reaches SDDM's
     # own SessionDir, so without this jovian-setup-desktop-session fails with
     # "Invalid desktop session …" on every boot (seen with niri-uwsm.desktop).
     config.services.displayManager.sessionData.desktops
@@ -153,6 +154,17 @@
           exec ${pkgs.jovianPackages.holo-session-selection}/bin/holo-session-select "$arg"
           ;;
       esac
+    '')
+
+    # Argument-free front ends for Kodi's Favourites ("Desktop", "Gaming
+    # Mode" — clanarchy.desktop.kodi.favourites in configuration.nix): Kodi's
+    # System.Exec takes one string and splits arguments its own way. Same
+    # names as ernst's, which end in the couch switcher instead.
+    (pkgs.writeShellScriptBin "clanarchy-switch-to-desktop" ''
+      exec /run/current-system/sw/bin/steamos-session-select desktop
+    '')
+    (pkgs.writeShellScriptBin "clanarchy-switch-to-gaming" ''
+      exec /run/current-system/sw/bin/steamos-session-select gamescope
     '')
   ];
 }

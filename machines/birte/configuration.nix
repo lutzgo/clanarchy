@@ -1,4 +1,8 @@
-{config, ...}: {
+{
+  config,
+  pkgs,
+  ...
+}: {
   networking.hostName = "birte";
   # Regenerate if cloning: head -c4 /dev/urandom | od -A none -t x4 | tr -d ' '
   networking.hostId = "fe39bcd8";
@@ -19,28 +23,40 @@
   clanarchy.hardware.cpu = "amd"; # Van Gogh APU (Zen 2 + RDNA 2 iGPU)
   clanarchy.users.admin.enable = true;
 
-  # deck's Desktop Mode is lgo's desktop: his palette, wallpapers and look
-  # (modules/themes, modules/wallpapers/nix-anarchy.nix,
-  # modules/desktop/look-lgo.nix); his bar comes with the deck account
-  # (noctalia-hm.nix, `lgoLayout`). birte used to have its own Catppuccin
-  # Mocha theme in machines/birte/stylix.nix.
-  imports = [../../modules/desktop/look-lgo.nix];
-
   # The "Switch to Desktop" session behind Jovian's Gaming Mode
-  # (machines/birte/jovian.nix): Umbriel's touch flavour, every window
-  # full-screen.
-  clanarchy.desktop.umbriel = {
+  # (machines/birte/jovian.nix) is Plasma Bigscreen, KDE's TV shell — the
+  # desktop ernst's TV opens too. Until 2026-12 it was Umbriel's touch
+  # flavour. No lock on resume: deck's password exists only as a hash.
+  clanarchy.desktop.plasmaBigscreen = {
     enable = true;
-    flavour = "touch";
+    lockOnResume = false;
   };
   clanarchy.theme = "rose-pine";
-  clanarchy.wallpapers.nixAnarchy.users = ["deck"];
 
-  # Stylix's KDE HM target, off for `admin` only: it builds a
-  # writeShellApplication whose `username=admin` preamble line ShellCheck
-  # rejects as SC2209 (`admin` is a command name it knows; `deck` is not).
-  # Moved here from the retired machines/birte/stylix.nix.
-  home-manager.users.admin.stylix.targets.kde.enable = false;
+  # Kodi, the same client as on ernst, as a WINDOW: inside Jovian's gamescope
+  # (a Steam library entry) and inside Bigscreen. The library itself is on
+  # ernst (Jellyfin, Navidrome, Tvheadend, Immich), reached over the overlay.
+  clanarchy.desktop.kodi = {
+    enable = true;
+    user = "deck";
+    windowing = "wayland";
+    steamShortcut.enable = true;
+    # Switches in Kodi's Favourites, through Jovian's steamos-session-select
+    # (wrapped in jovian.nix: Kodi's System.Exec takes one argument-free
+    # command).
+    favourites = {
+      "Desktop" = {
+        command = "/run/current-system/sw/bin/clanarchy-switch-to-desktop";
+        thumb = "${pkgs.kdePackages.plasma-bigscreen}/share/plasma/look-and-feel/org.kde.plasma.bigscreen/contents/previews/splash.png";
+      };
+      "Gaming Mode" = {
+        command = "/run/current-system/sw/bin/clanarchy-switch-to-gaming";
+        thumb = "${pkgs.steam-unwrapped}/share/icons/hicolor/256x256/apps/steam.png";
+      };
+    };
+  };
+  # Whose Steam library gets the Kodi entry (modules/gaming-shortcuts.nix).
+  clanarchy.gaming.user = "deck";
 
   # The Voyager, when it is plugged into the Deck: Vial and the ZSA udev rules
   # it needs to reach the keyboard. Keymapp stays on miralda and jens — Vial
@@ -50,27 +66,6 @@
     keymapp.enable = false;
     vial.enable = true;
   };
-
-  # Touch-first: the on-screen keyboard (bar button, 2-finger swipe up from
-  # the bottom edge) beside the touch flavour's edge swipes, since Desktop
-  # Mode has no keyboard and Steam's controller-as-mouse only runs inside
-  # Steam. NO auto-rotation: the Deck has no accelerometer the kernel exposes
-  # — its only IIO devices are the ltrf216a light sensor.
-  clanarchy.hardware.convertible = {
-    enable = true;
-    autoRotate.enable = false;
-  };
-
-  # The panel is natively PORTRAIT (800×1280 in /sys/class/drm/…-eDP-1/modes)
-  # and the kernel reports it through the DRM "panel orientation" property —
-  # `Right Side Up` on birte (drm_info). niri applied that by itself, which is
-  # why no transform was set here before (stacking a 270 on top of niri's own
-  # correction turned the desktop 90° clockwise, 2026-11-04). Umbriel is
-  # wlroots-based and, like sway, does not read the property, so the
-  # correction every wlroots Deck config carries goes back in: 270.
-  # UNVERIFIED on the hardware at the time of writing — if the desktop comes
-  # up on its side, the other quarter turn ("90") is the fix.
-  clanarchy.desktop.umbriel.outputs."eDP-1".transform = "270";
 
   # Hand big compiles to ernst.  birte is the machine the remote-builder
   # module's own header was written about — its Valve kernel is rebuilt from

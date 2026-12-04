@@ -1706,18 +1706,19 @@
         roles.chromium.machines.jens.settings.user = "lgo";
         roles.chrome.machines.jens.settings.user = "lgo";
         roles.edge.machines.jens = {};
-        # browsers — deck, in birte's Desktop Mode.  Gaming Mode has Steam's
-        # own built-in browser; these are for the KDE session behind
-        # "Switch to Desktop".  Chromium carries the same hardened flags and
-        # managed policies as the laptops (the overlay in lib/overlays.nix
+        # browsers — deck, in birte's Desktop Mode (Plasma Bigscreen, whose
+        # app list shows them).  Gaming Mode has Steam's own built-in
+        # browser; these are for the session behind "Switch to Desktop".
+        # Chromium carries the same hardened flags and managed policies as
+        # the laptops (the overlay in lib/overlays.nix
         # now reaches unstable too), and Chrome is here for the same reason
         # it is anywhere — DRM and SSO that Chromium refuses.
         roles.chromium.machines.birte.settings.user = "deck";
         roles.chrome.machines.birte.settings.user = "deck";
-        # browsers — go, on ernst's TV desktop: Chromium only, pinned on its
-        # dock like deck's (modules/desktop/couch-hm.nix). Same hardened build
-        # and managed policies; no Chrome — ernst's unfree allowance is a
-        # Steam-only predicate (modules/roles/htpc.nix) and stays that way.
+        # browsers — go, on ernst's TV desktop (Plasma Bigscreen's app list):
+        # Chromium only. Same hardened build and managed policies; no Chrome —
+        # ernst's unfree allowance is a Steam-only predicate
+        # (modules/roles/htpc.nix) and stays that way.
         roles.chromium.machines.ernst.settings.user = "go";
         # browsers — sabine
         roles.librewolf.machines.biene.settings.user = "sabine";

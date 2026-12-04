@@ -16,7 +16,7 @@
 #   3. Persists the paths that must survive ZFS rollback so HM activation,
 #      desktop settings, and Steam library entries stick.
 #   4. Attaches a Home Manager config whose only current purpose is to
-#      opt into Stylix's HM auto-enable, so the Umbriel desktop and other
+#      opt into Stylix's HM auto-enable, so Plasma Bigscreen and other
 #      HM-managed apps pick up the base16 palette (rose-pine, modules/themes).
 #
 {
@@ -183,19 +183,13 @@
 
   # Home Manager for `deck`. Stylix's HM auto-enable is the default when the
   # HM integration imports it (modules/themes at the NixOS level); autoEnable
-  # covers the GTK, Qt, cursor, font and Noctalia targets based on the
-  # active base16 scheme.
+  # covers the GTK, Qt, KDE, cursor and font targets based on the active
+  # base16 scheme.
   home-manager.users.deck = {
     config,
     lib,
-    osConfig,
     ...
   }: {
-    # The couch profile shared with ernst's go: visible dock, no KeePassXC or
-    # Nextcloud. lgo's bar and look come via `lgoLayout` in noctalia-hm.nix
-    # and modules/desktop/look-lgo.nix.
-    imports = [../../modules/desktop/couch-hm.nix];
-
     home.username = "deck";
     home.homeDirectory = "/home/deck";
     home.stateVersion = "25.11";
@@ -227,9 +221,8 @@
     # Plasma writes it again at the next session start regardless.  It is the
     # remedy HM's own error message suggests.
     #
-    # Plasma is gone from birte since the move to niri (now Umbriel), so nothing rewrites
-    # the file any more. Kept anyway: overwriting a generated file costs
-    # nothing, and the `.bak` trap above takes the whole profile down.
+    # Plasma left birte for niri and then Umbriel, and came back as Bigscreen
+    # (2026-12) — so this is live again.
     #
     # The key is the ABSOLUTE path, not ".gtkrc-2.0" — HM's gtk2 module
     # declares it as `home.file.${cfg2.configLocation}` and configLocation
@@ -243,25 +236,5 @@
     #     - In `machines/birte/deck.nix': true
     #     - In `home-manager/modules/misc/gtk/gtk2.nix': false
     home.file."${config.home.homeDirectory}/.gtkrc-2.0".force = lib.mkForce true;
-
-    # No screen lock. The Deck has no keyboard attached in Desktop Mode, and
-    # the deck password only exists as a sha-512 hash in clan vars — nobody
-    # can look it up, so a lock screen here is a lockout, not a security
-    # boundary. Gaming Mode is the normal session and never locks anyway.
-    #
-    # Noctalia's swayidle (modules/desktop/noctalia-hm.nix) locks after five
-    # minutes and on every suspend; for deck only the monitor-off timeout is
-    # kept. (Under Plasma this was `kscreenlockerrc`.)
-    services.swayidle = {
-      events = lib.mkForce {};
-      timeouts = lib.mkForce [
-        {
-          timeout = 330;
-          # Absolute: swayidle's PATH has bash and little else.
-          command = "${osConfig.programs.umbriel.package}/bin/umbriel msg dpms-off";
-          resumeCommand = "${osConfig.programs.umbriel.package}/bin/umbriel msg dpms-on";
-        }
-      ];
-    };
   };
 }

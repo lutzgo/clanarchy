@@ -997,13 +997,6 @@ in {
     # ernst, so nothing would ever wake it (hit 2026-11-04).
     clanarchy.desktop.plasmaBigscreen.enable = true;
 
-    # Realtime scheduling for PipeWire, which carries the TV's audio (the
-    # sink, profile, headroom and quantum rules below). It came with the
-    # Umbriel desktop arm (desktop-common.nix) until 2026-12; without it
-    # PipeWire's data loop runs at normal priority, the regime the TrueHD
-    # dropouts of 2026-11 were measured in.
-    security.rtkit.enable = true;
-
     # Hand the couch session exactly one GPU: the TV's.
     #
     # Kodi's GBM backend has no device selection. It opens DRM cards in
