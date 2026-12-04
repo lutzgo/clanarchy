@@ -92,6 +92,26 @@ in {
   # disabled Home Manager's copy.
   imports = [
     ./foot-hm.nix # shared foot terminal config
+    # App icons tinted with the palette, everywhere Noctalia draws them. One
+    # global `shell.app_icon_colorize` until 5.6, which made it a per-component
+    # `colorize_icons`; these are exactly the keys its migration
+    # (src/config/config_migrations.cpp, migrateAppIconColorization) derives
+    # from the old toggle, so the look is unchanged and `noctalia config
+    # validate` is clean.
+    {
+      programs.noctalia.settings = {
+        dock.colorize_icons = true;
+        notification.colorize_icons = true;
+        audio.colorize_icons = true;
+        shell = {
+          launcher.colorize_icons = true;
+          window_switcher.colorize_icons = true;
+          screen_time_colorize_icons = true;
+          polkit_colorize_icons = true;
+        };
+        widget = lib.genAttrs ["workspaces" "taskbar" "tray" "active_window"] (_: {colorize_icons = true;});
+      };
+    }
   ];
 
   # Noctalia shell — configured declaratively via the noctalia HM module.
@@ -468,7 +488,6 @@ in {
           };
 
           shell = {
-            app_icon_colorize = true;
             password_style = "random";
             settings_window_translucent = true;
             launcher = {
