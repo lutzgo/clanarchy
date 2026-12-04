@@ -648,17 +648,14 @@
             ./machines/ernst/hardware-configuration.nix
             ./machines/ernst/networking.nix
             ./machines/ernst/htpc.nix
-            # Stylix and the fleet palette, for the TV's desktop arm: the
-            # htpc role runs the shared Umbriel + Noctalia desktop there, and its
-            # Home Manager modules are written against Stylix.  Here rather
-            # than in modules/roles/htpc.nix because the Stylix module comes
-            # from `inputs`, which cannot be used in `imports`.  ernst is
-            # otherwise headless, so this is NOT commonHeadful — none of the
-            # workstation apps come with it.
+            # Stylix and the fleet palette, for the TV's greeter (its cursor).
+            # Here rather than in machines/ernst/htpc.nix because the Stylix
+            # module comes from `inputs`, which cannot be used in `imports`.
+            # ernst is otherwise headless, so this is NOT commonHeadful —
+            # none of the workstation apps come with it.
             inputs.stylix.nixosModules.stylix
             ./modules/themes/default.nix
-            ./modules/wallpapers/nix-anarchy.nix
-            # clanarchy.display, which the shared desktop HM modules read.
+            # clanarchy.display, the greeter's output scale.
             # At its default scale (1.0) its only effect is
             # systemd-boot.consoleMode, which ernst pins back to what it was
             # (machines/ernst/htpc.nix).

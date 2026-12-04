@@ -83,8 +83,8 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `desktop/umbriel.nix` | Umbriel: options (flavour keyboard/mouse/touch, look, autostarts), portals (incl. the uinput RemoteDesktop backend), gnome-keyring, fprintd, V4L2 loopback. No UWSM — `start-umbriel` runs the session as systemd user units |
 | `desktop/umbriel-hm.nix` | Umbriel HM: the TOML config per flavour (validated at build time), Noctalia/KeePassXC units, autorotate, edge swipes (lisgd), touchpad swipes, umbriel-assist |
 | `desktop/umbriel/` | Stand-ins for what Umbriel/Noctalia lack (see `docs/guides/umbriel-wishlist.md`): `assist.py` (swipe-up dock reveal, adaptive tiling), `portal-uinput.py` (RemoteDesktop for Valent) |
-| `desktop/look-lgo.nix` | lgo's look (glow, blur, corners, opacity, base09 accent) for miralda, jens, birte, ernst |
-| `desktop/couch-hm.nix` | The couch accounts' (deck, go) dock and bar, no KeePassXC/Nextcloud |
+| `desktop/look-lgo.nix` | lgo's look (glow, blur, corners, opacity, base09 accent) for miralda, jens, birte |
+| `desktop/couch-hm.nix` | birte's deck account: dock and bar, no KeePassXC/Nextcloud |
 | `desktop/kodi.nix` + `desktop/kodi/` | `clanarchy.desktop.kodi`: Kodi (`windowing` gbm or wayland) with its add-ons (Jellyfin, YouTube, Tvheadend, MediathekView, Immich, Navidrome — the out-of-tree ones in `kodi/`), the settings it pins or repairs before every session start (guisettings, skin, joystick driver, favourites), `~/.kodi` persistence, phone-remote ports and its Steam entry. ernst |
 | `desktop/plasma-bigscreen.nix` | Plasma Bigscreen as a native session (ernst's second media mode): plasma6 without SDDM, the QML path, DrKonqi defused, Plasma env shed from other sessions |
 
@@ -94,7 +94,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 |------|---------|
 | `roles/laptop.nix` | fwupd, thermald (Intel), power-profiles-daemon, weekly GC, lid-switch handling. `hybridSleep` defaults on only for a btrfs root and asserts its three preconditions, so hibernation cannot be half-configured |
 | `roles/server.nix` | Headless baseline: no GUI packages, `execWheelOnly`, store optimisation |
-| `roles/htpc.nix` | `clanarchy.roles.htpc`, imported and enabled by `machines/ernst/htpc.nix`: a gamescope Steam session, Kodi, Plasma Bigscreen and the Umbriel desktop behind one wrapper session (greetd autologin), switched at runtime. Also arbitrates the TV's claim on a GPU shared with ROCm compute, and demotes a crash-looping session instead of letting the display manager relogin it forever |
+| `roles/htpc.nix` | `clanarchy.roles.htpc`, imported and enabled by `machines/ernst/htpc.nix`: the gamescope Steam session, Kodi and Plasma Bigscreen (the desktop) behind one wrapper session (greetd autologin), switched at runtime with the same mode words as Jovian on birte (`gamescope` / `desktop` / `kodi`). Also arbitrates the TV's claim on a GPU shared with ROCm compute, and demotes a crash-looping session instead of letting the display manager relogin it forever |
 | `roles/vm.nix`, `roles/rpi.nix` | VM guest tools; Raspberry Pi firmware (unused) |
 
 ### Users and apps

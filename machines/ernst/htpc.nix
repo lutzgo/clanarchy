@@ -52,7 +52,7 @@
   # Everything Gaming Mode needs to not re-onboard on every reboot:
   environment.persistence."/persist".users.go = {
     directories = [
-      ".config" # Umbriel / Noctalia / HM config, gamescope + Steam client settings
+      ".config" # Plasma Bigscreen, gamescope + Steam client settings
       ".local/share" # Steam client data (the library itself is symlinked out, below)
       ".local/state" # systemd user state
       # ".steam" is contributed by clanarchy.desktop.gamescope (below).
@@ -280,8 +280,8 @@
     # preferred: 326 MiB of VRAM against Big Picture's ~1350, so it is
     # the mode most likely to survive whatever just exhausted the card
     # — and it is the one a person on the sofa can drive with a remote.
-    # `desktop` (Umbriel) after it, as the last rung that still draws
-    # something.
+    # `desktop` (Plasma Bigscreen) after it, as the last rung that still
+    # draws something.
     crashLoop = {
       enable = true;
       fallbackChain = ["kodi" "desktop"];
@@ -307,33 +307,21 @@
     # Reachability from the phone's VLAN is the UDM-Pro's business, the
     # same as it was for Jellyfin.
     # → clanarchy.desktop.kodi.remoteControl.enable, below.
-
-    # Plasma Bigscreen: the second media mode beside Kodi, run natively
-    # on the host (modules/desktop/plasma-bigscreen.nix). It was an
-    # nspawn container until 2026-12 and never showed a picture there —
-    # a container has no seat for KWin; the history is in
-    # docs/guides/htpc-bigscreen.md. As a plain session it worked on
-    # jens, remote input included (compositor trial, 2026-12-02).
-    bigscreen.enable = true;
   };
 
-  # The TV's desktop is lgo's desktop: his palette, wallpapers and look.
-  # (Bar: the go account, `lgoLayout` in noctalia-hm.nix. Stylix, themes and
-  # the wallpaper module are imported in flake.nix.)
+  # Stylix and the palette (imported in flake.nix) still theme the greeter's
+  # cursor; the desktop itself is Plasma Bigscreen, which the role brings.
   imports = [
     ../../modules/roles/htpc.nix
     ../../modules/desktop/greeter.nix
     ../../modules/desktop/gamescope.nix
     ../../modules/desktop/kodi.nix
-    ../../modules/desktop/umbriel.nix
-    ../../modules/desktop/look-lgo.nix
     # The Immich add-on's API key, held outside Kodi (it leaked into logs).
     ./immich-kodi-proxy.nix
   ];
   clanarchy.theme = "rose-pine";
-  clanarchy.wallpapers.nixAnarchy.users = ["go"];
 
-  # modules/hardware/display.nix is imported for the desktop arm (flake.nix)
+  # modules/hardware/display.nix is imported for the greeter (flake.nix)
   # and would move this to "auto". ernst's boot console is a server's, and
   # stays exactly as it was.
   boot.loader.systemd-boot.consoleMode = "keep";
