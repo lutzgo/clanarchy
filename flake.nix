@@ -89,14 +89,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    noctalia = {
-      # v5.4.1 (2026-10-29), tag-pinned so a desktop shell does not move
-      # under three machines on an ordinary `nix flake update`. A native
-      # meson/C++ shell with Luau plugins; see docs/guides/noctalia-profiles.md.
-      url = "github:noctalia-dev/noctalia-shell/v5.4.1";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     zjstatus = {
       # v0.25.0, matched to zellij 0.45.1.  The condition the old pin named has
       # been MET, so the pin is gone rather than merely re-dated:

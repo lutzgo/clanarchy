@@ -609,27 +609,6 @@
         "url": "https://nixos.org/channels/nixos-unstable/nixexprs.tar.xz"
       }
     },
-    "noctalia": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1793300732,
-        "narHash": "sha256-j6EccQtLK45fYjA5uyUHXW8jxz0gYVxW2SE+pn5UA0Y=",
-        "owner": "noctalia-dev",
-        "repo": "noctalia-shell",
-        "rev": "815aebe1cfd79c9a18197441eea92f0b275035fc",
-        "type": "github"
-      },
-      "original": {
-        "owner": "noctalia-dev",
-        "ref": "v5.4.1",
-        "repo": "noctalia-shell",
-        "type": "github"
-      }
-    },
     "nur": {
       "inputs": {
         "flake-parts": "flake-parts_3",
@@ -709,7 +688,6 @@
         "jovian-nixos": "jovian-nixos",
         "microvm": "microvm",
         "nixpkgs": "nixpkgs",
-        "noctalia": "noctalia",
         "nur": "nur",
         "nvf": [
           "govim",
