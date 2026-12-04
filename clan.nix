@@ -1763,6 +1763,11 @@
           # by container name. See the option for the 2026-11-17 CWA deadlock
           # that was paged as a 64-hex unit name.
           exporters.podmanHealth = true;
+          # The SAS9305-16i in front of zdata. It overheated unseen on
+          # 2026-12-04 (106–112 °C, 98 fault resets); it has no hwmon sensor,
+          # so only storcli can read it. storcli is allowed as unfree in
+          # modules/roles/htpc.nix, which holds ernst's only unfree predicate.
+          exporters.hba = true;
           # Crash loops.  ernst is where processes crash unattended: the couch
           # session relaunches Kodi on its own, and the containers restart
           # their services, so a process can die repeatedly without any unit

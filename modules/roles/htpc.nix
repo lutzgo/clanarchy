@@ -2154,6 +2154,10 @@ in {
         # not merge with it.
         "makemkv"
 
+        # Not an HTPC package either: the monitoring service's `hba` exporter
+        # on ernst (reads the SAS HBA's temperature).
+        "storcli"
+
         # NO "osmc-skin" ENTRY. It was here for the CC-BY-NC-SA clause while
         # this role shipped that skin; the skin was removed 2026-09-07 (see
         # mediaClient.addons) and the exemption went with it. Do not re-add

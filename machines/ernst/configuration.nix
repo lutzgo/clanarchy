@@ -123,6 +123,16 @@
     "w /sys/module/zfs/parameters/zfs_arc_max - - - - ${toString (160 * 1024 * 1024 * 1024)}"
   ];
 
+  # A frozen ernst resets itself instead of hanging until someone notices.
+  # PID 1 pets the SP5100 TCO watchdog; a kernel freeze stops the petting and
+  # the chipset resets the board after this interval. It still stops at the
+  # zroot passphrase prompt afterwards (docs/guides/remote-unlock.md).
+  # See docs/incidents/ernst-freeze-hba-overheat-2026-12-04.md.
+  systemd.settings.Manager.RuntimeWatchdogSec = "2min";
+  # Loaded in stage 1 so /dev/watchdog0 exists when stage-2 PID 1 starts;
+  # udev otherwise loads it ~1 s after switch-root (measured 2026-12-04).
+  boot.initrd.kernelModules = ["sp5100_tco"];
+
   # ── mirroredBoots follow-up (currently commented out) ─────────────────────
   # The default bootloader wiring (modules/base.nix: boot.loader.systemd-boot.enable
   # + boot.loader.efi.canTouchEfiVariables) installs to a single ESP mounted at
