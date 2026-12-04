@@ -277,12 +277,23 @@ rip_audiobook() {
     # (measured: every title became "Unknown track"), so the book's own
     # album/author are written afterwards by retag.
     info=$(cyanrip -d "$DEV" -s "$CD_OFFSET" -I 2>&1 || true)
-    local args=(-d "$DEV" -s "$CD_OFFSET" -o opus -b 64 -G -D "$cdn" -F "{track} - {title}" -L "$cdn" -M "$cdn")
+    # FLAC, then Opus by ffmpeg: cyanrip 0.9.3.1's own Opus output fails on
+    # the first frame with FFmpeg 8+ ("Error encoding: Invalid argument",
+    # measured 2026-12-04 with -b 64, 96 and none), and cyanrip then
+    # segfaults writing out the tracks it never opened.
+    local args=(-d "$DEV" -s "$CD_OFFSET" -o flac -G -D "$cdn" -F "{track} - {title}" -L "$cdn" -M "$cdn")
     grep -q '^Found MusicBrainz release' <<< "$info" || args+=(-N -a "album=$AB_TITLE")
     install -d "$dir/.try"
     run_cyanrip "$dir/.try" "${args[@]}" || { rm -rf "$dir/.try"; die "cyanrip failed on $cdn"; }
     mv -T "$dir/.try/$cdn" "$dir/$cdn"; rm -rf "$dir/.try"
     stash_logs "$dir/$cdn"
+    local fl
+    for fl in "$dir/$cdn"/*.flac; do
+      ffmpeg -nostdin -loglevel error -y -i "$fl" -map 0:a -map_metadata 0 \
+        -c:a libopus -b:a 64k "${fl%.flac}.part.opus" || die "Opus encode failed: $fl"
+      mv -f "${fl%.flac}.part.opus" "${fl%.flac}.opus"
+      rm -f "$fl"
+    done
   else
     # An MP3/data CD: the files are already encoded — copy, do not transcode.
     local mnt
