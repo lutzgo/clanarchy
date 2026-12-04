@@ -83,8 +83,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `desktop/umbriel.nix` | Umbriel: options (flavour keyboard/mouse/touch, look, autostarts), portals (incl. the uinput RemoteDesktop backend), gnome-keyring, fprintd, V4L2 loopback. No UWSM — `start-umbriel` runs the session as systemd user units |
 | `desktop/umbriel-hm.nix` | Umbriel HM: the TOML config per flavour (validated at build time), Noctalia/KeePassXC units, autorotate, edge swipes (lisgd), touchpad swipes, umbriel-assist |
 | `desktop/umbriel/` | Stand-ins for what Umbriel/Noctalia lack (see `docs/guides/umbriel-wishlist.md`): `assist.py` (swipe-up dock reveal, adaptive tiling), `portal-uinput.py` (RemoteDesktop for Valent) |
-| `desktop/look-lgo.nix` | lgo's look (glow, blur, corners, opacity, base09 accent) for miralda, jens, birte |
-| `desktop/couch-hm.nix` | birte's deck account: dock and bar, no KeePassXC/Nextcloud |
+| `desktop/look-lgo.nix` | lgo's look (glow, blur, corners, opacity, base09 accent) for miralda and jens |
 | `desktop/kodi.nix` + `desktop/kodi/` | `clanarchy.desktop.kodi`: Kodi (`windowing` gbm or wayland) with its add-ons (Jellyfin, YouTube, Tvheadend, MediathekView, Immich, Navidrome — the out-of-tree ones in `kodi/`), the settings it pins or repairs before every session start (guisettings, skin, joystick driver, favourites), `~/.kodi` persistence, phone-remote ports and its Steam entry. ernst |
 | `desktop/plasma-bigscreen.nix` | Plasma Bigscreen as a native session (ernst's second media mode): plasma6 without SDDM, the QML path, DrKonqi defused, Plasma env shed from other sessions |
 

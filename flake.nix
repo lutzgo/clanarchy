@@ -626,11 +626,12 @@
             ./machines/birte/configuration.nix
             ./machines/birte/disko.nix
             ./machines/birte/jovian.nix
-            # lgo's palette and wallpapers, like jens and miralda: deck's
-            # Desktop Mode shares his desktop. (Was machines/birte/stylix.nix,
-            # Catppuccin Mocha and one recoloured logo.)
+            # Desktop Mode is Plasma Bigscreen, and Kodi runs in it and in
+            # Gaming Mode — the same two modules as ernst's TV.
+            ./modules/desktop/plasma-bigscreen.nix
+            ./modules/desktop/kodi.nix
+            # lgo's palette (Stylix themes Plasma and the Steam-side GTK apps).
             ./modules/themes
-            ./modules/wallpapers/nix-anarchy.nix
             ./machines/birte/deck.nix
             ./modules/retrodeck/romm-esde-bridge.nix
           ];

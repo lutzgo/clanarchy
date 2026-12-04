@@ -19,6 +19,72 @@
   ...
 }: let
   cfg = config.clanarchy.desktop.plasmaBigscreen;
+
+  # ── The Stylix palette as a KDE colour scheme ───────────────────────────────
+  # The same base16 → KDE role mapping Stylix's own KDE target uses
+  # (stylix modules/kde/hm.nix: colorscheme), written as kdeglobals groups.
+  # NOT that target itself: it also pins KDE.LookAndFeelPackage to its own
+  # (immutable) and runs plasma-apply-lookandfeel at every login, which would
+  # take Bigscreen's own look-and-feel — and with it the homescreen — away.
+  stylixColours = config ? stylix && config.stylix.enable;
+  c = config.lib.stylix.colors;
+  rgb = n: "${c."${n}-rgb-r"},${c."${n}-rgb-g"},${c."${n}-rgb-b"}";
+  kdeRoles = {
+    BackgroundNormal = rgb "base00";
+    BackgroundAlternate = rgb "base01";
+    DecorationFocus = rgb "base0D";
+    DecorationHover = rgb "base0D";
+    ForegroundNormal = rgb "base05";
+    ForegroundActive = rgb "base05";
+    ForegroundInactive = rgb "base05";
+    ForegroundLink = rgb "base05";
+    ForegroundVisited = rgb "base05";
+    ForegroundNegative = rgb "base08";
+    ForegroundNeutral = rgb "base0D";
+    ForegroundPositive = rgb "base0B";
+  };
+  colourEffect = {
+    ColorEffect = 0;
+    ColorAmount = 0;
+    ContrastEffect = 1;
+    ContrastAmount = 0.5;
+    IntensityEffect = 0;
+    IntensityAmount = 0;
+  };
+  colourScheme = {
+    General = {
+      ColorScheme = "Stylix";
+      Name = "Stylix";
+    };
+    "ColorEffects:Disabled" = colourEffect;
+    "ColorEffects:Inactive" = colourEffect;
+    "Colors:Window" = kdeRoles;
+    "Colors:View" = kdeRoles;
+    "Colors:Button" = kdeRoles;
+    "Colors:Tooltip" = kdeRoles;
+    "Colors:Complementary" = kdeRoles;
+    "Colors:Header" = kdeRoles;
+    "Colors:Selection" =
+      kdeRoles
+      // {
+        BackgroundNormal = rgb "base0D";
+        BackgroundAlternate = rgb "base0D";
+        ForegroundNormal = rgb "base00";
+        ForegroundActive = rgb "base00";
+        ForegroundInactive = rgb "base00";
+        ForegroundLink = rgb "base00";
+        ForegroundVisited = rgb "base00";
+      };
+    WM = {
+      activeBlend = rgb "base0A";
+      activeBackground = rgb "base00";
+      activeForeground = rgb "base05";
+      inactiveBlend = rgb "base03";
+      inactiveBackground = rgb "base00";
+      inactiveForeground = rgb "base05";
+    };
+  };
+  colourSchemeIni = lib.generators.toINI {} colourScheme;
   bigscreenQml = lib.makeSearchPath "lib/qt-6/qml" (with pkgs.kdePackages; [
     kdeconnect-kde
     plasma-nano
@@ -30,27 +96,52 @@
     plasma5support
   ]);
 in {
-  options.clanarchy.desktop.plasmaBigscreen.enable =
-    lib.mkEnableOption "Plasma Bigscreen as a session (plasma6, without SDDM)";
+  options.clanarchy.desktop.plasmaBigscreen = {
+    enable = lib.mkEnableOption "Plasma Bigscreen as a session (plasma6, without SDDM)";
+
+    lockOnResume = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Lock the screen when the machine resumes (Plasma's default). Off on
+        birte: the deck password exists only as a hash in clan vars, so a
+        lock screen there is a lockout, not a boundary.
+      '';
+    };
+  };
 
   config = lib.mkIf cfg.enable {
     services.desktopManager.plasma6.enable = true;
 
     # plasma-bigscreen-wayland sources plasma-bigscreen-common-env off PATH.
-    environment.systemPackages = [pkgs.kdePackages.plasma-bigscreen];
+    environment.systemPackages =
+      [pkgs.kdePackages.plasma-bigscreen]
+      ++ lib.optional stylixColours (pkgs.writeTextDir "share/color-schemes/Stylix.colors" colourSchemeIni);
     services.displayManager.sessionPackages = [pkgs.kdePackages.plasma-bigscreen];
 
-    # Stylix's KDE target for Home Manager turns on with plasma6, and for a
-    # user named `admin` it does not build: it generates a
-    # writeShellApplication whose `username=admin` preamble line ShellCheck
-    # rejects as SC2209 (`admin` is a command name it knows; `deck` and `go`
-    # are not). admin never logs into Plasma, so the target goes, for admin
-    # only. MEASURED: ernst's build failed on stylix-kde-apply-plasma-theme
-    # the moment Bigscreen became its desktop (2026-12-04), and birte carried
-    # the same line in its own config.
-    home-manager.users.admin = lib.mkIf ((config ? stylix) && config.clanarchy.users.admin.enable) {
-      stylix.targets.kde.enable = false;
-    };
+    # Realtime scheduling for PipeWire. It came with the Umbriel desktop
+    # (desktop-common.nix) on both couch machines until 2026-12, and plasma6
+    # does not bring it: without it PipeWire's data loop runs at normal
+    # priority — the regime ernst's TrueHD dropouts of 2026-11 were measured
+    # in, and where a handheld's audio crackles under load.
+    security.rtkit.enable = true;
+
+    # ── Colours: the Stylix palette, for every Plasma surface ─────────────────
+    # /etc/xdg/kdeglobals is every user's default, so Bigscreen, its apps and
+    # KWin's decorations follow the palette with no per-user setup (ernst's
+    # go has no Home Manager config at all). A scheme picked in System
+    # Settings still wins: it lands in ~/.config/kdeglobals. The same scheme
+    # is installed as "Stylix", so it can be picked back.
+    environment.etc."xdg/kdeglobals" = lib.mkIf stylixColours {text = colourSchemeIni;};
+    # (The "Stylix" scheme file is in environment.systemPackages above.)
+
+    # ...and Stylix's own KDE target off for every Home Manager user here, for
+    # the look-and-feel reason above. It had a second fault besides: for a user
+    # named `admin` it does not even build — its writeShellApplication's
+    # `username=admin` line fails ShellCheck SC2209 (MEASURED: ernst's build
+    # failed on stylix-kde-apply-plasma-theme the moment Bigscreen became its
+    # desktop, 2026-12-04; birte carried an admin-only fix for the same).
+    # (In the sharedModules list below.)
 
     # ── DrKonqi: a fork bomb on a couch machine ─────────────────────────────
     # nixpkgs' plasma6 module wires drkonqi-coredump-processor@ to EVERY
@@ -75,6 +166,7 @@ in {
     environment.etc."xdg/kscreenlockerrc".text = ''
       [Daemon]
       Autolock=false
+      LockOnResume=${lib.boolToString cfg.lockOnResume}
     '';
     environment.etc."xdg/powerdevilrc".text = ''
       [AC][Display]
@@ -131,49 +223,53 @@ in {
     # So every session that is NOT KDE removes those variables before
     # graphical-session.target (i.e. before XDG autostart, Nextcloud included)
     # and restores the user's own Qt values from Home Manager.
-    home-manager.sharedModules = [
-      ({
-        config,
-        lib,
-        pkgs,
-        ...
-      }: let
-        sc = "${pkgs.systemd}/bin/systemctl --user";
-        qt = lib.filterAttrs (n: _: lib.elem n ["QT_QPA_PLATFORMTHEME" "QT_STYLE_OVERRIDE"]) config.home.sessionVariables;
-        notKde = pkgs.writeShellScript "session-is-not-kde" ''
-          case "$(${sc} show-environment | ${pkgs.gnused}/bin/sed -n 's/^XDG_CURRENT_DESKTOP=//p')" in
-            *KDE*) exit 1 ;;
-            *) exit 0 ;;
-          esac
-        '';
-        cleanup = pkgs.writeShellScript "shed-plasma-env" ''
-          vars=$(${sc} show-environment | ${pkgs.gnugrep}/bin/grep -oE '^(KDE_[A-Z_]+|PLASMA_[A-Z_]+|QML_IMPORT_PATH)=' | ${pkgs.coreutils}/bin/tr -d '=')
-          if [ -n "$vars" ]; then
-            # shellcheck disable=SC2086
-            ${sc} unset-environment $vars
-            echo "removed: $vars"
-          fi
-          ${
-            if qt == {}
-            then "${sc} unset-environment QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE"
-            else "${sc} set-environment ${lib.concatStringsSep " " (lib.mapAttrsToList (n: v: "${n}=${toString v}") qt)}"
-          }
-        '';
-      in {
-        systemd.user.services.shed-plasma-env = {
-          Unit = {
-            Description = "Remove a previous Plasma session's environment (non-KDE sessions)";
-            Before = ["graphical-session.target"];
-            PartOf = ["graphical-session.target"];
+    home-manager.sharedModules =
+      lib.optional (config ? stylix) {
+        stylix.targets.kde.enable = lib.mkForce false;
+      }
+      ++ [
+        ({
+          config,
+          lib,
+          pkgs,
+          ...
+        }: let
+          sc = "${pkgs.systemd}/bin/systemctl --user";
+          qt = lib.filterAttrs (n: _: lib.elem n ["QT_QPA_PLATFORMTHEME" "QT_STYLE_OVERRIDE"]) config.home.sessionVariables;
+          notKde = pkgs.writeShellScript "session-is-not-kde" ''
+            case "$(${sc} show-environment | ${pkgs.gnused}/bin/sed -n 's/^XDG_CURRENT_DESKTOP=//p')" in
+              *KDE*) exit 1 ;;
+              *) exit 0 ;;
+            esac
+          '';
+          cleanup = pkgs.writeShellScript "shed-plasma-env" ''
+            vars=$(${sc} show-environment | ${pkgs.gnugrep}/bin/grep -oE '^(KDE_[A-Z_]+|PLASMA_[A-Z_]+|QML_IMPORT_PATH)=' | ${pkgs.coreutils}/bin/tr -d '=')
+            if [ -n "$vars" ]; then
+              # shellcheck disable=SC2086
+              ${sc} unset-environment $vars
+              echo "removed: $vars"
+            fi
+            ${
+              if qt == {}
+              then "${sc} unset-environment QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE"
+              else "${sc} set-environment ${lib.concatStringsSep " " (lib.mapAttrsToList (n: v: "${n}=${toString v}") qt)}"
+            }
+          '';
+        in {
+          systemd.user.services.shed-plasma-env = {
+            Unit = {
+              Description = "Remove a previous Plasma session's environment (non-KDE sessions)";
+              Before = ["graphical-session.target"];
+              PartOf = ["graphical-session.target"];
+            };
+            Service = {
+              Type = "oneshot";
+              ExecCondition = "${notKde}";
+              ExecStart = "${cleanup}";
+            };
+            Install.WantedBy = ["graphical-session.target"];
           };
-          Service = {
-            Type = "oneshot";
-            ExecCondition = "${notKde}";
-            ExecStart = "${cleanup}";
-          };
-          Install.WantedBy = ["graphical-session.target"];
-        };
-      })
-    ];
+        })
+      ];
   };
 }
