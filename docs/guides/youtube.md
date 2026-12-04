@@ -151,6 +151,13 @@ channels, 8 is unavailable):
 ssh root@ernst.skynet.lan "yt-audio-import items 'PLAYLIST-LINK'"
 ```
 
+**The cover** starts as the first video's thumbnail — 16:9 or 4:3, with the
+square art inside bars. At the end of each run `book-cover` replaces it with
+the shop's cover (iTunes, 3000 px) when `AUTHOR` and `TITLE` match a book
+there, and otherwise crops the thumbnail to the art. So the exact author and
+title are worth typing; a channel name as author (the inbox playlists) only
+gets the crop. A cover replaced by hand is never touched again.
+
 List the registered books with `ssh root@ernst.skynet.lan 'yt-audio-import books'`.
 They live in `/srv/state/yt-audio/books`, one tab-separated line each; delete
 a line there to stop following a playlist.

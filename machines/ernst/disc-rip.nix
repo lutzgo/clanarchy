@@ -54,6 +54,8 @@
   # MakeMKV's codes are ISO 639-2/T: "deu", not "ger" (read off a disc).
   makemkvSelection = "-sel:all,+sel:video,+sel:audio&(eng|deu|nolang),+sel:subtitle&(eng|deu|nolang),-sel:mvcvideo,=100:all";
 
+  bookCover = import ./book-cover.nix {inherit pkgs;};
+
   discRip = pkgs.writeShellApplication {
     name = "disc-rip";
     runtimeInputs = with pkgs; [
@@ -69,6 +71,7 @@
       curl
       kmod
       systemd
+      bookCover
     ];
     text = ''
       STATE=${stateDir}
@@ -96,7 +99,9 @@
     '';
   };
 in {
-  environment.systemPackages = [discRip];
+  # book-cover too, for fixing a cover by hand:
+  #   book-cover --sweep /srv/audiobooks/library [--apply]
+  environment.systemPackages = [discRip bookCover];
 
   # MakeMKV reaches the drive through SCSI generic; without `sg` there is no
   # /dev/sg* at all (measured 2026-12-03).  Also modprobed by the unit, since a

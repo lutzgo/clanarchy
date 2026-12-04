@@ -45,11 +45,13 @@
   absRoot = "/srv/audiobooks"; # library/ and kinder/ — the two Audiobookshelf libraries
   musicLib = "/srv/media/library/music";
 
+  bookCover = import ./book-cover.nix {inherit pkgs;};
+
   ytAudioImport = pkgs.writeShellApplication {
     name = "yt-audio-import";
     # yt-dlp from nixpkgs is already wrapped with ffmpeg (extract, embed) and
     # deno (current yt-dlp needs a JS runtime to solve YouTube's challenges).
-    runtimeInputs = with pkgs; [yt-dlp coreutils findutils gnugrep systemd];
+    runtimeInputs = with pkgs; [yt-dlp coreutils findutils gnugrep systemd bookCover];
     text = ''
       STATE=${stateDir}
       CONF=${stateDir}/playlists
