@@ -13,6 +13,7 @@
 # by a narrow polkit rule in the role module.
 {
   config,
+  lib,
   pkgs,
   ...
 }: {
@@ -316,10 +317,13 @@
     ../../modules/desktop/greeter.nix
     ../../modules/desktop/gamescope.nix
     ../../modules/desktop/kodi.nix
+    ../../modules/wallpapers/hokusai.nix
     # The Immich add-on's API key, held outside Kodi (it leaked into logs).
     ./immich-kodi-proxy.nix
   ];
   clanarchy.theme = "rose-pine";
+  # Hokusai in Bigscreen's wallpaper selector.
+  clanarchy.wallpapers.hokusai.enable = true;
 
   # modules/hardware/display.nix is imported for the greeter (flake.nix)
   # and would move this to "auto". ernst's boot console is a server's, and
@@ -333,7 +337,22 @@
   # machines/ernst/disko.nix, "future Steam library").
   clanarchy.desktop.kodi.remoteControl.enable = true;
 
+  # A terminal on the TV: foot with the fleet's config (font, keys, Stylix
+  # colours — modules/desktop/foot-hm.nix), in place of Konsole. Only the
+  # terminal: go's shell stays bash, lgo's own shell setup carries mail
+  # credentials and does not belong on the couch account. The size is the
+  # TV's, not the one foot-hm derives from clanarchy.display.scale.
+  home-manager.users.go = {
+    imports = [../../modules/desktop/foot-hm.nix];
+    home.username = "go";
+    home.homeDirectory = "/home/go";
+    home.stateVersion = "25.11";
+    programs.foot.settings.main.font = lib.mkOverride 40 "MonaspiceAr Nerd Font Mono:size=18";
+  };
+
   clanarchy.desktop.greeter.enable = true;
+  # A 4K TV seen from the sofa: at 1.0 the greeter is unreadable from there.
+  services.displayManager.noctalia-greeter.settings.output.scale = 2.0;
   clanarchy.desktop.gamescope = {
     enable = true;
     users = ["go"];

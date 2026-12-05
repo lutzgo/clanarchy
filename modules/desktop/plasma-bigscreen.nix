@@ -94,6 +94,10 @@
     ksvg
     kitemmodels
     plasma5support
+    # org.kde.plasma.networkmanagement, imported by the homescreen's overlay.
+    # plasma6 brings it only with NetworkManager; ernst is networkd, and
+    # without the module the homescreen is four lines of QML errors (2026-12-05).
+    plasma-nm
   ]);
 in {
   options.clanarchy.desktop.plasmaBigscreen = {
