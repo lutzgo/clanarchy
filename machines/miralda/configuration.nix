@@ -43,14 +43,14 @@
   # before, and reverting is this one word.
   clanarchy.theme = "rose-pine";
 
-  # lgo's look — shared with jens, birte and ernst's TV desktop; see
-  # modules/desktop/look-lgo.nix.
-  imports = [../../modules/desktop/look-lgo.nix];
-
-  # The desktop: Umbriel, keyboard-driven (modules/desktop/umbriel.nix), the
-  # greeter, and a Steam (gamescope) session beside it; the library is on
+  # The desktop: Umbriel (modules/desktop/umbriel.nix; lgo drives it by
+  # keyboard, in his look — modules/users/lgo.nix), with fingerprint login,
+  # the greeter, and a Steam (gamescope) session beside it; the library is on
   # the @games subvolume, /games/lgo.
-  clanarchy.desktop.umbriel.enable = true;
+  clanarchy.desktop.umbriel = {
+    enable = true;
+    fprintd.enable = true;
+  };
   clanarchy.desktop.greeter.enable = true;
   clanarchy.desktop.gamescope = {
     enable = true;

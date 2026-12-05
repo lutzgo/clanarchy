@@ -80,21 +80,21 @@
   # two Niri workstations declare their palettes the same way.
   clanarchy.theme = "rose-pine";
 
-  # lgo's look (modules/desktop/look-lgo.nix, shared with miralda, birte and
-  # ernst's TV desktop). Gaps are this machine's own: smaller, for the 12"
-  # panel.
-  imports = [../../modules/desktop/look-lgo.nix];
-
-  # The desktop: Umbriel, keyboard-driven (modules/desktop/umbriel.nix), the
-  # greeter, and a Steam (gamescope) session beside it; the library is on
+  # The desktop: Umbriel (modules/desktop/umbriel.nix; lgo drives it by
+  # keyboard, in his look — modules/users/lgo.nix), with fingerprint login,
+  # the greeter, and a Steam (gamescope) session beside it; the library is on
   # the @games subvolume, /games/lgo.
-  clanarchy.desktop.umbriel.enable = true;
+  clanarchy.desktop.umbriel = {
+    enable = true;
+    fprintd.enable = true;
+  };
   clanarchy.desktop.greeter.enable = true;
   clanarchy.desktop.gamescope = {
     enable = true;
     users = ["lgo"];
   };
-  clanarchy.desktop.umbriel.gaps = 10;
+  # lgo's gaps on this machine: smaller, for the 12" panel.
+  home-manager.users.lgo.clanarchy.umbriel.gaps = 10;
 
   # 2-in-1: auto-rotation, touchscreen edge swipes and the on-screen keyboard
   # (follows tablet mode; Mod+O, the bar button). See

@@ -5,7 +5,7 @@
   ...
 }: {
   options.clanarchy.users.sgo = {
-    enable = lib.mkEnableOption "sgo office user profile (Umbriel, LibreOffice, Thunderbird, Firefox)";
+    enable = lib.mkEnableOption "sgo office user profile (mouse-driven Umbriel, LibreOffice, Thunderbird, Firefox)";
     git = {
       name = lib.mkOption {
         type = lib.types.str;
@@ -19,12 +19,6 @@
   };
 
   config = lib.mkIf config.clanarchy.users.sgo.enable {
-    # The desktop, mouse-driven: floating windows, title bars, a dock.
-    clanarchy.desktop.umbriel = {
-      enable = lib.mkDefault true;
-      flavour = lib.mkDefault "mouse";
-    };
-
     users.users.sgo = {
       isNormalUser = true;
       extraGroups = ["wheel" "networkmanager" "video" "audio"];
@@ -56,6 +50,8 @@
       ...
     }: {
       home.username = "sgo";
+      # Umbriel, mouse-driven: floating windows, title bars, a dock.
+      clanarchy.umbriel.flavour = "mouse";
       home.homeDirectory = "/home/sgo";
       home.stateVersion = "25.11";
 

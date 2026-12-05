@@ -1,6 +1,7 @@
 # Shared Home Manager module for the Noctalia shell on the Umbriel desktop.
 # Imported by umbriel-hm.nix. Per-machine differences come from
-# osConfig.clanarchy.desktop.umbriel (flavour, lgoLook, nextcloud).
+# osConfig.clanarchy.desktop.umbriel, per-user ones from clanarchy.umbriel
+# (flavour, lgoLook, nextcloud; umbriel-hm.nix).
 {
   pkgs,
   config,
@@ -8,7 +9,7 @@
   osConfig,
   ...
 }: let
-  ucfg = osConfig.clanarchy.desktop.umbriel;
+  ucfg = osConfig.clanarchy.desktop.umbriel // config.clanarchy.umbriel;
   isConvertible = (osConfig.clanarchy.hardware ? convertible) && osConfig.clanarchy.hardware.convertible.enable;
   # Absolute, like every swayidle command: its unit's PATH carries bash and
   # little else, so a bare `umbriel` / `loginctl` is "command not found".
@@ -35,12 +36,11 @@
   # scoped to a person is not a plugin scoped to a machine.
   isLgo = config.home.username == "lgo";
 
-  # Who gets lgo's desktop — his bar, plugins and launcher setup. lgo, and the
-  # two couch accounts whose screens he set up the same way: deck (birte's
-  # Desktop Mode) and go (ernst's TV desktop). What stays lgo's ALONE is his
-  # (`isLgo`): the CalDAV account, which logs in as him. Couch-only changes
-  # on top of this (dock, autostart) are modules/desktop/couch-hm.nix.
-  lgoLayout = builtins.elem config.home.username ["lgo" "deck" "go"];
+  # Who gets lgo's desktop — his bar, plugins and launcher setup. Only lgo
+  # since 2026-12: the couch accounts that shared it (deck on birte, go on
+  # ernst) moved to Plasma Bigscreen. Kept apart from `isLgo` because the bar
+  # is a layout choice and the CalDAV account an identity.
+  lgoLayout = config.home.username == "lgo";
 
   # The local-ai `opencode` role's generated config, when this user has one.
   # It embeds a store path (the instructions file), so drop the string
@@ -60,7 +60,7 @@
   #   - a user ON the machine running llama-swap (go on ernst): straight to
   #     llama-swap's loopback port. The model is the fleet's default
   #     (clan.nix, roles.opencode defaultModel "ernst/qwen3.6-35b-a3b").
-  #   - anyone else (deck on birte): no Mimir. birte could only reach ernst
+  #   - anyone else: no Mimir. birte could only reach ernst
   #     through the opencode role's tunnel, which brings its own key — a
   #     `clan vars generate` — and the OpenCode CLI with it.
   # OpenCode itself only where its role is: the companion runs `opencode
@@ -221,8 +221,7 @@ in {
           active_monitor_only = true;
           # Desktop entry IDs. The key is `pinned` — `pinned_apps` (the UI
           # label's name) is rejected as "unknown setting" by 5.4.1. Sabine's
-          # four from her Noctalia v4 settings.json; the couch accounts set
-          # their own in couch-hm.nix.
+          # four from her Noctalia v4 settings.json.
           pinned = lib.mkIf (config.home.username == "sabine") [
             "org.gnome.Nautilus"
             "librewolf"
@@ -536,7 +535,7 @@ in {
   stylix.targets.kde.enable = false;
 
   # Override Noctalia's accent colours for the active Stylix palette (lgo's
-  # look: miralda, jens, birte, ernst — `lgoLook`, set by look-lgo.nix).
+  # look — `clanarchy.umbriel.lgoLook`, set by modules/users/lgo.nix).
   #
   # Stylix's own target writes `customPalettes.stylix.dark` using exactly
   # these key names and sets `settings.theme.custom_palette = "stylix"`, so
@@ -577,7 +576,7 @@ in {
   # Screenshot and clipboard are built in, not plugins
   # (`noctalia msg screenshot-*`, `shell.clipboard_*`).
 
-  # lgo's bar (and deck's, go's and — since 2026-11-29 — Sabine's) comes ONLY from the settings above. Noctalia layers its runtime
+  # lgo's bar (and — since 2026-11-29 — Sabine's) comes ONLY from the settings above. Noctalia layers its runtime
   # state file over config.toml, so a bar arranged in the UI would otherwise
   # keep winning until someone deletes it by hand — which is how jens and
   # miralda came to show different bars. Every switch drops the `bar`,

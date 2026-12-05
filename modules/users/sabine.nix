@@ -66,6 +66,8 @@ in {
       ...
     }: {
       home.username = "sabine";
+      # Umbriel, mouse-driven: floating windows, title bars, a dock.
+      clanarchy.umbriel.flavour = "mouse";
       home.homeDirectory = "/home/sabine";
       home.stateVersion = "25.11";
 
