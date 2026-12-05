@@ -1306,10 +1306,6 @@ in {
         # on ernst (reads the SAS HBA's temperature).
         "storcli"
 
-        # The Stremio shell on the desktop (unfree licence). The old
-        # `stremio` package is gone from nixpkgs (qt5 webengine).
-        "stremio-linux-shell"
-
         # NO "osmc-skin" ENTRY. It was here for the CC-BY-NC-SA clause while
         # this role shipped that skin; the skin was removed 2026-09-07 (see
         # clanarchy.desktop.kodi.addons) and the exemption went with it. Do not re-add
@@ -1352,6 +1348,14 @@ in {
     # activating kdeconnectd", 2026-12-05). Opens 1714-1764 tcp+udp. The
     # daemon starts by XDG autostart, i.e. in the desktop only — not under
     # gamescope or Kodi. No Valent here to fight over the port.
+    #
+    # THE DAEMON IS HALF OF IT. Pairing runs backwards — the phone announces
+    # itself by UDP and THIS machine opens the TCP connection to the phone —
+    # and discovery is a broadcast, which stops at the VLAN. So a machine on
+    # another VLAN than the phone needs (1) a rule on the router letting it
+    # open 1714-1764/tcp towards the phone's network and (2) the phone adding
+    # it by IP once. Without (1) everything here is up and the list stays
+    # empty (ernst, 2026-12-05; docs/ledger.md has the rule).
     programs.kdeconnect.enable = true;
 
     # The greeter's list: Bigscreen, Kodi, Steam — the three arms, by name.
@@ -1492,10 +1496,11 @@ in {
         # left out for being a mouse program.
         pkgs.vacuum-tube
         # Game streaming from another PC (Sunshine / GameStream), driven
-        # with a pad; and Stremio's couch-style streaming browser. Both on
-        # trial for how they handle from the sofa.
+        # with a pad. No Stremio: the program is legal, but what it is
+        # actually used for is third-party add-ons that stream from torrents
+        # — which in Germany means uploading, and warning letters. With only
+        # its official add-ons it offers nothing Kodi does not.
         pkgs.moonlight-qt
-        pkgs.stremio-linux-shell
       ]
       ++ lib.optional kodi.enable mediaLauncher
       ++ lib.optionals kodi.enable (map (f: f.bin) (lib.attrValues kodiSwitchers));
