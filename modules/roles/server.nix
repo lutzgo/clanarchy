@@ -35,7 +35,11 @@
     # host that quickly becomes a substitution/eval DoS surface.  Only
     # admins ever need to nix-build here; services run their own pinned
     # store paths already resolved by the system closure.
-    nix.settings.allowed-users = ["@wheel"];
+    #
+    # Plus every Home Manager user: `home-manager-<user>.service` runs as
+    # that user and opens the daemon to register its generation, so a
+    # non-wheel HM user (ernst's `go`) fails activation without this.
+    nix.settings.allowed-users = ["@wheel"] ++ lib.attrNames config.home-manager.users;
 
     # NixOS injects a default package set (perl, rsync, strace, …) into
     # every system's PATH via environment.defaultPackages.  On a headless
