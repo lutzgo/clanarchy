@@ -20,9 +20,9 @@
 #
 # ── How switching works ───────────────────────────────────────────────────
 # `services.displayManager.defaultSession` is evaluated at build time, so it
-# cannot be flipped at runtime.  Instead the display manager is pointed at a
-# single wrapper session, `clanarchy-htpc`, whose Exec reads a state file and
-# runs the gamescope Steam session, Kodi or Plasma Bigscreen (the desktop).
+# cannot be flipped at runtime.  Instead the autologin runs a single wrapper,
+# `clanarchy-session-run`, which reads a state file and runs the gamescope
+# Steam session, Kodi or Plasma Bigscreen (the desktop).
 # Switching is then "write the file, restart the display manager" —
 # the same shape as SteamOS.  The display manager is greetd with
 # noctalia-greeter; restarting it runs its autologin (`initial_session`) again.
@@ -45,6 +45,10 @@
 #   from the desktop   apps → "Return to Gaming Mode"       → Big Picture
 #                      apps → "Return to Media Mode"        → kodi
 #   log out            (the desktop)                        → noctalia-greeter
+#   from the greeter   Bigscreen | Kodi | Steam             → that arm
+#
+# The greeter lists exactly those three and nothing else (see `sessions`), and
+# with autologin on the couch user needs no password there either.
 #
 # Plus `clanarchy-session-select <mode>` over SSH.
 #
@@ -123,9 +127,18 @@
   # The exact set of units the couch user may start/stop. Kept as a list so
   # the polkit rule below is a membership test rather than a growing chain of
   # string comparisons.
+  #
+  # BOTH names of the display manager. `display-manager.service` is an alias
+  # of greetd.service, and systemd hands polkit the unit's real Id, whatever
+  # name the caller typed. With only the alias listed (as under SDDM, where
+  # the lookup happened to match) the grant never applied: MEASURED on ernst
+  # 2026-12-05, leaving Kodi — `systemctl restart display-manager.service`
+  # as go asked for admin's password on the TV, timed out, and the session
+  # ended on the greeter instead of in Big Picture.
   manageableUnits =
     [
       "display-manager.service"
+      "greetd.service"
     ]
     ++ lib.optional (cfg.gpu.preempt.units != []) "clanarchy-gpu-preempt.service";
 
@@ -376,6 +389,13 @@
   sessionRun = pkgs.writeShellScript "clanarchy-session-run" ''
     set -eu
     mode="$(cat ${stateFile} 2>/dev/null || echo ${cfg.defaultSession})"
+    # An argument is an explicit pick (a greeter entry, without autologin):
+    # record it like a switch would, and do not count it as a crash restart.
+    if [ $# -gt 0 ]; then
+      mode="$1"
+      printf '%s\n' "$mode" > ${stateFile} 2>/dev/null || true
+      rm -f ${startLog} ${breakerNote}
+    fi
     rm -f ${switchMarker}
     ${crashBreaker}
     ${waitForDisplay}
@@ -450,16 +470,48 @@
     esac
   '';
 
-  # One wrapper session for the display manager to target.
-  sessionFile =
-    (pkgs.writeTextDir "share/wayland-sessions/clanarchy-htpc.desktop" ''
-      [Desktop Entry]
-      Name=Clanarchy HTPC
-      Comment=Steam Big Picture, Kodi or Plasma Bigscreen, selected at runtime
-      Exec=${sessionRun}
-      Type=Application
-    '').overrideAttrs
-    (_: {passthru.providedSessions = ["clanarchy-htpc"];});
+  # What the greeter lists: one entry per arm, and nothing else.
+  #
+  # With autologin each entry is the switcher — it records the mode, does the
+  # GPU hold and restarts the display manager, whose autologin then starts
+  # the arm exactly as at boot. So a pick in the greeter and a switch from
+  # the sofa are one code path. (As any user but the couch user it cannot
+  # write the state file and falls back to the greeter.) Without autologin
+  # there is nothing to restart into, and the entry runs the wrapper itself.
+  sessionEntries =
+    {
+      clanarchy-bigscreen = {
+        name = "Bigscreen";
+        mode = "desktop";
+      };
+      clanarchy-steam = {
+        name = "Steam";
+        mode = "gamescope";
+      };
+    }
+    // lib.optionalAttrs kodi.enable {
+      clanarchy-kodi = {
+        name = "Kodi";
+        mode = "kodi";
+      };
+    };
+  sessions =
+    (pkgs.symlinkJoin {
+      name = "clanarchy-htpc-sessions";
+      paths = lib.mapAttrsToList (id: e:
+        pkgs.writeTextDir "share/wayland-sessions/${id}.desktop" ''
+          [Desktop Entry]
+          Name=${e.name}
+          Exec=${
+            if cfg.autologin.enable
+            then "${sessionSelect}/bin/clanarchy-session-select ${e.mode}"
+            else "${sessionRun} ${e.mode}"
+          }
+          Type=Application
+        '')
+      sessionEntries;
+    }).overrideAttrs
+    (_: {passthru.providedSessions = lib.attrNames sessionEntries;});
 
   # The switcher.  Accepts our own names plus the ones SteamOS uses, so the
   # same binary can back the `steamos-session-select` shim below.
@@ -489,8 +541,7 @@
       esac
 
       # Log out: end the running arm and leave the greeter on screen. The
-      # recorded mode stays, so the next boot (or the greeter's "Clanarchy
-      # HTPC" session) comes back to it.
+      # recorded mode stays, so the next boot comes back to it.
       if [ "$mode" = logout ]; then
         touch ${logoutMarker}
       ${lib.concatMapStrings (p: ''
@@ -1255,6 +1306,10 @@ in {
         # on ernst (reads the SAS HBA's temperature).
         "storcli"
 
+        # The Stremio shell on the desktop (unfree licence). The old
+        # `stremio` package is gone from nixpkgs (qt5 webengine).
+        "stremio-linux-shell"
+
         # NO "osmc-skin" ENTRY. It was here for the CC-BY-NC-SA clause while
         # this role shipped that skin; the skin was removed 2026-09-07 (see
         # clanarchy.desktop.kodi.addons) and the exemption went with it. Do not re-add
@@ -1262,14 +1317,84 @@ in {
         # something nothing builds is a permission nobody can account for.
       ];
 
-    # Point the display manager at the wrapper session rather than at
-    # "steam" or Bigscreen directly; the wrapper decides at launch.
-    services.displayManager.sessionPackages = [sessionFile];
-    services.displayManager.defaultSession = "clanarchy-htpc";
+    # ── The desktop's apps: a TV's, not an office's ──────────────────────────
+    # plasma6 switches on KDE PIM (KMail, Kontact, Merkuro, Akonadi) and
+    # installs a document viewer, an editor, a help centre and an RDP server.
+    # None of that is for a sofa, and each is a tile in Bigscreen's app grid.
+    # Live TV, the Mediatheken, discs and the library are Kodi's job (pvr-hts
+    # against Tvheadend, disc-rip into the library) — one tile away, "Return
+    # to Media Mode" — so no second, mouse-driven TV program is installed.
+    # Here and not in modules/desktop/plasma-bigscreen.nix: birte's desktop
+    # mode is a handheld's, where a text editor is not out of place.
+    # The TV apps themselves are in environment.systemPackages, below.
+    programs.kde-pim.enable = lib.mkForce false;
+    environment.plasma6.excludePackages = with pkgs.kdePackages; [
+      elisa
+      okular
+      kate
+      ktexteditor
+      khelpcenter
+      krdp
+      # Pointer-and-keyboard programs: nothing a remote or a pad can drive,
+      # and the machine is administered over ssh.
+      dolphin
+      dolphin-plugins
+      baloo-widgets
+      konsole
+      gwenview
+      ark
+      spectacle
+    ];
+
+    # KDE Connect, daemon included. Bigscreen's settings and indicator only
+    # carry the QML side (plasma-bigscreen.nix), so without this they said
+    # "no devices found" and no phone could see the machine ("error
+    # activating kdeconnectd", 2026-12-05). Opens 1714-1764 tcp+udp. The
+    # daemon starts by XDG autostart, i.e. in the desktop only — not under
+    # gamescope or Kodi. No Valent here to fight over the port.
+    programs.kdeconnect.enable = true;
+
+    # The greeter's list: Bigscreen, Kodi, Steam — the three arms, by name.
+    #
+    # mkForce and the extraSetup below, because the list is otherwise whatever
+    # happens to ship a .desktop file: plasma6 registers "Plasma (Wayland)"
+    # (a desktop nobody set up here), Bigscreen and Steam register sessions
+    # that bypass the wrapper (no TV wait, no GPU preempt, every card handed
+    # to KWin), and the Kodi package drops "Kodi" and "Kodi on GBM" into the
+    # system profile. The greeter reads both places off XDG_DATA_DIRS. Seven
+    # entries, four of them traps — hit 2026-12-05.
+    services.displayManager.sessionPackages = lib.mkForce [sessions];
+    services.displayManager.defaultSession =
+      {
+        desktop = "clanarchy-bigscreen";
+        gamescope = "clanarchy-steam";
+        kodi = "clanarchy-kodi";
+      }.${
+        cfg.defaultSession
+      };
+    environment.extraSetup = ''
+      rm -rf "$out/share/wayland-sessions" "$out/share/xsessions"
+    '';
+
+    # No password for the couch user AT THE GREETER, when autologin is on.
+    # The same decision as autologin, not a second one: whoever can reach
+    # the TV already gets this session by power-cycling the machine. Only in
+    # greetd's PAM stack — ssh, sudo and the lock screen are untouched — and
+    # only for this user; `admin` still types a password. Without it a
+    # logged-out TV needs a keyboard and a password that exists only as a
+    # hash in clan vars.
+    security.pam.services.greetd.rules.auth.clanarchy-couch-user = lib.mkIf cfg.autologin.enable {
+      order = 10000; # before `substack login` (10100)
+      control = "sufficient";
+      modulePath = "${pkgs.pam}/lib/security/pam_succeed_if.so";
+      args = ["user" "=" cfg.user "quiet"];
+    };
+    # The greeter refuses to submit an empty password field otherwise.
+    services.displayManager.noctalia-greeter.settings.auth.allow_empty_password =
+      lib.mkIf cfg.autologin.enable true;
 
     # Autologin: greetd runs this once per start of the display manager —
     # at boot, and at every switch (the switcher restarts it) or relogin.
-    # Without autologin the greeter lists "Clanarchy HTPC" like any session.
     services.greetd.settings.initial_session = lib.mkIf cfg.autologin.enable {
       user = cfg.user;
       command = "${sessionRun}";
@@ -1316,8 +1441,23 @@ in {
     # matter of routine, and it leaves SSH sessions and the server side of
     # this box alone. The couch account has nothing that should outlive a
     # deliberate session switch.
-    systemd.services.display-manager.serviceConfig.ExecStopPost = [
+    #
+    # On `greetd`, not `display-manager`: the latter is only an alias of
+    # greetd.service, and settings declared under the alias never reached the
+    # unit (MEASURED 2026-12-05: no ExecStopPost in `systemctl cat greetd`).
+    systemd.services.greetd.serviceConfig.ExecStopPost = [
       "${pkgs.systemd}/bin/loginctl terminate-user ${cfg.user}"
+    ];
+
+    # Make "once per start of the display manager" true. greetd runs
+    # initial_session once per BOOT: it leaves /run/greetd.run behind and
+    # skips the autologin while that exists. So a restart — every switch,
+    # every relogin — came up on the greeter instead of in the chosen arm
+    # (MEASURED on ernst 2026-12-05, `clanarchy-session-select desktop`).
+    # A session that merely ends does not restart greetd, so logging out of
+    # the desktop still lands on the greeter.
+    systemd.services.greetd.serviceConfig.ExecStartPre = lib.mkIf cfg.autologin.enable [
+      "${pkgs.coreutils}/bin/rm -f /run/greetd.run"
     ];
 
     # Autologin again when a session ends — the wrapper's `relogin`, see the
@@ -1345,6 +1485,17 @@ in {
         sessionRequest
         steamosShim
         returnLauncher
+        pkgs.jellyfin-desktop
+        # YouTube's own TV interface (Leanback) in a window, made for a remote
+        # or a pad — to compare with the YouTube add-on in Kodi. Everything
+        # here has to be drivable that way; FreeTube was tried on paper and
+        # left out for being a mouse program.
+        pkgs.vacuum-tube
+        # Game streaming from another PC (Sunshine / GameStream), driven
+        # with a pad; and Stremio's couch-style streaming browser. Both on
+        # trial for how they handle from the sofa.
+        pkgs.moonlight-qt
+        pkgs.stremio-linux-shell
       ]
       ++ lib.optional kodi.enable mediaLauncher
       ++ lib.optionals kodi.enable (map (f: f.bin) (lib.attrValues kodiSwitchers));

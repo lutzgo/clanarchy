@@ -72,6 +72,8 @@
   # 1920×1200 on a 12.2" panel is ~186 PPI — close enough to miralda's 201 that
   # it wants the same treatment: 80×25 boot menu and a ter-v24n console font.
   clanarchy.display.scale = 1.25;
+  # Hokusai prints in Noctalia's wallpaper picker (modules/wallpapers/hokusai.nix).
+  clanarchy.wallpapers.hokusai.users = ["lgo"];
 
   # Stylix palette + polarity — see modules/themes/palettes.nix for the
   # registry. Stated explicitly rather than left to the option default so the

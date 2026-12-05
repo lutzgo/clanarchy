@@ -46,12 +46,14 @@ in {
             inherit (config.clanarchy.locale.keyboard) options;
           };
         # An empty submit is how a fingerprint login starts (as on regreet).
-        auth.allow_empty_password = config.services.fprintd.enable;
+        auth.allow_empty_password = lib.mkDefault config.services.fprintd.enable;
         # Scale before the first sync, too. Without it the greeter picked its
         # own (too large on jens' 186-PPI panel) until Noctalia had synced
         # `[output] scales` into sync.toml. greeter.toml wins over sync.toml,
-        # so this is the value from then on as well.
-        output.scale = config.clanarchy.display.scale;
+        # so this is the value from then on as well. mkDefault: ernst's TV
+        # wants a scale of its own without the console font that
+        # clanarchy.display.scale brings.
+        output.scale = lib.mkDefault config.clanarchy.display.scale;
       };
       # Every desktop user's Noctalia syncs its look (and last session) to the
       # greeter, without a polkit prompt.
