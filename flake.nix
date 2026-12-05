@@ -154,13 +154,13 @@
     # Dovecot + Rspamd + Redis + kresd), imported inside `containers.mail`
     # and by nothing else in the fleet.
     #
-    # PINNED TO THE RELEASE BRANCH THAT MATCHES clan-core's nixpkgs, which is
-    # not a style choice: the module asserts a release match itself
-    # (`mailserver.enableNixpkgsReleaseCheck`, default true) because a
-    # mismatched pair needs migrations that make a rollback tricky.  When this
-    # flake moves off 26.05, this branch moves with it, in the same commit.
+    # NO RELEASE BRANCH MATCHES `nixpkgs`, which is nixos-unstable: upstream
+    # labels itself 26.11 on every branch while nixpkgs says 27.05.  The
+    # module's own release check (`mailserver.enableNixpkgsReleaseCheck`) is
+    # therefore off in machines/ernst/containers/mail.nix, and the commit pin
+    # below is what stands in for it.
     #
-    # nixpkgs.follows — its own input is `nixos-26.05-small`, and without the
+    # nixpkgs.follows — its own input is a `-small` release channel, and without the
     # follows we acquire a fourth full nixpkgs in the lock for nothing: the
     # module reads `pkgs` from the importing configuration, and the only thing
     # upstream's own nixpkgs feeds is its checks/devShell.

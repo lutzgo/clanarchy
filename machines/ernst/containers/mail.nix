@@ -721,6 +721,13 @@ in {
         # how data gets lost.
         stateVersion = 5;
 
+        # OFF, because no upstream release can match: `nixpkgs` here is
+        # nixos-unstable (27.05) and upstream's newest label, on main as well
+        # as on nixos-26.11, is 26.11.  The guard against a mismatched pair is
+        # the commit pin in flake.nix, which the weekly update cannot move.
+        # Turn this back on if nixpkgs ever returns to a release channel.
+        enableNixpkgsReleaseCheck = false;
+
         fqdn = fqdn;
         domains = [baseDomain];
 

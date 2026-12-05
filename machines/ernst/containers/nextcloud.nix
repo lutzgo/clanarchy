@@ -483,8 +483,8 @@ in {
         # 33 → 34 on 2026-11-03.  nixpkgs had moved on to 35 and printed the
         # legacy-install warning on every evaluation, which is exactly the
         # always-there warning the paragraph above set out to avoid.  34 → 35
-        # is the second step, as its own deploy once this one has settled.
-        package = pkgs.nextcloud34;
+        # followed on 2026-12-05, from a live 34.0.6.
+        package = pkgs.nextcloud35;
 
         inherit hostName;
 
@@ -664,7 +664,7 @@ in {
         # inside the Nextcloud tarball and is enabled by occ below.
         extraApps = {
           inherit
-            (pkgs.nextcloud34Packages.apps)
+            (pkgs.nextcloud35Packages.apps)
             calendar # CalDAV, replacing citizengo.io's
             contacts # CardDAV
             tasks # the VTODO surface modules/caldav-sync.nix pushes to
