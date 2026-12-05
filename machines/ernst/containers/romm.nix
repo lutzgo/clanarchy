@@ -534,6 +534,18 @@ in {
       extraEnvironment = {
         TZ = "Europe/Berlin";
         HASHEOUS_API_ENABLED = "true";
+        # Keyless sources, off by default upstream. LaunchBox: a local copy of
+        # its games DB (covers, matching by name). PlayMatch: hash matching
+        # into IGDB. Steam and Flashpoint: PC games. HowLongToBeat: play times.
+        LAUNCHBOX_API_ENABLED = "true";
+        PLAYMATCH_API_ENABLED = "true";
+        STEAM_API_ENABLED = "true";
+        FLASHPOINT_API_ENABLED = "true";
+        HLTB_API_ENABLED = "true";
+        # ScreenScraper stays "invalid" whatever account is set: it also needs
+        # the developer id/password that upstream injects into its Docker
+        # image only (SCREENSCRAPER_DEV_ID/_PASSWORD; ss_handler.py
+        # has_dev_credentials). A packaged-from-source build has none.
         # TLS ends at Traefik, which nginx here cannot see; without these the
         # module would build http:// links and insecure session cookies.
         ROMM_BASE_URL = "https://romm.goclan.org";
