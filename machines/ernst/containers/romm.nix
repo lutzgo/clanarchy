@@ -586,5 +586,38 @@ in {
       Nice = 10;
       CPUWeight = 40;
     };
+    systemd.services.romm-scan-worker.serviceConfig = {
+      Nice = 10;
+      CPUWeight = 40;
+    };
   };
+
+  # SCANS HAVE THEIR OWN QUEUE since RomM 5.4 (`scans`, handler/redis_handler.py
+  # SCAN_QUEUE_NAME), and the nixpkgs module's romm-worker runs `rq worker high
+  # default low` only — so every scan failed with "No scan worker is listening"
+  # (measured 2026-12-05). A second worker on that queue, cloned from the
+  # module's own unit so environment, user and hardening stay in step. The
+  # wrapper appends its arguments after `high default low`, so this one serves
+  # those too; it is the only one on `scans`, so scans still run one at a time.
+  imports = [
+    {
+      clanarchy.containers.romm.config = {
+        config,
+        lib,
+        ...
+      }: let
+        w = config.systemd.services.romm-worker;
+      in {
+        systemd.services.romm-scan-worker = {
+          description = "RomM RQ worker (library scans)";
+          inherit (w) wantedBy after requires environment;
+          serviceConfig =
+            builtins.removeAttrs w.serviceConfig ["ExecStart"]
+            // {
+              ExecStart = lib.mkForce "${config.services.romm.package}/bin/romm-worker scans";
+            };
+        };
+      };
+    }
+  ];
 }
