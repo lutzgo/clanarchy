@@ -41,11 +41,8 @@
   ...
 }: let
   cfg = config.clanarchy.desktop.umbriel;
+  convertible = (config.clanarchy.hardware ? convertible) && config.clanarchy.hardware.convertible.enable;
   desktopUsers = lib.attrNames (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
-  gestureUsers =
-    cfg.flavour
-    != "keyboard"
-    || ((config.clanarchy.hardware ? convertible) && config.clanarchy.hardware.convertible.enable);
   remoteDesktop = pkgs.callPackage ./umbriel/portal-uinput.nix {
     inherit (config.clanarchy.locale) keyboard;
   };
@@ -54,18 +51,6 @@ in {
 
   options.clanarchy.desktop.umbriel = {
     enable = lib.mkEnableOption "the Umbriel Wayland compositor with the Noctalia shell";
-
-    flavour = lib.mkOption {
-      type = lib.types.enum ["keyboard" "mouse" "touch"];
-      default = "keyboard";
-      description = ''
-        How the desktop is driven. `keyboard`: scrolling columns and niri's
-        binds, no dock. `mouse`: floating windows that open maximized, title
-        bars, a dock on an empty workspace, workspace 9 tiling adaptively.
-        `touch`: every window full-screen, dock and bar on an empty workspace,
-        touchscreen edge swipes. See the header of modules/desktop/umbriel.nix.
-      '';
-    };
 
     display.scale = lib.mkOption {
       type = lib.types.float;
@@ -91,29 +76,7 @@ in {
     };
 
     fprintd.enable =
-      lib.mkEnableOption "fingerprint authentication via fprintd (login, greeter, sudo, lock screen)"
-      // {default = cfg.flavour == "keyboard";};
-
-    keepassxc.enable =
-      lib.mkEnableOption "KeePassXC, started minimized with the session"
-      // {default = cfg.flavour == "keyboard";};
-
-    nextcloud.enable =
-      lib.mkEnableOption "the Nextcloud desktop sync client, started with the session"
-      // {default = cfg.flavour == "keyboard";};
-
-    lgoLook = lib.mkEnableOption ''
-      lgo's look: the base09 accent in Noctalia's Stylix palette and ghostty
-      beside foot. Set by modules/desktop/look-lgo.nix, on the machines whose
-      screens he set up (miralda, jens, birte, ernst)'';
-
-    autotile.enable =
-      lib.mkEnableOption ''
-        umbriel-autotile on every scrolling workspace: a lone window takes the
-        full width, the second makes both half-width (modules/desktop/umbriel/
-        assist.py). On for the keyboard flavour and the mouse flavour's
-        workspace 9; the touch flavour is full width anyway''
-      // {default = cfg.flavour != "touch";};
+      lib.mkEnableOption "fingerprint authentication via fprintd (login, greeter, sudo, lock screen)";
 
     remoteInput.enable =
       lib.mkEnableOption ''
@@ -121,98 +84,6 @@ in {
         Connect's) "Remote input" from a phone works. Umbriel's own portal has
         no RemoteDesktop; see modules/desktop/umbriel/portal-uinput.py''
       // {default = true;};
-
-    # ── Look ────────────────────────────────────────────────────────────────
-    # The subset of niri's look options that Umbriel can express, under the
-    # same names; modules/desktop/look-lgo.nix sets lgo's values.
-    gaps = lib.mkOption {
-      type = lib.types.ints.unsigned;
-      default = 16;
-      description = "Gap between windows, and between windows and the screen edge, in logical pixels.";
-    };
-
-    cornerRadius = lib.mkOption {
-      type = lib.types.ints.unsigned;
-      default = 8;
-      description = "Rounded-corner radius for windows, in logical pixels. 0 gives square corners.";
-    };
-
-    opacity = {
-      focused = lib.mkOption {
-        type = lib.types.float;
-        default = 1.0;
-        description = "Opacity of the focused window.";
-      };
-      unfocused = lib.mkOption {
-        type = lib.types.float;
-        default = 1.0;
-        description = "Opacity of unfocused windows. The gap between this and `focused` is the inactive dim; equal values remove it.";
-      };
-      terminal = lib.mkOption {
-        type = lib.types.float;
-        default = 1.0;
-        description = "Opacity of a focused foot terminal, overriding `focused` for it alone.";
-      };
-      opaqueApps = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        default = [
-          "^chromium-browser$"
-          "^org\\.chromium\\.Chromium$"
-          "^chromium$"
-          "^google-chrome$"
-          "^microsoft-edge$"
-          "^org\\.gimp\\.GIMP$"
-          "^gimp$"
-          "^libreoffice"
-          "^soffice$"
-          "^org\\.darktable\\.darktable$"
-          "^darktable$"
-          "^krita$"
-          "^com\\.obsproject\\.Studio$"
-          "^com\\.github\\.xournalpp\\.xournalpp$"
-          "^org\\.inkscape\\.Inkscape$"
-        ];
-        description = "app-id regexes held at full opacity while focused — apps that draw their own canvas and become unreadable when translucent. Check an app's id with `umbriel windows`. Setting this replaces the list; use `extraOpaqueApps` to add to it.";
-      };
-      extraOpaqueApps = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        default = [];
-        example = ["^Element$"];
-        description = "app-id regexes appended to `opaqueApps`.";
-      };
-    };
-
-    blur = {
-      passes = lib.mkOption {
-        type = lib.types.ints.between 1 10;
-        default = 3;
-        description = "Number of blur passes behind translucent windows and Noctalia surfaces.";
-      };
-      noise = lib.mkOption {
-        type = lib.types.float;
-        default = 0.02;
-        description = "Film grain mixed into the blurred backdrop, 0.0 to 1.0.";
-      };
-      saturation = lib.mkOption {
-        type = lib.types.float;
-        default = 1.5;
-        description = "Saturation of the blurred backdrop; above 1.0 compensates for the wash-out of averaging.";
-      };
-    };
-
-    shadow = {
-      enable = lib.mkEnableOption "drop shadows behind windows";
-      softness = lib.mkOption {
-        type = lib.types.ints.unsigned;
-        default = 30;
-        description = "Blur radius of the shadow, in logical pixels.";
-      };
-      color = lib.mkOption {
-        type = lib.types.str;
-        default = "#00000070";
-        description = "Shadow colour as #RRGGBBAA; the alpha is its strength.";
-      };
-    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -267,7 +138,11 @@ in {
     # mouse flavour's touchpad) read /dev/input directly, which takes the
     # `input` group. Same trade as uinput above: a user who can log in at
     # this seat already has the keyboard in front of them.
-    users.groups.input.members = lib.mkIf gestureUsers desktopUsers;
+    # A convertible, or anyone here on the mouse flavour: every user (the
+    # rule from when the flavour was a machine setting).
+    users.groups.input.members = lib.mkIf (convertible
+      || lib.any (u: (config.home-manager.users.${u}.clanarchy.umbriel.flavour or "keyboard") == "mouse") desktopUsers)
+    desktopUsers;
 
     # V4L2 loopback — the virtual camera behind OBS's "Start Virtual Camera".
     # exclusive_caps=1 makes apps (Meet, Zoom, …) enumerate it as a capture

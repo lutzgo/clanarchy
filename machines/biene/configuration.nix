@@ -50,12 +50,11 @@
   clanarchy.users.admin.enable = true;
   clanarchy.users.sabine.enable = true;
 
-  # The desktop: Umbriel, mouse-driven — floating windows opening maximized,
-  # title bars, a dock (modules/desktop/umbriel.nix). 1366×768 panel at
-  # native scale: 1.25 would shrink the usable space to 1093×614.
+  # The desktop: Umbriel (modules/desktop/umbriel.nix) — mouse-driven, because
+  # sabine is (modules/users/sabine.nix). 1366×768 panel at native scale:
+  # 1.25 would shrink the usable space to 1093×614.
   clanarchy.desktop.umbriel = {
     enable = true;
-    flavour = "mouse";
     display.scale = 1.0;
   };
   clanarchy.desktop.greeter.enable = true;

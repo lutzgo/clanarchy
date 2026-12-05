@@ -4,20 +4,20 @@
 # time with `umbriel config validate`, the way Noctalia's own config is
 # checked. Umbriel reloads the file on save; HM replacing the symlink counts.
 #
-# One base, three flavours (see umbriel.nix for who gets which):
+# One base, two flavours, chosen PER USER (`clanarchy.umbriel.flavour`, set
+# in the user modules):
 #
-#   keyboard   scrolling columns, niri's binds (H/L columns, J/K
+#   keyboard   lgo. Scrolling columns, niri's binds (H/L columns, J/K
 #              workspaces), no dock. A lone window takes the full width, the
 #              second makes both half (autotile). On a convertible the
-#              touchscreen gets the same edge swipes as the touch flavour.
-#              lgo's look via look-lgo.nix.
-#   mouse      stacking: windows open maximized with title bars, Super opens
+#              touchscreen gets edge swipes. lgo's look (`lgoLook`, below).
+#   mouse      sabine, sgo. Stacking: windows open maximized with title bars, Super opens
 #              the launcher, Alt+Tab cycles; workspace 9 scrolls with
 #              autotile (one window full width, two at half). Dock on an
 #              empty workspace, 4-finger swipe up on the touchpad shows it.
-#   touch      scrolling at FULL width — every window is a full-screen app,
-#              as on a tablet. Dock and bar on an empty workspace; edge swipes
-#              on the touchscreen (lisgd).
+#
+# (A third, `touch`, was birte's Desktop Mode and ernst's TV desktop until
+# both moved to Plasma Bigscreen, 2026-12.)
 #
 # What Umbriel and Noctalia do not do yet is done by small helpers in
 # modules/desktop/umbriel/ — see docs/guides/umbriel-wishlist.md.
@@ -28,11 +28,13 @@
   osConfig,
   ...
 }: let
-  ucfg = osConfig.clanarchy.desktop.umbriel;
+  # The machine's options (enable, display, outputs, pointer, fprintd) with
+  # this user's on top (flavour, look, autostarts): one view for the code
+  # below, which reads both.
+  ucfg = osConfig.clanarchy.desktop.umbriel // config.clanarchy.umbriel;
   flavour = ucfg.flavour;
   isKeyboard = flavour == "keyboard";
   isMouse = flavour == "mouse";
-  isTouch = flavour == "touch";
 
   umbriel = osConfig.programs.umbriel.package;
   umbrielBin = "${umbriel}/bin/umbriel";
@@ -66,17 +68,16 @@
   '';
   # The swipe-up reveal: the dock, and on the touch flavour (whose bar hides
   # too) the bar.
-  reveal = "${assist}/bin/umbriel-assist reveal${lib.optionalString revealBar " --bar"}";
+  reveal = "${assist}/bin/umbriel-assist reveal";
   oskToggle = "${pkgs.procps}/bin/pkill -RTMIN -x wvkbd-mobintl || exec ${pkgs.systemd}/bin/systemctl --user start osk-wvkbd.service";
 
   # Who has a dock to reveal (and a bar that hides).
-  hasDock = isMouse || isTouch;
-  revealBar = isTouch;
+  hasDock = isMouse;
 
   # Touchscreen gestures — lisgd on the first touchscreen. On a convertible
   # the orientation follows umbriel-autorotate, which records it and restarts
   # this unit (lisgd takes it as a start-up flag).
-  touchGestures = isTouch || isConvertible;
+  touchGestures = isConvertible;
   gestures = pkgs.writeShellScript "umbriel-gestures" ''
     dev=
     for e in /dev/input/event*; do
@@ -260,7 +261,7 @@
       }
       ucfg.outputs;
 
-    events = lib.optionalAttrs (!isTouch) {
+    events = {
       lid_close = "${lidScript "disable"}";
       lid_open = "${lidScript "enable"}";
     };
@@ -347,14 +348,8 @@
         then "stacking"
         else "scrolling";
       gap = ucfg.gaps;
-      extent_presets =
-        if isTouch
-        then [0.5 1.0]
-        else [0.333 0.5 0.667];
-      scrolling.default_extent_fraction =
-        if isTouch
-        then 1.0
-        else 0.5;
+      extent_presets = [0.333 0.5 0.667];
+      scrolling.default_extent_fraction = 0.5;
       # Floating windows dragged to an edge snap to a half or a quarter.
       stacking.drop_zones = true;
     };
@@ -522,109 +517,267 @@
 in {
   imports = [./noctalia-hm.nix];
 
-  config = lib.mkIf (osConfig.clanarchy.desktop ? umbriel && ucfg.enable) {
-    xdg.configFile."umbriel/config.toml".source = pkgs.runCommand "umbriel-config.toml" {} ''
-      export HOME=$TMPDIR XDG_CONFIG_HOME=$TMPDIR/cfg
-      ${umbrielBin} config validate -c ${raw}
-      cp ${raw} $out
-    '';
+  # Per person: how the desktop is driven and how it looks. The user modules
+  # set these (modules/users/lgo.nix, sabine.nix, sgo.nix); a machine tunes
+  # them with home-manager.users.<name>.clanarchy.umbriel.* (jens: gaps).
+  options.clanarchy.umbriel = let
+    cfg = config.clanarchy.umbriel;
+  in {
+    flavour = lib.mkOption {
+      type = lib.types.enum ["keyboard" "mouse"];
+      default = "keyboard";
+      description = ''
+        How the desktop is driven. `keyboard`: scrolling columns and niri's
+        binds, no dock. `mouse`: floating windows that open maximized, title
+        bars, a dock on an empty workspace, workspace 9 tiling adaptively.
+        `touch`: every window full-screen, dock and bar on an empty workspace,
+        touchscreen edge swipes. See the header of modules/desktop/umbriel.nix.
+      '';
+    };
 
-    home.packages = [assist];
+    keepassxc.enable =
+      lib.mkEnableOption "KeePassXC, started minimized with the session"
+      // {default = cfg.flavour == "keyboard";};
 
-    # Noctalia: started by the session target rather than by the compositor.
-    systemd.user.services.noctalia-umbriel = lib.recursiveUpdate (sessionUnit {Description = "Noctalia shell";}) {
-      Service = {
-        ExecStart = noctalia;
-        Restart = "on-failure";
-        RestartSec = 2;
+    nextcloud.enable =
+      lib.mkEnableOption "the Nextcloud desktop sync client, started with the session"
+      // {default = cfg.flavour == "keyboard";};
+
+    lgoLook = lib.mkEnableOption ''
+      lgo's look: glow, blur, corners and translucency (the preset in this
+      file's config), the base09 accent in Noctalia's Stylix palette, and
+      ghostty beside foot. Set by modules/users/lgo.nix'';
+
+    autotile.enable =
+      lib.mkEnableOption ''
+        umbriel-autotile on every scrolling workspace: a lone window takes the
+        full width, the second makes both half-width (modules/desktop/umbriel/
+        assist.py). On for the keyboard flavour and the mouse flavour's
+        workspace 9''
+      // {default = true;};
+
+    # ── Look ────────────────────────────────────────────────────────────────
+    # The subset of niri's look options that Umbriel can express, under the
+    # same names; the lgoLook preset below sets lgo's values.
+    gaps = lib.mkOption {
+      type = lib.types.ints.unsigned;
+      default = 16;
+      description = "Gap between windows, and between windows and the screen edge, in logical pixels.";
+    };
+
+    cornerRadius = lib.mkOption {
+      type = lib.types.ints.unsigned;
+      default = 8;
+      description = "Rounded-corner radius for windows, in logical pixels. 0 gives square corners.";
+    };
+
+    opacity = {
+      focused = lib.mkOption {
+        type = lib.types.float;
+        default = 1.0;
+        description = "Opacity of the focused window.";
+      };
+      unfocused = lib.mkOption {
+        type = lib.types.float;
+        default = 1.0;
+        description = "Opacity of unfocused windows. The gap between this and `focused` is the inactive dim; equal values remove it.";
+      };
+      terminal = lib.mkOption {
+        type = lib.types.float;
+        default = 1.0;
+        description = "Opacity of a focused foot terminal, overriding `focused` for it alone.";
+      };
+      opaqueApps = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [
+          "^chromium-browser$"
+          "^org\\.chromium\\.Chromium$"
+          "^chromium$"
+          "^google-chrome$"
+          "^microsoft-edge$"
+          "^org\\.gimp\\.GIMP$"
+          "^gimp$"
+          "^libreoffice"
+          "^soffice$"
+          "^org\\.darktable\\.darktable$"
+          "^darktable$"
+          "^krita$"
+          "^com\\.obsproject\\.Studio$"
+          "^com\\.github\\.xournalpp\\.xournalpp$"
+          "^org\\.inkscape\\.Inkscape$"
+        ];
+        description = "app-id regexes held at full opacity while focused — apps that draw their own canvas and become unreadable when translucent. Check an app's id with `umbriel windows`. Setting this replaces the list; use `extraOpaqueApps` to add to it.";
+      };
+      extraOpaqueApps = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [];
+        example = ["^Element$"];
+        description = "app-id regexes appended to `opaqueApps`.";
       };
     };
 
-    systemd.user.services.keepassxc-umbriel = lib.mkIf ucfg.keepassxc.enable (
-      lib.recursiveUpdate (sessionUnit {Description = "KeePassXC";}) {
-        # Through a login shell for PATH: the KeePassXC on PATH may be a
-        # wrapper (lgo-keepassxc.nix), not pkgs.keepassxc.
-        Service.ExecStart = "${pkgs.bash}/bin/bash -lc 'exec keepassxc --minimized'";
-      }
-    );
-
-    # Ends a swipe-up reveal at the next focus change; adaptive tiling.
-    systemd.user.services.umbriel-assist = lib.mkIf (hasDock || ucfg.autotile.enable) (
-      lib.recursiveUpdate (sessionUnit {
-        Description = "Swipe-up dock reveal and adaptive tiling (Umbriel)";
-        After = ["umbriel.service" "noctalia-umbriel.service"];
-      }) {
-        Service = {
-          ExecStart = lib.concatStringsSep " " (
-            ["${assist}/bin/umbriel-assist"]
-            ++ lib.optional revealBar "--bar"
-            ++ lib.optional ucfg.autotile.enable "--autotile"
-          );
-          Restart = "on-failure";
-          RestartSec = 2;
-        };
-      }
-    );
-
-    systemd.user.services.umbriel-gestures = lib.mkIf touchGestures (
-      lib.recursiveUpdate (sessionUnit {Description = "Touchscreen edge swipes (lisgd)";}) {
-        Service = {
-          ExecStart = "${gestures}";
-          Restart = "on-failure";
-          RestartSec = 2;
-        };
-      }
-    );
-
-    # Touchpad: a 4-finger swipe up shows the dock (3 fingers are Umbriel's
-    # own workspace swipe).
-    xdg.configFile."libinput-gestures.conf" = lib.mkIf isMouse {
-      text = ''
-        gesture swipe up 4 ${reveal}
-      '';
+    blur = {
+      passes = lib.mkOption {
+        type = lib.types.ints.between 1 10;
+        default = 3;
+        description = "Number of blur passes behind translucent windows and Noctalia surfaces.";
+      };
+      noise = lib.mkOption {
+        type = lib.types.float;
+        default = 0.02;
+        description = "Film grain mixed into the blurred backdrop, 0.0 to 1.0.";
+      };
+      saturation = lib.mkOption {
+        type = lib.types.float;
+        default = 1.5;
+        description = "Saturation of the blurred backdrop; above 1.0 compensates for the wash-out of averaging.";
+      };
     };
-    systemd.user.services.umbriel-touchpad-gestures = lib.mkIf isMouse (
-      lib.recursiveUpdate (sessionUnit {Description = "Touchpad swipes (libinput-gestures)";}) {
-        Service = {
-          ExecStart = "${pkgs.libinput-gestures}/bin/libinput-gestures";
-          Restart = "on-failure";
-          RestartSec = 5;
-        };
-      }
-    );
 
-    # Auto-rotation. Umbriel has no sensor integration, but its output
-    # transform can be set at runtime (`umbriel config set`, an override that
-    # lasts until the compositor exits). monitor-sensor (iio-sensor-proxy)
-    # prints the initial orientation and every change. stdbuf: its stdout is a
-    # pipe here, and block buffering would delay every rotation. The
-    # orientation is also recorded for umbriel-gestures, which is restarted
-    # to turn its swipe directions with the screen.
-    systemd.user.services.umbriel-autorotate = lib.mkIf rotate (
-      lib.recursiveUpdate (sessionUnit {Description = "Rotate eDP with the accelerometer";}) {
+    shadow = {
+      enable = lib.mkEnableOption "drop shadows behind windows";
+      softness = lib.mkOption {
+        type = lib.types.ints.unsigned;
+        default = 30;
+        description = "Blur radius of the shadow, in logical pixels.";
+      };
+      color = lib.mkOption {
+        type = lib.types.str;
+        default = "#00000070";
+        description = "Shadow colour as #RRGGBBAA; the alpha is its strength.";
+      };
+    };
+  };
+
+  config = lib.mkMerge [
+    # lgo's look: an accent-coloured glow instead of a drop shadow (base0D at
+    # alpha 0x50, no offset), stronger blur, 10px corners, translucent
+    # windows — and the base09 accent in Noctalia. At mkDefault, so a machine
+    # or the user can still tune any one of them. (modules/desktop/
+    # look-lgo.nix until 2026-12, when the look became per user.)
+    (lib.mkIf config.clanarchy.umbriel.lgoLook {
+      clanarchy.umbriel = {
+        shadow = {
+          enable = lib.mkDefault true;
+          softness = lib.mkDefault 15;
+          color = lib.mkDefault "#${c.base0D}50";
+        };
+        blur = {
+          passes = lib.mkDefault 5;
+          noise = lib.mkDefault 0.0;
+          saturation = lib.mkDefault 1.5;
+        };
+        cornerRadius = lib.mkDefault 10;
+        opacity = {
+          focused = lib.mkDefault 0.75;
+          unfocused = lib.mkDefault 0.65;
+          terminal = lib.mkDefault 0.75;
+        };
+      };
+    })
+    (lib.mkIf (osConfig.clanarchy.desktop ? umbriel && osConfig.clanarchy.desktop.umbriel.enable) {
+      xdg.configFile."umbriel/config.toml".source = pkgs.runCommand "umbriel-config.toml" {} ''
+        export HOME=$TMPDIR XDG_CONFIG_HOME=$TMPDIR/cfg
+        ${umbrielBin} config validate -c ${raw}
+        cp ${raw} $out
+      '';
+
+      home.packages = [assist];
+
+      # Noctalia: started by the session target rather than by the compositor.
+      systemd.user.services.noctalia-umbriel = lib.recursiveUpdate (sessionUnit {Description = "Noctalia shell";}) {
         Service = {
-          ExecStart = "${pkgs.writeShellScript "umbriel-autorotate" ''
-            ${pkgs.coreutils}/bin/stdbuf -oL ${pkgs.iio-sensor-proxy}/bin/monitor-sensor --accel |
-              while IFS= read -r line; do
-                case "$line" in
-                  *normal*) t=normal ;;
-                  *left-up*) t=90 ;;
-                  *right-up*) t=270 ;;
-                  *bottom-up*) t=180 ;;
-                  *) continue ;;
-                esac
-                # Parsed as TOML: a bare 90 is an integer and a bare normal is
-                # invalid; the option wants a string ("90", "normal").
-                ${umbrielBin} config set output.${rotateOutput}.transform "\"$t\"" ||
-                  echo "umbriel-autorotate: could not set $t" >&2
-                echo "$t" > "$XDG_RUNTIME_DIR/umbriel-orientation"
-                ${pkgs.systemd}/bin/systemctl --user try-restart umbriel-gestures.service
-              done
-          ''}";
+          ExecStart = noctalia;
           Restart = "on-failure";
           RestartSec = 2;
         };
-      }
-    );
-  };
+      };
+
+      systemd.user.services.keepassxc-umbriel = lib.mkIf ucfg.keepassxc.enable (
+        lib.recursiveUpdate (sessionUnit {Description = "KeePassXC";}) {
+          # Through a login shell for PATH: the KeePassXC on PATH may be a
+          # wrapper (lgo-keepassxc.nix), not pkgs.keepassxc.
+          Service.ExecStart = "${pkgs.bash}/bin/bash -lc 'exec keepassxc --minimized'";
+        }
+      );
+
+      # Ends a swipe-up reveal at the next focus change; adaptive tiling.
+      systemd.user.services.umbriel-assist = lib.mkIf (hasDock || ucfg.autotile.enable) (
+        lib.recursiveUpdate (sessionUnit {
+          Description = "Swipe-up dock reveal and adaptive tiling (Umbriel)";
+          After = ["umbriel.service" "noctalia-umbriel.service"];
+        }) {
+          Service = {
+            ExecStart = lib.concatStringsSep " " (
+              ["${assist}/bin/umbriel-assist"]
+              ++ lib.optional ucfg.autotile.enable "--autotile"
+            );
+            Restart = "on-failure";
+            RestartSec = 2;
+          };
+        }
+      );
+
+      systemd.user.services.umbriel-gestures = lib.mkIf touchGestures (
+        lib.recursiveUpdate (sessionUnit {Description = "Touchscreen edge swipes (lisgd)";}) {
+          Service = {
+            ExecStart = "${gestures}";
+            Restart = "on-failure";
+            RestartSec = 2;
+          };
+        }
+      );
+
+      # Touchpad: a 4-finger swipe up shows the dock (3 fingers are Umbriel's
+      # own workspace swipe).
+      xdg.configFile."libinput-gestures.conf" = lib.mkIf isMouse {
+        text = ''
+          gesture swipe up 4 ${reveal}
+        '';
+      };
+      systemd.user.services.umbriel-touchpad-gestures = lib.mkIf isMouse (
+        lib.recursiveUpdate (sessionUnit {Description = "Touchpad swipes (libinput-gestures)";}) {
+          Service = {
+            ExecStart = "${pkgs.libinput-gestures}/bin/libinput-gestures";
+            Restart = "on-failure";
+            RestartSec = 5;
+          };
+        }
+      );
+
+      # Auto-rotation. Umbriel has no sensor integration, but its output
+      # transform can be set at runtime (`umbriel config set`, an override that
+      # lasts until the compositor exits). monitor-sensor (iio-sensor-proxy)
+      # prints the initial orientation and every change. stdbuf: its stdout is a
+      # pipe here, and block buffering would delay every rotation. The
+      # orientation is also recorded for umbriel-gestures, which is restarted
+      # to turn its swipe directions with the screen.
+      systemd.user.services.umbriel-autorotate = lib.mkIf rotate (
+        lib.recursiveUpdate (sessionUnit {Description = "Rotate eDP with the accelerometer";}) {
+          Service = {
+            ExecStart = "${pkgs.writeShellScript "umbriel-autorotate" ''
+              ${pkgs.coreutils}/bin/stdbuf -oL ${pkgs.iio-sensor-proxy}/bin/monitor-sensor --accel |
+                while IFS= read -r line; do
+                  case "$line" in
+                    *normal*) t=normal ;;
+                    *left-up*) t=90 ;;
+                    *right-up*) t=270 ;;
+                    *bottom-up*) t=180 ;;
+                    *) continue ;;
+                  esac
+                  # Parsed as TOML: a bare 90 is an integer and a bare normal is
+                  # invalid; the option wants a string ("90", "normal").
+                  ${umbrielBin} config set output.${rotateOutput}.transform "\"$t\"" ||
+                    echo "umbriel-autorotate: could not set $t" >&2
+                  echo "$t" > "$XDG_RUNTIME_DIR/umbriel-orientation"
+                  ${pkgs.systemd}/bin/systemctl --user try-restart umbriel-gestures.service
+                done
+            ''}";
+            Restart = "on-failure";
+            RestartSec = 2;
+          };
+        }
+      );
+    })
+  ];
 }

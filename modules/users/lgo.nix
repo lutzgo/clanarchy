@@ -308,6 +308,11 @@ in {
       clanarchy.consoleDesktop.enable = true;
 
       home.username = "lgo";
+      # Umbriel, keyboard-driven, in lgo's look (modules/desktop/umbriel-hm.nix).
+      clanarchy.umbriel = {
+        flavour = "keyboard";
+        lgoLook = true;
+      };
       home.homeDirectory = "/home/lgo";
       home.stateVersion = "25.11";
 
