@@ -37,32 +37,15 @@
 #   config.yml rather than anything being renamed on disk.  docs/guides/
 #   birte-emulation.md is the single description of the layout.
 #
-# ── TIER: PODMAN, and this is the tier's THIRD occupant ────────────────────
+# ── TIER: nspawn, since 2026-12 ────────────────────────────────────────────
 #
-#   Upstream ships a Docker Compose file and a container image and nothing
-#   else; there is no non-Docker path at all.  That is the same test M9's
-#   TubeSync and M14's Storyteller applied, with the same answer, so this takes
-#   the podman tier beside them.
+#   nixpkgs has `services.romm`, so this follows the tier rule: a first-class
+#   NixOS module means the nspawn tier (docs/architecture/machines.md). Until
+#   2026-12 it was podman — RomM's image plus MariaDB in one network namespace
+#   — because upstream shipped nothing else. The module runs PostgreSQL (peer
+#   auth over the unix socket, so the database has no network listener at
+#   all) and Redis locally, and serves the UI through nginx on the old port.
 #
-#   modules/containers/podman-netns.nix owns the tier argument and what the
-#   tier costs.  TWO images here — RomM and its MariaDB — which is the one
-#   thing specific to this file; see the netns note below.
-#
-# ── TWO CONTAINERS, ONE NAMESPACE, AND THE DATABASE IS NOT ON THE VLAN ─────
-#
-#   RomM requires an external database; upstream's compose runs MariaDB beside
-#   it and the docs are explicit that PostgreSQL support is experimental, so
-#   MariaDB it is.
-#
-#   Both containers join the SAME network namespace.  That is not a shortcut —
-#   it is what keeps the database off VLAN 90 entirely.  RomM reaches it at
-#   127.0.0.1:3306, which is `lo` inside the namespace and therefore matched by
-#   the one ACCEPT rule that exists for `lo`; nothing outside the namespace can
-#   address it at all, and no firewall rule has to be written to say so.
-#
-#   The alternative — a podman network between them — would have put the
-#   database on an addressable interface and made its exposure a matter of
-#   getting rules right.  This way it is structural.
 {
   config,
   pkgs,
@@ -71,10 +54,9 @@
 }: let
   # uid/gid 3029, reserved in machines/ernst/allocations.nix.
   #
-  # LITERAL ON zdata, because this container is ROOTFUL AND UNMAPPED — the
-  # decision containers/tubesync.nix and containers/storyteller.nix both record
-  # at length.  Rootless podman remaps uids through a subuid range, so a number
-  # chosen inside the container would not be that number on the pool.
+  # LITERAL ON zdata: nspawn passes ids through unmapped (as the podman
+  # container before it was rootful and unmapped), so this number is the
+  # number on the pool, and the files RomM wrote under podman keep their owner.
   #
   # ITS OWN GROUP, deliberately NOT `media` (gid 3000).  `media` is the arr
   # suite's shared hardlink domain — one group so that a download, an import
@@ -88,36 +70,18 @@
 
   # ── L2 / L3 ───────────────────────────────────────────────────────────────
   #
-  # Next free sequence in machines/ernst/allocations.nix
-  # was 0e (0c went to M14's storyteller, 0d to M16's cloudflared), and the last
-  # octet follows that table's 8 + <seq> convention: 10.0.90.22.
-  netns = "romm";
-  vethHost = "vb-romm";
-
-  # `rm0` — NOT `eth0`, and NOT `st0` either.
-  #
-  # containers/storyteller.nix diagnosed this the expensive way and left an
-  # explicit instruction for the next service on this tier: EVERY podman-tier
-  # namespace must use a UNIQUE interface name, because dhcpcd keys its pidfile
-  # and control socket on the INTERFACE NAME rather than the network namespace
-  # (/run/dhcpcd/<iface>-4.sock), and these units share a mount namespace with
-  # the host.  A duplicate name makes the second dhcpcd hand its arguments to
-  # the first as a client and exit 0, applying the lease in the wrong namespace
-  # — a container that is simply unreachable while every unit reports success.
-  #
-  # This is that instruction being followed.  A fourth service must not reuse
-  # `rm0` either.
-  vethNs = "rm0";
+  # Sequence 0e in machines/ernst/allocations.nix; the UDM-Pro's DHCP
+  # reservation for this MAC is 10.0.90.22. Kept when the service moved from
+  # podman to nspawn (2026-12), so nothing that points at the address changed.
   mac = "02:00:00:90:00:0e";
-  vlanId = 90;
 
-  # ROMM_PORT's default.  Named rather than left implicit because the firewall
-  # rule and traefik.nix both have to agree with it.
+  # The module's nginx front end listens here; the API sits one port up on
+  # loopback. Named because the firewall rule and traefik.nix agree with it.
   webPort = 8080;
 
   # Traefik's veth address — the ONLY source permitted to reach the web UI.
   # Same one-hop-on-br0 caveat as every sibling: these frames never reach the
-  # UDM-Pro, so the netns firewall below is the only enforcement point.  The
+  # UDM-Pro, so the container firewall below is the only enforcement point.  The
   # adjacency that makes it matter is real — 10.0.90.11 is the qBittorrent and
   # slskd microvm, one layer-2 hop away.
   traefikAddr = "10.0.90.12";
@@ -156,36 +120,6 @@
   libraryDir = "/srv/roms";
   stateDir = "/srv/state/romm";
   secretsDir = "/run/romm-secrets";
-
-  # Images pinned by DIGEST, never by tag.
-  #
-  # Upstream's own compose file uses `:latest` for both, which is exactly the
-  # trap containers/storyteller.nix documents: `latest` moved under it to a
-  # major-version beta.  A ROM manager holding the only index of the library is
-  # not something to let float.
-  #
-  # TO BUMP: pick the new tag, then
-  #   skopeo inspect --format '{{.Digest}}' docker://<image>:<tag>
-  # and update BOTH lines of the pair.  Never point this at a tag.
-  #
-  # Measured 2026-09-01 with skopeo:
-  #   rommapp/romm:5.2.0   sha256:3512f2ca…  created 2026-08-20
-  #   rommapp/romm:latest  sha256:3512f2ca…  ← the SAME image, today
-  #
-  # That second line is why the pin is worth stating rather than assuming.
-  # `latest` and the newest stable happen to coincide right now, so following
-  # upstream's compose would work — and would keep working right up until it
-  # silently didn't, which is exactly how containers/storyteller.nix found a
-  # major-version beta in a household service.
-  rommTag = "5.2.0";
-  rommDigest = "sha256:3512f2ca455782f90247271bed23116e6bc675bc74e379be2c41696e607ab11e";
-
-  # MariaDB 11.4, the current LTS series.  Pinned to the `11.4` tag's digest
-  # rather than to `lts`: the two resolve to DIFFERENT images (measured the
-  # same day), and a floating alias that moves across major versions under a
-  # database is the last place to accept that.
-  dbTag = "11.4";
-  dbDigest = "sha256:611a2fcc5fa7c6ceb8644c6f74b25ede004ff6c3a6b38c8f8c23d3bbf6c26430";
 in {
   ##############################################################################
   # Podman is already enabled by containers/tubesync.nix (M9), the tier's first
@@ -336,23 +270,6 @@ in {
     '';
   };
 
-  # The application's database password, and MariaDB's root password.
-  #
-  # Two separate generators rather than one with two files, so that rotating
-  # either does not churn the other's sops entry.
-  #
-  # `tr -d` over a base64 alphabet with the padding stripped: these values are
-  # interpolated into an env file that MariaDB's entrypoint parses, and a
-  # trailing '=' or a newline in a password has a long history of being read as
-  # syntax rather than data.
-  clan.core.vars.generators.romm-db-password = {
-    files."password".secret = true;
-    runtimeInputs = [pkgs.coreutils pkgs.openssl];
-    script = ''
-      openssl rand -base64 32 | tr -d '\n=' > "$out/password"
-    '';
-  };
-
   # ── Metadata provider credentials.  PROMPTED, not generated ─────────────
   #
   # The three above are generated because nobody types them.  These are the
@@ -473,135 +390,28 @@ in {
     '';
   };
 
-  clan.core.vars.generators.romm-db-root-password = {
-    files."password".secret = true;
-    runtimeInputs = [pkgs.coreutils pkgs.openssl];
-    script = ''
-      openssl rand -base64 32 | tr -d '\n=' > "$out/password"
-    '';
-  };
-
-  # Stage them as env files the container units can read.
-  #
-  # A directory WE own, rather than a bind of /run/secrets — which is a symlink
-  # to a per-generation directory REPLACED on every deploy, so a mount
-  # established at container start would keep exposing a deleted generation.
-  # M5, M9, M13 and M14 all record this.
-  #
-  # ENV FILES rather than mounted secret files, because RomM's image takes its
-  # database credentials only as environment variables (`DB_PASSWD`); there is
-  # no `_FILE` variant to prefer.  They are read by podman as root before the
-  # container drops to ${toString rommUid}, so 0400 root:root is correct and
-  # the values never appear in a world-readable /proc/<pid>/environ of ours.
-  #
-  # requiredBy, NOT wantedBy: neither container starts usefully without these,
-  # so a container that started anyway would just be a restart loop in a
-  # different unit's journal.
-  systemd.services.romm-secrets = {
-    description = "Stage RomM's generated secrets as container env files";
-    requiredBy = ["podman-romm.service" "podman-romm-db.service"];
-    before = ["podman-romm.service" "podman-romm-db.service"];
-    after = ["local-fs.target"];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-    };
-    script = let
-      authKey = config.clan.core.vars.generators.romm-auth-secret.files."secret-key".path;
-      dbPw = config.clan.core.vars.generators.romm-db-password.files."password".path;
-      rootPw = config.clan.core.vars.generators.romm-db-root-password.files."password".path;
-      meta = config.clan.core.vars.generators.romm-metadata-keys.files;
-      sgdbKey = meta."steamgriddb-api-key".path;
-      igdbId = meta."igdb-client-id".path;
-      igdbSec = meta."igdb-client-secret".path;
-      extra = config.clan.core.vars.generators.romm-metadata-keys-extra.files;
-      ssUser = extra."screenscraper-user".path;
-      ssPass = extra."screenscraper-password".path;
-      raKey = extra."retroachievements-api-key".path;
-    in ''
-      set -eu
-      umask 077
-      ${pkgs.coreutils}/bin/install -d -m 0700 -o root -g root ${secretsDir}
-
-      # ── Required secrets: a bare cat, so a genuine absence fails loudly ──
-      auth=$(${pkgs.coreutils}/bin/cat ${authKey})
-      dbpw=$(${pkgs.coreutils}/bin/cat ${dbPw})
-      rootpw=$(${pkgs.coreutils}/bin/cat ${rootPw})
-
-      # ── Optional provider credentials ───────────────────────────────────
-      #
-      # BLANK IS A VALID ANSWER, AND IT HAS TO BE HANDLED HERE.  Both metadata
-      # generators tell the operator they may press enter to leave a source
-      # disabled.  That promise was false: clan does not store an empty answer
-      # to a prompt — it writes no secret file at all, and the var's `.path`
-      # then evaluates to the literal string `/no-such-path`.  Under `set -eu`
-      # a bare `cat` on that exits 1, this unit fails, and podman-romm.service
-      # and podman-romm-db.service never start because they order after it.
-      #
-      # That is exactly what happened on 2026-09-07: MobyGames is a paid tier,
-      # the prompt was answered blank as the comment invited, and RomM went
-      # down on the next deploy.  `ls vars/per-machine/ernst/…/mobygames-api-key`
-      # shows `machines users` where the answered ones show `machines secret
-      # users` — the missing `secret/` is the whole failure.
-      #
-      # An unset value is what RomM wants anyway: config/__init__.py reads each
-      # key with _get_env and every handler gates on bool(), so empty means
-      # "source disabled" rather than "misconfigured".
-      optional_secret() {
-        if [ -r "$1" ]; then ${pkgs.coreutils}/bin/cat "$1"; fi
-      }
-
-      sgdb=$(optional_secret "${sgdbKey}")
-      igdbid=$(optional_secret "${igdbId}")
-      igdbsec=$(optional_secret "${igdbSec}")
-      ssuser=$(optional_secret "${ssUser}")
-      sspass=$(optional_secret "${ssPass}")
-      rakey=$(optional_secret "${raKey}")
-
-      ${pkgs.coreutils}/bin/install -m 0400 -o root -g root /dev/null ${secretsDir}/romm.env
-      ${pkgs.coreutils}/bin/cat > ${secretsDir}/romm.env <<EOF
-      ROMM_AUTH_SECRET_KEY=$auth
-      DB_PASSWD=$dbpw
-      STEAMGRIDDB_API_KEY=$sgdb
-      IGDB_CLIENT_ID=$igdbid
-      IGDB_CLIENT_SECRET=$igdbsec
-      SCREENSCRAPER_USER=$ssuser
-      SCREENSCRAPER_PASSWORD=$sspass
-      RETROACHIEVEMENTS_API_KEY=$rakey
-      EOF
-
-      ${pkgs.coreutils}/bin/install -m 0400 -o root -g root /dev/null ${secretsDir}/romm-db.env
-      ${pkgs.coreutils}/bin/cat > ${secretsDir}/romm-db.env <<EOF
-      MARIADB_ROOT_PASSWORD=$rootpw
-      MARIADB_PASSWORD=$dbpw
-      EOF
-    '';
-  };
-
   ##############################################################################
-  # The container.
+  # The container: services.romm, nspawn tier (modules/containers/nspawn.nix).
   ##############################################################################
   #
-  # Declared through modules/containers/podman-netns.nix, which generates the
-  # netns unit, the DHCP client, the host-side networkd file, the dirs unit,
-  # both oci-containers entries and the ordering between all of them.
+  # UNTIL 2026-12 THIS WAS PODMAN — RomM's image plus MariaDB — because upstream
+  # shipped no other way. nixpkgs now has `services.romm`, and a first-class
+  # module puts a service on the nspawn tier (docs/architecture/machines.md).
+  # The module wants PostgreSQL (peer auth, created locally) and its own Redis;
+  # the MariaDB data was not carried over: the library is rescanned into a
+  # fresh database (decided 2026-12-04 — the artwork was incomplete anyway).
   #
-  # `romm-secrets` STAYS HAND-WRITTEN: it writes TWO env files for two
-  # different images out of five generators, one of which it assembles from a
-  # prompt-per-provider. The module's `secrets` option writes one file per
-  # named env file out of KEY=value pairs, which is not that shape.
-  clanarchy.podmanContainers.romm = {
+  # Same MAC (so the same DHCP-reserved 10.0.90.22), same port 8080 (nginx, the
+  # module's front end, in front of the API on loopback), same uid 3029: the
+  # Traefik backend, the homepage widget and every file on zdata are unchanged.
+  clanarchy.containers.romm = {
     enable = true;
-    mac = "02:00:00:90:00:0e";
-    interface = "rm0";
+    inherit mac;
+    uid = rommUid;
+    gid = rommGid;
+    user = "romm";
 
-    # Rootful and unmapped: these ids land on zdata, where a rootless subuid
-    # remap would write files the rest of the host cannot name. Applies to
-    # both images in the namespace.
-    uidgid = "${toString rommUid}:${toString rommGid}";
-
-    # The library is its own dataset; the guard names the MOUNT POINT, since
-    # the dirs unit derives a mount unit from this path.
+    # The library is its own dataset; the guard names the MOUNT POINT.
     extraGuardedMounts = [
       {
         path = libraryDir;
@@ -611,7 +421,8 @@ in {
     ];
 
     # 2770 root:romm on the library so a human can drop a ROM in; 0750 on the
-    # state tree, which only RomM itself touches.
+    # state tree, which only RomM touches; PostgreSQL's own directory as its
+    # upstream-static uid (71) wants it.
     stateDirs =
       [
         {
@@ -638,6 +449,12 @@ in {
           group = rommGid;
           mode = "0750";
         }
+        {
+          path = "${stateDir}/postgresql";
+          owner = 71;
+          group = 71;
+          mode = "0700";
+        }
       ]
       ++ map (d: {
         path = "${stateDir}/${d}";
@@ -645,7 +462,55 @@ in {
         group = rommGid;
         mode = "0750";
       })
-      ["resources" "assets" "config" "redis" "mysql"];
+      ["resources-nixpkgs" "assets" "config"];
+
+    # Optional keys pass through empty, which RomM reads as "provider off" —
+    # the same as the hand-written staging unit this replaced.
+    secrets."romm.env" = let
+      meta = config.clan.core.vars.generators.romm-metadata-keys.files;
+      extra = config.clan.core.vars.generators.romm-metadata-keys-extra.files;
+    in {
+      ROMM_AUTH_SECRET_KEY = {
+        file = config.clan.core.vars.generators.romm-auth-secret.files."secret-key".path;
+        required = true;
+      };
+      STEAMGRIDDB_API_KEY.file = meta."steamgriddb-api-key".path;
+      IGDB_CLIENT_ID.file = meta."igdb-client-id".path;
+      IGDB_CLIENT_SECRET.file = meta."igdb-client-secret".path;
+      SCREENSCRAPER_USER.file = extra."screenscraper-user".path;
+      SCREENSCRAPER_PASSWORD.file = extra."screenscraper-password".path;
+      RETROACHIEVEMENTS_API_KEY.file = extra."retroachievements-api-key".path;
+    };
+
+    bindMounts = {
+      # Read-write: RomM accepts uploads through the web UI.
+      "/var/lib/romm/library" = {
+        hostPath = libraryDir;
+        isReadOnly = false;
+      };
+      # Artwork and metadata. A NEW tree since the move to services.romm: the
+      # old `resources/` (46 GB, measured 2026-12-05) is keyed by the MariaDB
+      # ids of the old install and would only sit beside the re-fetched art.
+      # It, `mysql/` and `redis/` are left on disk for a human to delete.
+      # Saves/states (assets) and config.yml (the RetroDECK platform mapping)
+      # carry over as they are.
+      "/var/lib/romm/resources" = {
+        hostPath = "${stateDir}/resources-nixpkgs";
+        isReadOnly = false;
+      };
+      "/var/lib/romm/assets" = {
+        hostPath = "${stateDir}/assets";
+        isReadOnly = false;
+      };
+      "/var/lib/romm/config" = {
+        hostPath = "${stateDir}/config";
+        isReadOnly = false;
+      };
+      "/var/lib/postgresql" = {
+        hostPath = "${stateDir}/postgresql";
+        isReadOnly = false;
+      };
+    };
 
     allowFrom = [
       {
@@ -657,90 +522,57 @@ in {
         port = webPort;
       }
     ];
+  };
 
-    images = {
-      # THE DATABASE IS BOUND TO LOOPBACK AND SHARES THIS NAMESPACE, which is
-      # what makes it unaddressable rather than merely unadvertised: there is
-      # no interface in here it could answer on except `lo`, and the single
-      # `-i lo` accept in the netns unit covers it.
-      romm-db = {
-        image = "docker.io/library/mariadb@${dbDigest}";
-        environment = {
-          TZ = "Europe/Berlin";
-          MARIADB_DATABASE = "romm";
-          MARIADB_USER = "romm-user";
-        };
-        environmentFiles = ["${secretsDir}/romm-db.env"];
-        volumes = ["${stateDir}/mysql:/var/lib/mysql"];
-        ports = [];
-        extraOptions = ["--health-cmd=healthcheck.sh --connect --innodb_initialized"];
-        cmd = ["--bind-address=127.0.0.1"];
-      };
-
-      romm = {
-        image = "docker.io/rommapp/romm@${rommDigest}";
-        environment = {
-          TZ = "Europe/Berlin";
-          DB_HOST = "127.0.0.1";
-          DB_NAME = "romm";
-          DB_USER = "romm-user";
-          # DB_PASSWD and ROMM_AUTH_SECRET_KEY arrive via environmentFiles.
-          ROMM_PORT = toString webPort;
-          HASHEOUS_API_ENABLED = "true";
-        };
-        environmentFiles = ["${secretsDir}/romm.env"];
-        volumes = [
-          # The library, read-write: RomM accepts uploads through the web UI,
-          # which is the intended way to add a game from a machine that is
-          # not birte.
-          "${libraryDir}:/romm/library"
-          # Fetched artwork and metadata — large and re-fetchable, but
-          # re-fetching a whole library's covers is slow enough to persist.
-          "${stateDir}/resources:/romm/resources"
-          # Saves, states and screenshots RomM manages itself.
-          "${stateDir}/assets:/romm/assets"
-          "${stateDir}/config:/romm/config"
-          "${stateDir}/redis:/redis-data"
-        ];
-        ports = [];
-        # NOT `dependsOn = ["romm-db"]`: oci-containers turns that into
-        # Requires=, and a Requires= on a unit whose FIRST start fails marks
-        # this one "dependency failed" for good, even after romm-db recovers
-        # on its own restart a few seconds later.  That is exactly what kept
-        # RomM down after both reboots on 2026-11-24 (romm-db's image pull ran
-        # before the network was up).  Ordering + Wants instead, below: RomM
-        # starts once romm-db's start job is done, and if the DB is not there
-        # yet it exits and Restart= tries again.
+  clanarchy.containers.romm.config = {
+    services.romm = {
+      enable = true;
+      # The API, behind the module's nginx; nginx takes the old port.
+      port = webPort + 1;
+      environmentFile = "${secretsDir}/romm.env";
+      nginx.virtualHost = "romm.goclan.org";
+      extraEnvironment = {
+        TZ = "Europe/Berlin";
+        HASHEOUS_API_ENABLED = "true";
+        # TLS ends at Traefik, which nginx here cannot see; without these the
+        # module would build http:// links and insecure session cookies.
+        ROMM_BASE_URL = "https://romm.goclan.org";
+        ROMM_SESSION_SECURE_COOKIE = "true";
       };
     };
-  };
 
-  # Soft dependency on the database (see the note where dependsOn used to be).
-  # RestartSec spaces the retries out so a slow DB start cannot exhaust
-  # systemd's start limit (5 starts in 10 s) and leave RomM dead anyway.
-  systemd.services.podman-romm = {
-    wants = ["podman-romm-db.service"];
-    after = ["podman-romm-db.service"];
-    serviceConfig.RestartSec = "15s";
-  };
+    # The module's tmpfiles make every dataDir subdirectory 0750 romm:romm —
+    # and `d` re-owns an EXISTING directory, which here is the bind-mounted
+    # library: /srv/roms must stay 2770 root:romm (humans add ROMs, Syncthing
+    # replicates it to birte). Same owner and mode as the host's dirs unit.
+    systemd.tmpfiles.settings."10-romm"."/var/lib/romm/library".d = lib.mkForce {
+      mode = "2770";
+      user = "root";
+      group = "romm";
+    };
 
-  # ── SCHEDULING PRIORITY, MERGED ONTO THE GENERATED UNIT ─────────────────────
-  #
-  # Ordering comes from the module. These two numbers do not: they are a
-  # judgement about THIS workload and they differ per service, so they stay
-  # next to the reasoning rather than becoming a module passthrough.
-  #
-  # A library scan hashes every file it has not seen before. On a cold first
-  # scan of a large library that is hours of sustained IO and real CPU,
-  # competing with a Jellyfin transcode, the HTPC session on the TV, and an
-  # interactive Ollama session — the last being the claimant whose degradation
-  # is hardest to attribute.
-  #
-  # Less aggressive than Storyteller's 15/20 because a scan is bounded and
-  # occasionally a human IS waiting on it (adding one game and wanting to see
-  # it), whereas forced alignment is pure batch.
-  systemd.services.podman-romm.serviceConfig = {
-    Nice = 10;
-    CPUWeight = 40;
+    # nginx on the old port, and the default server, so the homepage widget's
+    # request by address lands here too.
+    services.nginx.virtualHosts."romm.goclan.org" = {
+      default = true;
+      listen = [
+        {
+          addr = "0.0.0.0";
+          port = webPort;
+        }
+      ];
+    };
+
+    # A library scan hashes every new file — hours of IO on a first scan —
+    # next to Jellyfin transcodes, the TV and inference. Bounded and sometimes
+    # waited on, hence milder than Storyteller's 15/20.
+    systemd.services.romm.serviceConfig = {
+      Nice = 10;
+      CPUWeight = 40;
+    };
+    systemd.services.romm-worker.serviceConfig = {
+      Nice = 10;
+      CPUWeight = 40;
+    };
   };
 }

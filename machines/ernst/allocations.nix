@@ -106,8 +106,7 @@
     romm = {
       seq = 14;
       ip = "10.0.90.22";
-      kind = "podman";
-      iface = "rm0";
+      kind = "nspawn";
     };
     openwebui = {
       seq = 15;

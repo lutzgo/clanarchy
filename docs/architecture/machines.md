@@ -121,7 +121,7 @@ what was rejected. One line each here:
 | `storyteller.nix` | podman | Ebook/audiobook alignment |
 | `cwa.nix` | podman | Calibre-Web-Automated: OPDS, the Kobo endpoint, KOReader sync. `pkgs.calibre-web` is a *different* codebase without any of those |
 | `teddycloud.nix` | podman | Local server for the CC3200 Toniebox. The box reaches `10.0.90.33:443` directly (mutual TLS, not via Traefik); only the web UI rides Traefik |
-| `romm.nix` | podman | ROM library manager; masters `zdata/roms`, which Syncthing replicates to birte. Two images in one netns, so MariaDB on loopback is structurally unreachable |
+| `romm.nix` | nspawn | ROM library manager (`services.romm`, PostgreSQL by peer auth, nginx on :8080); masters `zdata/roms`, which Syncthing replicates to birte. podman with MariaDB until 2026-12 |
 
 Containers are also declared from clan services: `monitoring` (in
 `service-modules/monitoring.nix`), `openwebui` and `searxng` (in
