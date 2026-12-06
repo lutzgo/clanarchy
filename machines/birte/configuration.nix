@@ -73,6 +73,8 @@
   # — and yet it was never made a client.  A Steam Deck APU is the worst
   # place in the fleet to compile a kernel.
   clanarchy.remoteBuilder.client.enable = true;
+  # Fetch what ernst already has instead of dispatching a build for it.
+  clanarchy.nixCache.client.enable = true;
 
   # btrfs rather than ZFS.  Stated here, not derived: modules/rootfs.nix used
   # to compute this from `clanarchy.channel`, and that coupling is gone — a

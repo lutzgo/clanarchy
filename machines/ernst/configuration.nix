@@ -89,6 +89,10 @@
   # is restricted to `nix-daemon --stdio`, so it buys builds, not a shell.
   clanarchy.remoteBuilder.server.enable = true;
 
+  # Serve the store as a signed cache to the fleet over ZeroTier
+  # (modules/nix-cache.nix). Clients fetch what ernst already built.
+  clanarchy.nixCache.server.enable = true;
+
   # Bulk-storage diagnostics. smartd pulls in smartmontools.
   # rsync is here (not just for the one-time Arch → ernst media copy) because
   # ernst is the media server: `roles/server.nix` zeroes

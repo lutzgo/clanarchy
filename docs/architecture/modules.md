@@ -66,6 +66,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `networking/initrd-ssh.nix` | Opt-in stage-1 SSH for remote pool/passphrase unlock. Requires `boot.initrd.systemd.enable` |
 | `networking/clan-known-hosts.nix` | Pins every clan machine's host key on every address it answers on. Fleet-wide, because any machine may be the one deploying and the address clan picks depends on which path answers first |
 | `nix-remote-builder.nix` | Distributed Nix builds; both roles off by default |
+| `nix-cache.nix` | `clanarchy.nixCache`: Harmonia on ernst serves its store, signed, on its ZeroTier address to the fleet's ZeroTier addresses only; clients add it as an `extra-substituter` (priority 50, after cache.nixos.org). The key is ernst's `nix-cache-signing` var; until it exists, clients warn and skip it. Both roles off by default |
 
 ### Desktop
 

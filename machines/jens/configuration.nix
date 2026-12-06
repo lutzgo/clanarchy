@@ -168,6 +168,8 @@
   # Hand big compiles to ernst — 32 cores and 249 GB, versus this machine's
   # 2P+8E cores.  More lopsided here than on miralda, so more worth having.
   clanarchy.remoteBuilder.client.enable = true;
+  # Fetch what ernst already has instead of dispatching a build for it.
+  clanarchy.nixCache.client.enable = true;
 
   # OpenTabletDriver — Huion Kamvas Pro 24 (DP-5), same as miralda.  The
   # tablet lives on the desk rather than travelling, so this only does

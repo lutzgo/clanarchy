@@ -69,6 +69,9 @@
     # roles off by default, so importing it fleet-wide is inert until a
     # machine opts into client or server.
     ../modules/nix-remote-builder.nix
+    # The fleet's binary cache (Harmonia on ernst) and its substituter. Both
+    # roles off by default, same shape as the remote builder.
+    ../modules/nix-cache.nix
     ../modules/users/admin.nix
     ../modules/observability/zfs-ntfy.nix
   ];

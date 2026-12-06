@@ -123,6 +123,8 @@
   # Hand big compiles (birte's Valve kernel above all) to ernst — 32 cores
   # and 249 GB, versus this machine's 16 cores and frequently <8 GB free.
   clanarchy.remoteBuilder.client.enable = true;
+  # Fetch what ernst already has instead of dispatching a build for it.
+  clanarchy.nixCache.client.enable = true;
 
   # OpenTabletDriver — Huion Kamvas Pro 24 (DP-5)
   hardware.opentabletdriver.enable = true;

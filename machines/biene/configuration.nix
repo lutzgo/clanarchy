@@ -65,6 +65,8 @@
   # inkscape, quickshell and the icon themes locally, for hours, while a
   # 32-core machine sat idle one overlay away.
   clanarchy.remoteBuilder.client.enable = true;
+  # Fetch what ernst already has instead of dispatching a build for it.
+  clanarchy.nixCache.client.enable = true;
   clanarchy.apps.valent.enable = true;
 
   # Fritz!Box 7590 MX — biene-specific second wifi network.
