@@ -147,6 +147,41 @@ else
   printf '      want %s\n      have %s\n' "$want" "$have"
 fi
 
+say "what the deploy changed"
+# Informational, never a finding. The previous system is the generation
+# before the newest switch INTO the running one, so a redeploy of an
+# unchanged tree still diffs against what ran before it.  A kernel, initrd
+# or module change only takes effect at the next boot, which is otherwise
+# easy to forget after a green switch.
+ssh -o ConnectTimeout=10 "root@${host}" bash -s <<'REMOTE' 2>/dev/null || bad "could not read the system profile"
+cur=$(readlink -f /run/current-system)
+prev=; last=
+for l in $(ls -1vd /nix/var/nix/profiles/system-*-link 2>/dev/null); do
+  p=$(readlink -f "$l")
+  if [ "$p" = "$cur" ] && [ "$last" != "$cur" ]; then prev=$last; fi
+  last=$p
+done
+if [ -z "$prev" ]; then
+  echo "   .. no earlier generation to compare with"
+else
+  echo "   .. $(basename "$prev")"
+  echo "   -> $(basename "$cur")"
+  diff=$(nix --extra-experimental-features nix-command store diff-closures "$prev" "$cur" 2>&1)
+  n=$(printf '%s\n' "$diff" | grep -c .)
+  if [ "$n" -eq 0 ]; then
+    echo "   no package changes"
+  else
+    printf '%s\n' "$diff" | head -40 | sed 's/^/      /'
+    [ "$n" -gt 40 ] && echo "      … $((n - 40)) more lines (nix store diff-closures $prev $cur)"
+  fi
+fi
+for f in kernel initrd kernel-modules; do
+  if [ "$(readlink -f /run/booted-system/$f)" != "$(readlink -f /run/current-system/$f)" ]; then
+    echo "   .. $f differs from the booted system: takes effect at the next reboot"
+  fi
+done
+REMOTE
+
 say "host units"
 hf=$(ssh -o ConnectTimeout=8 "root@${host}" 'systemctl --failed --no-legend' 2>/dev/null)
 if [ -z "$hf" ]; then ok "none failed"; else bad "failed on the host:"; printf '%s\n' "$hf"; fi
