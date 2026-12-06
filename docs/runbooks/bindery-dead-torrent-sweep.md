@@ -5,7 +5,12 @@ Bindery's queue fills with releases nobody is seeding, shows them as
 torrents in qBittorrent forever. This is the sweep that clears them, plus the
 diagnosis that tells you when the sweep is the *wrong* answer.
 
-Run it when the Queue page is mostly red, or when
+**ernst runs it hourly** as `bindery-sweep-dead.service` (since 2026-12-06,
+`machines/ernst/containers/arr/books.nix`), with `INCLUDE_QUEUED=0` and
+`MIN_HOURS=2`. `journalctl -u bindery-sweep-dead` shows what each run removed.
+The rest of this page is for when that is not enough.
+
+Run it by hand when the Queue page is mostly red, or when
 `/srv/media/torrents/{books,audiobooks}` has grown a tail of 0% torrents.
 
 ## First: confirm it really is dead releases
