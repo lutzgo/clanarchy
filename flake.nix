@@ -273,6 +273,22 @@
           # (`doCheck`), so this check is how they run without building ernst.
           mneme = pkgs.callPackage ./service-modules/pkgs/mneme {};
 
+          # ── VM tests (`vm-*`): what evaluation cannot see ────────────────
+          #
+          # They boot QEMU (kvm), so they are not in check.yml; ernst's
+          # fleet-prebuild builds every `vm-*` check with each new commit.
+          # A test is a derivation, so it re-runs only when its inputs
+          # change — an unrelated commit costs nothing.
+          #   nix build .#checks.x86_64-linux.vm-impermanence-btrfs -L
+          vm-impermanence-btrfs = import ./tests/vm/impermanence.nix {
+            inherit pkgs inputs;
+            backend = "btrfs";
+          };
+          vm-impermanence-zfs = import ./tests/vm/impermanence.nix {
+            inherit pkgs inputs;
+            backend = "zfs";
+          };
+
           # ── Every shell script this repo generates, BUILT ────────────────
           #
           # `writeShellApplication` runs shellcheck at BUILD time and fails on

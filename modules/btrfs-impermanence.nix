@@ -174,7 +174,10 @@ in {
           # Stubs cannot be repaired in place; they have to be removed and
           # recreated as ordinary directories with the right mode.
           if [ "$sub" = "@root" ]; then
-            for spec in "var/tmp 1777" "srv 0755" \
+            # /tmp too: tmpfiles' `q /tmp` makes it a subvolume when it is
+            # missing at that point, which a test install produced and the
+            # clan installer happens not to (tests/vm/impermanence.nix).
+            for spec in "tmp 1777" "var/tmp 1777" "srv 0755" \
                         "var/lib/machines 0700" "var/lib/portables 0700"; do
               set -- $spec
               p="/btrfs_tmp/$sub/$1"

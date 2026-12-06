@@ -3,7 +3,8 @@
 #
 # For main and for the newest chore/flake-update-* branch: when the commit is
 # one this has not tried yet, build every machine's toplevel and keep it as a
-# GC root, so Harmonia serves it and a deploy is a download. One ntfy message
+# GC root, so Harmonia serves it and a deploy is a download; then run every
+# `vm-*` check (VM tests, need kvm). One ntfy message
 # per update branch, pass or fail (that is the merge signal); main reports
 # only failures.
 #
@@ -115,13 +116,32 @@ $(excerpt "$STATE/logs/$s-eval.log")"
       rm -f "$STATE/roots/$s-$m"
     fi
   done
+
+  # The VM tests (checks named vm-*, see flake.nix): they need kvm, which
+  # CI lacks and ernst has. A test is a derivation, so one whose inputs this
+  # commit did not touch is already built and costs nothing. Skipped with
+  # --only, which is about one machine.
+  if [ -z "$only" ]; then
+    checks=$(nix eval --raw "$flake#checks.x86_64-linux" --apply \
+      'c: builtins.concatStringsSep " " (builtins.filter (n: builtins.substring 0 3 n == "vm-") (builtins.attrNames c))' \
+      2>"$STATE/logs/$s-checks-eval.log") || checks=""
+    for c in $checks; do
+      log "$ref @ ${sha:0:8}: testing $c"
+      if nix build --no-link --max-jobs "$MAX_JOBS" "$flake#checks.x86_64-linux.$c" \
+          > "$STATE/logs/$s-$c.log" 2>&1; then
+        ok+=("$c")
+      else
+        bad+=("$c")
+      fi
+    done
+  fi
   mins=$(( ($(date +%s) - start) / 60 ))
 
   if [ ${#bad[@]} -eq 0 ]; then
     echo "OK ${sha:0:8} $(date -Is) ${ok[*]} (${mins} min)" > "$STATE/result-$s"
     log "$ref @ ${sha:0:8}: all built (${mins} min)"
     if [ "$ref" != main ]; then
-      notify "Prebuild OK: $ref" "All ${#ok[@]} machines built in ${mins} min (${ok[*]}). The cache is warm: merge, then deploy." "white_check_mark"
+      notify "Prebuild OK: $ref" "All ${#ok[@]} builds and VM tests passed in ${mins} min (${ok[*]}). The cache is warm: merge, then deploy." "white_check_mark"
     fi
   else
     detail=""
