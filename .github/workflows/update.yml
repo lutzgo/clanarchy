@@ -87,7 +87,7 @@ jobs:
             echo
             echo "$verdict"
             echo
-            echo "**Operator steps:** merge, then deploy per docs/guides/updating-the-fleet.md (ernst last)."
+            echo "**Operator steps:** wait for ernst's ntfy \"Prebuild OK: $branch\" (all five machines built, cache warm; within ~30 min plus build time), merge, then deploy per docs/guides/updating-the-fleet.md (ernst last)."
             echo
             echo "<details><summary>Updated inputs</summary>"
             echo
