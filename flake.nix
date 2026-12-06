@@ -663,6 +663,9 @@
             ./machines/ernst/yt-audio.nix
             # CDs / audiobook CDs / DVDs / Blu-rays → the libraries (`disc-rip`).
             ./machines/ernst/disc-rip.nix
+            # Prebuilds every machine from main and the weekly update, so
+            # the cache (modules/nix-cache.nix) has them before a deploy.
+            ./machines/ernst/fleet-prebuild.nix
             ./machines/ernst/containers/jellyfin.nix
             # The *arr stack, one container across six files. common.nix
             # declares it; the rest merge into it by media domain. See its
