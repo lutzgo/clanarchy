@@ -26,7 +26,52 @@
   binderyPort = ids.ports.bindery;
   audiobooksRoot = ids.audiobooksRoot;
   traefikAddr = ids.peers.traefik;
+
+  # See systemd.services.bindery-sweep-dead below.
+  binderySweepDead = pkgs.writeShellApplication {
+    name = "bindery-sweep-dead";
+    # systemd and util-linux are for `nixos-container run`, which shells out
+    # to machinectl and nsenter.
+    runtimeInputs = with pkgs; [coreutils curl gawk jq sqlite nixos-container systemd util-linux];
+    text = builtins.readFile ../../../../scripts/bindery-sweep-dead.sh;
+  };
 in {
+  # ── Bindery's dead torrents, swept without a human ────────────────────────
+  #
+  # Bindery grabs 0-seed releases (no minimum-seeders setting exists, see the
+  # note in its unit below) and leaves the torrents it fails in qBittorrent,
+  # where they hold download slots until every slot is one of them.  Cleanuparr
+  # cannot clear them: it works through the *arr queue APIs and does not speak
+  # Bindery's.
+  #
+  # On the HOST, not in the container: the qBittorrent password is staged
+  # under /run/microvm-*-secrets and nothing binds it into container@arr.
+  #
+  # MIN_HOURS is active time in a slot, not age.  Lowering it sweeps torrents
+  # before the tracker has answered; raising it lets eight dead grabs block
+  # the queue for that long, and Bindery refills the slots with more.
+  systemd.services.bindery-sweep-dead = {
+    description = "Remove Bindery's failed and dead downloads from qBittorrent";
+    after = ["container@arr.service" "microvm@wg-qbittorrent.service"];
+    environment = {
+      DRY = "0";
+      INCLUDE_QUEUED = "0";
+      MIN_HOURS = "2";
+    };
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = lib.getExe binderySweepDead;
+      PrivateTmp = true;
+    };
+  };
+  systemd.timers.bindery-sweep-dead = {
+    wantedBy = ["timers.target"];
+    timerConfig = {
+      OnCalendar = "hourly";
+      RandomizedDelaySec = "5min";
+    };
+  };
+
   # ── Inside the container ──────────────────────────────────────────────────
   containers.arr.config = {
     config,

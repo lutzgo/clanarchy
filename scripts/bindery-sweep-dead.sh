@@ -13,18 +13,26 @@
 #   - `downloading` rows whose torrent is dead: progress 0 and no seeds in the
 #     swarm (num_complete <= 0).  This includes magnets that never fetched
 #     metadata; with INCLUDE_QUEUED=0 those still sitting in qBittorrent's queue
-#     (never given a slot, so their swarm count means nothing) are left alone.
+#     (never given a slot, so their swarm count means nothing) are left alone,
+#     and so is anything that has held a slot for less than MIN_HOURS.
+#
+# ernst runs this hourly as bindery-sweep-dead.service (containers/arr/books.nix).
 #
 # Bindery's bulk-delete also removes the torrent from qBittorrent, and Bindery
 # blocklists what it fails, so the same release is not re-grabbed.
 # `unmonitorBooks: false` keeps the books wanted, so Bindery searches for a
 # DIFFERENT release.  Expect a re-grab wave afterwards (see the runbook).
 set -euo pipefail
-DRY=${DRY:-1}; INCLUDE_QUEUED=${INCLUDE_QUEUED:-1}; BATCH=40
+DRY=${DRY:-1}; INCLUDE_QUEUED=${INCLUDE_QUEUED:-1}; MIN_HOURS=${MIN_HOURS:-0}; BATCH=40
 DB=/srv/state/bindery/bindery.db
 B=http://10.0.90.11:8080; J=$(mktemp); W=$(mktemp -d); trap 'rm -rf "$J" "$W"' EXIT
 
-sq() { nix shell nixpkgs#sqlite -c sqlite3 "file:$DB?mode=ro" "$@" 2>/dev/null; }
+# The ernst host has no sqlite3 on PATH; the timer's unit does.
+if command -v sqlite3 >/dev/null; then
+  sq() { sqlite3 "file:$DB?mode=ro" "$@" 2>/dev/null; }
+else
+  sq() { nix shell nixpkgs#sqlite -c sqlite3 "file:$DB?mode=ro" "$@" 2>/dev/null; }
+fi
 
 pw=$(head -1 /run/microvm-*-secrets/webui-password)
 # qBittorrent 5.x answers a good login with 204 and an EMPTY body (4.x said "Ok."),
@@ -38,9 +46,12 @@ API=$(sq "select value from settings where key='auth.api_key';")
 
 # Dead torrents in Bindery's categories, lower-case hashes.
 for c in books audiobooks; do curl -s -b "$J" "$B/api/v2/torrents/info?category=$c"; done \
-  | jq -s -r --argjson q "$INCLUDE_QUEUED" 'add | .[]
+  | jq -s -r --argjson q "$INCLUDE_QUEUED" --argjson h "$MIN_HOURS" 'add | .[]
       | select(.progress == 0 and .num_complete <= 0)
       | select($q == 1 or .state != "queuedDL")
+      # time_active only counts time in a slot, so a torrent that has just
+      # been started is not judged on a swarm it has not asked about yet.
+      | select(.state == "queuedDL" or .time_active >= ($h * 3600))
       | .hash | ascii_downcase' > "$W/dead"
 
 sq "select id from downloads where status='failed';" > "$W/failed"
@@ -56,6 +67,7 @@ ids=$(head -8 "$W/sweep" | paste -sd,)
 [ -n "$ids" ] && sq "select '  ' || status || '  ' || substr(title,1,70) from downloads where id in ($ids);"
 
 if [ "$DRY" != 0 ]; then echo "(dry run — DRY=0 to delete)"; exit 0; fi
+[ -s "$W/sweep" ] || { echo "nothing to sweep"; exit 0; }
 
 split -l "$BATCH" "$W/sweep" "$W/sw_"
 for f in "$W"/sw_??; do
