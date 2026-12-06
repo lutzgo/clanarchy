@@ -24,12 +24,13 @@ check                 # every machine; or: check miralda jens
 `check` is a devShell function (`scripts/check.sh`). It evaluates each machine's
 toplevel and prints one line each. CI runs the same script.
 
-**A pass proves the configuration evaluates — not that the system works.** Two
-known cases pass here and fail on the machine: an nspawn container name over 12
-characters (`vb-<name>` hits IFNAMSIZ, fails at container *start*), and a uid
-colliding with a static one in nixpkgs' `ids.nix` (an option conflict, not an
-eval error). After any deploy, check `systemctl --failed` on the host **and
-inside each container** — the host's view is clean either way.
+**A pass proves the configuration evaluates — not that the system works.** A
+known case that passes here and fails on the machine: a uid colliding with a
+static one in nixpkgs' `ids.nix` (an option conflict, not an eval error). An
+nspawn container name over 12 characters (`vb-<name>` hits IFNAMSIZ) used to be
+the other one; `modules/containers/assertions.nix` now fails it at eval. After
+any deploy, check `systemctl --failed` on the host **and inside each
+container** — the host's view is clean either way.
 
 Enter the devShell with direnv, or `nix develop`. It also provides `push`,
 `gendocs`, `docs serve`.
