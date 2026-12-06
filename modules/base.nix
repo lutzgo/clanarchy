@@ -48,10 +48,11 @@
 
       # Home Manager changed this default to `true` for stateVersion 26.11
       # and warns on every evaluation until it is stated.  `false` is the
-      # behaviour every nushell user here already has, and it loses nothing:
-      # checked on jens 2026-11-04, a login nushell already carries every one
-      # of lgo's `home.sessionVariables` (it inherits them from the session),
-      # so `true` would only load the same values a second time.
+      # behaviour every nushell user here already had.  It is only lossless
+      # for a *login* nushell (checked on jens 2026-11-04: it inherits
+      # `home.sessionVariables` from the session); a nushell under a zellij
+      # started from the graphical session inherits none of them, so users
+      # who work that way set `true` themselves (see modules/users/lgo.nix).
       programs.nushell.loadSessionVariables = lib.mkDefault false;
     }
   ];

@@ -534,6 +534,12 @@ in {
       # Nushell — primary login shell
       programs.nushell = {
         enable = true;
+        # Without this, nushell only has home.sessionVariables when something
+        # above it sourced hm-session-vars.sh.  zellij started from the
+        # graphical session has not: EDITOR is then the system default (nano)
+        # and VISUAL, STARSHIP_CONFIG and FZF_DEFAULT_OPTS are unset.  The
+        # loader is a no-op when the variables are already there.
+        loadSessionVariables = true;
         extraConfig = ''
           $env.config.show_banner = false
         '';
