@@ -32,6 +32,13 @@ the other one; `modules/containers/assertions.nix` now fails it at eval. After
 any deploy, check `systemctl --failed` on the host **and inside each
 container** — the host's view is clean either way.
 
+**VM tests** cover some of what `check` cannot: `checks.x86_64-linux.vm-*`
+boot QEMU (the impermanence rollback on both backends, on the real disko
+templates). They need kvm, so CI skips them and ernst's `fleet-prebuild` runs
+them on every new commit of `main` and the weekly update. Run one with
+`nix build .#checks.x86_64-linux.vm-impermanence-btrfs -L`; a change to the
+rollback, the disko templates or `rootfs.nix` must pass both.
+
 Enter the devShell with direnv, or `nix develop`. It also provides `push`,
 `gendocs`, `docs serve`.
 
