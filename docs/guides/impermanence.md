@@ -138,6 +138,30 @@ ls /var/lib/<service>
 
 Then add it to `impermanence.nix` and redeploy.
 
+**On a btrfs machine (miralda, jens, birte) the lost file is probably still
+there.** The rollback keeps the roots and homes of the last
+`clanarchy.impermanence.keepPrevious` boots (default 3), read-only, out of
+every path:
+
+```bash
+clanarchy-rolled-back                       # mounts them read-only, lists them (boot time, UTC)
+ls /run/clanarchy-rolled-back/old-roots/@home-<time>/lgo/
+cp -a /run/clanarchy-rolled-back/old-roots/@home-<time>/lgo/<file> ~/
+clanarchy-rolled-back umount
+```
+
+Comparing a kept root with the blank one shows what a machine writes that is
+not persisted, which is where a missing persist entry hides:
+
+```bash
+diff -rq /run/clanarchy-rolled-back/@root-blank/var/lib \
+         /run/clanarchy-rolled-back/old-roots/@root-<time>/var/lib
+```
+
+They are snapshots of whole boots, so they cost disk in proportion to what
+was written and not persisted. ZFS machines (ernst, biene) do not keep them
+yet: `zfs rollback -r` discards the previous state.
+
 ### `/persist` not mounted at boot
 
 `fileSystems."/persist".neededForBoot = true` must be set in the machine config. Without it, stage 2 may try to activate users before `/persist` is mounted, causing bind mounts to fail silently.
