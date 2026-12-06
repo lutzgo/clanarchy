@@ -1,0 +1,15 @@
+# Keeps the action versions in .github/workflows/ current: one grouped PR a
+# week instead of hand-bumping @vN pins. flake.lock is NOT covered here — the
+# weekly update.yml owns it, and Dependabot has no Nix ecosystem.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: chore(ci)
+    groups:
+      actions:
+        patterns: ["*"]
