@@ -47,8 +47,67 @@ in {
       serviceConfig.Type = "oneshot";
       script = ''
         set -u
+        keep=${toString config.clanarchy.impermanence.keepPrevious}
+        stamp=$(date -u +%Y%m%dT%H%M%SZ)
+        tab=$(printf '\t')
+
+        # Keep $1's current state as <pool>/old-roots/<name>-<stamp> and give
+        # $1 a fresh copy of @blank. `zfs rollback -r` cannot do this: it
+        # destroys every snapshot newer than @blank, so the state is
+        # renamed away instead, @blank is cloned back under the old name and
+        # promoted (which moves @blank, and the snapshots before it, onto the
+        # new dataset). Returns non-zero with everything undone, and the
+        # caller falls back to the plain rollback: a failure here must never
+        # leave the machine without its root.
+        keep_and_reset() {
+          ds=$1
+          pool=''${ds%%/*}
+          old="$pool/old-roots/''${ds#*/}-$stamp"
+          zfs list -H -o name "$old" > /dev/null 2>&1 && old="$old-$$"
+
+          zfs list -H -o name "$pool/old-roots" > /dev/null 2>&1 \
+            || zfs create -o canmount=off -o mountpoint=none "$pool/old-roots" \
+            || return 1
+
+          # The clone gets the dataset's own (local) properties back —
+          # mountpoint, com.sun:auto-snapshot — except canmount: it is
+          # created noauto so that `zfs clone` never mounts a `/` over the
+          # initrd's own root. sysroot.mount mounts it explicitly either way.
+          props=$(zfs get -H -s local -o property,value all "$ds") || return 1
+          set --
+          while IFS="$tab" read -r p v; do
+            [ -n "$p" ] && [ "$p" != canmount ] && set -- "$@" -o "$p=$v"
+          done <<EOF
+        $props
+        EOF
+
+          zfs rename -u "$ds" "$old" || return 1
+          if ! { zfs clone -o canmount=noauto "$@" "$old@blank" "$ds" && zfs promote "$ds"; }; then
+            echo "clanarchy: keeping $ds failed; undoing and rolling back instead"
+            zfs destroy "$ds" 2> /dev/null
+            zfs rename -u "$old" "$ds"
+            return 1
+          fi
+
+          # The kept state: never mounted by anything (legacy + noauto), never
+          # written (readonly), never snapshotted by zfs-auto-snapshot.
+          zfs set canmount=noauto mountpoint=legacy readonly=on "$old"
+          zfs inherit com.sun:auto-snapshot "$old" 2> /dev/null
+
+          # No grep in the initrd (measured: "grep: command not found", and
+          # the pipeline still exited 0) — the filter is a shell `case`.
+          prefix="$pool/old-roots/''${ds#*/}-"
+          zfs list -H -o name -d 1 "$pool/old-roots" | while read -r d; do
+            case $d in "$prefix"*) echo "$d" ;; esac
+          done | sort | head -n -"$keep" | while read -r gone; do zfs destroy -r "$gone"; done
+          return 0
+        }
+
         for ds in ${lib.escapeShellArgs rollbackDatasets}; do
           if zfs list -H -o name -t snapshot "$ds@blank" > /dev/null 2>&1; then
+            if [ "$keep" -gt 0 ] && keep_and_reset "$ds"; then
+              continue
+            fi
             zfs rollback -r "$ds@blank"
           else
             echo "clanarchy: WARNING — $ds@blank does not exist."
@@ -59,6 +118,52 @@ in {
         done
       '';
     };
+
+    # The kept roots and homes, read-only, laid out as on btrfs so the same
+    # commands work on both: old-roots/@root-<time>, old-roots/@home-<time>,
+    # and the blank snapshots beside them as @root-blank, @home-blank.
+    #   clanarchy-rolled-back          mount (ro) and list, newest last
+    #   clanarchy-rolled-back umount
+    environment.systemPackages = lib.mkIf (config.clanarchy.impermanence.keepPrevious > 0) [
+      (pkgs.writeShellApplication {
+        name = "clanarchy-rolled-back";
+        runtimeInputs = [config.boot.zfs.package pkgs.util-linux pkgs.coreutils pkgs.gnugrep pkgs.findutils];
+        text = ''
+          mnt=/run/clanarchy-rolled-back
+          if [ "''${1:-}" = umount ]; then
+            # Several mounts BELOW $mnt (it is not one itself), deepest
+            # first; then only empty directories go, so nothing that is
+            # still mounted can be deleted.
+            findmnt -rn -o TARGET | grep "^$mnt/" | sort -r | while read -r m; do umount "$m"; done
+            [ -d "$mnt" ] && find "$mnt" -depth -type d -empty -delete
+            exit 0
+          fi
+          mkdir -p "$mnt/old-roots"
+          for ds in ${lib.escapeShellArgs rollbackDatasets}; do
+            name=''${ds#*/}
+            pool=''${ds%%/*}
+            blank="$mnt/@$name-blank"
+            mkdir -p "$blank"
+            mountpoint -q "$blank" || mount -t zfs -o ro "$ds@blank" "$blank"
+            zfs list -H -o name -d 1 "$pool/old-roots" 2> /dev/null | grep "^$pool/old-roots/$name-" |
+              while read -r old; do
+                dir="$mnt/old-roots/@$name-''${old##*/"$name"-}"
+                mkdir -p "$dir"
+                mountpoint -q "$dir" || mount -t zfs -o ro "$old" "$dir"
+              done || true # no match is "nothing kept yet", not an error (pipefail)
+          done
+          if [ -z "$(ls -A "$mnt/old-roots")" ]; then
+            echo "nothing kept yet: old-roots appear after the first rollback"
+            exit 0
+          fi
+          echo "Earlier boots' roots and homes (boot time, UTC), read-only under $mnt/old-roots:"
+          ls -1 "$mnt/old-roots"
+          echo
+          echo "  e.g. ls $mnt/old-roots/@home-<time>/<user>/"
+          echo "  done: clanarchy-rolled-back umount"
+        '';
+      })
+    ];
 
     # Post-boot tripwire for the case the initrd can only warn about.
     #
