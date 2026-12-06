@@ -28,9 +28,9 @@ jobs:
     # guard also covers workflow_dispatch and any future filter widening.
     if: github.actor != 'github-actions[bot]'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: DeterminateSystems/nix-installer-action@v14
+      - uses: DeterminateSystems/nix-installer-action@v23
 
       - name: Regenerate option reference
         run: nix run nixpkgs#python3 -- scripts/gen-options.py
@@ -39,7 +39,7 @@ jobs:
       # suppressed the docs deploy — so the published option reference went
       # stale while the committed one was current. Loop prevention is the
       # job-level `if:` above instead.
-      - uses: stefanzweifel/git-auto-commit-action@v5
+      - uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: "docs: regenerate option reference"
           file_pattern: "docs/reference/*.md"
