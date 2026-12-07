@@ -85,10 +85,10 @@
       /persist can still be recovered, and a diff against the blank snapshot
       shows what should have been persisted. 0 deletes them as before.
 
-      **btrfs only so far**: they land in the top-level `old-roots/`
-      directory (`@root-<boot time>`, `@home-<boot time>`), browsed with
-      `clanarchy-rolled-back`. On ZFS `zfs rollback -r` still discards the
-      previous state.
+      btrfs: the top-level `old-roots/` directory. ZFS: datasets under
+      `<pool>/old-roots` (legacy, noauto, readonly). Either way browsed the
+      same with `clanarchy-rolled-back`: `old-roots/@root-<boot time>`,
+      `old-roots/@home-<boot time>`, beside `@root-blank` and `@home-blank`.
     '';
   };
 
