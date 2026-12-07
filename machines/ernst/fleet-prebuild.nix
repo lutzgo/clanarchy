@@ -11,9 +11,9 @@
 # commit), so it needs no credential and cannot push.
 #
 # The roots are one per (ref, machine) and replaced each run: at most two
-# generations of the fleet are pinned here, and the weekly
-# `nix.gc --delete-older-than 30d` cannot take a prebuilt closure before it
-# is deployed.
+# generations of the fleet are pinned here, and the weekly `nh clean`
+# (modules/nix-maintenance.nix; it only reaps result*/direnv roots) cannot take
+# a prebuilt closure before it is deployed.
 {
   config,
   lib,

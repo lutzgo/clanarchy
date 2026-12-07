@@ -18,13 +18,7 @@
       };
     };
 
-    nix.settings.auto-optimise-store = true;
-
-    nix.gc = {
-      automatic = true;
-      dates = "weekly";
-      options = "--delete-older-than 30d";
-    };
+    clanarchy.nix.keepSince = "30d"; # store GC: modules/nix-maintenance.nix
 
     # QEMU guest tools
     services.qemuGuest.enable = true;
