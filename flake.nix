@@ -145,10 +145,13 @@
     # Follows `nixpkgs` for the same reason govim does — its own flake
     # pins nixos-unstable, and pointing it at *ours* avoids a third,
     # independently-drifting nixpkgs in the lock.
-    sonic-tui = {
-      url = "git+https://codeberg.org/thelinuxcast/sonic-tui";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    #
+    # OFF while codeberg.org is down (504 since 2026-12-07): every deploy
+    # fetches it. Restore together with its line in modules/users/lgo.nix.
+    # sonic-tui = {
+    #   url = "git+https://codeberg.org/thelinuxcast/sonic-tui";
+    #   inputs.nixpkgs.follows = "nixpkgs";
+    # };
 
     # simple-nixos-mailserver — the M31 mail stack on ernst (Postfix +
     # Dovecot + Rspamd + Redis + kresd), imported inside `containers.mail`
