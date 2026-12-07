@@ -291,6 +291,7 @@
             inherit pkgs inputs;
             backend = "zfs";
           };
+          vm-containers = import ./tests/vm/containers.nix {inherit pkgs;};
 
           # ── Every shell script this repo generates, BUILT ────────────────
           #
