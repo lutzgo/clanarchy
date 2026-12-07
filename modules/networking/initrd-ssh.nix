@@ -226,7 +226,9 @@ in {
       #
       # Not on permanently, deliberately: it is scaffolding, and scaffolding
       # left up stops being read.
-      extraConfig = lib.mkIf cfg.debug "LogLevel VERBOSE";
+      extraConfig =
+        "KexAlgorithms ${lib.concatStringsSep "," (import ../../lib/ssh-crypto.nix).kexAlgorithms}\n"
+        + lib.optionalString cfg.debug "LogLevel VERBOSE\n";
     };
 
     # Record stage-1 network state, once, after networkd has configured it.
