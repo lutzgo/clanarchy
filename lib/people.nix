@@ -51,7 +51,9 @@ let
     go = {
       role = "kiosk"; # ernst's couch session, and the shared household login
       login = true;
-      authelia = ["admins"]; # as before this file existed; review separately
+      # Household group, not admins (2026-12-07): admin UIs (homepage, RomM,
+      # tvheadend web, *arr, Grafana) are lgo's.
+      authelia = ["go"];
     };
   };
 

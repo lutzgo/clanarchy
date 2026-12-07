@@ -766,11 +766,18 @@ in {
             src = secretsGen.files."oidc-issuer-private-key".path;
             dst = oidcKeyFile;
           }
-          {
-            src = usersGen.files."users_database.yml".path;
-            dst = usersFile;
-          }
         ]}
+
+      # The user database: passwords from the generator, GROUPS FROM NIX.
+      # The generator bakes groups in, but clan only regenerates on a
+      # `validation` change, never on a script change, so a group edit in
+      # lib/people.nix would never arrive. Rewrite each user's groups here;
+      # a user the generator has not produced yet is left out, not created.
+      tmp=$(mktemp)
+      ${pkgs.yq-go}/bin/yq ${lib.escapeShellArg (lib.concatMapStringsSep " | " (u: ''(.users | select(has("${u.name}")) | .${u.name}.groups) = ${builtins.toJSON u.groups}'') autheliaUsers)} \
+        ${usersGen.files."users_database.yml".path} > "$tmp"
+      install -m 0400 -o ${toString autheliaUid} -g ${toString autheliaGid} "$tmp" ${usersFile}
+      rm -f "$tmp"
 
       # ── The OIDC client block ───────────────────────────────────────────
       #
