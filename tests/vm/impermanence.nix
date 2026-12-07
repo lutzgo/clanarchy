@@ -74,6 +74,36 @@
         assert not unexpected, f"failed units: {unexpected}"
   '';
 
+  # Both backends: the state the reboot discarded is kept, readable, and
+  # pruned to keepPrevious.
+  keptScript = ''
+    with subtest("the rolled-back root and home are kept, with the junk in them"):
+        print(machine.succeed("clanarchy-rolled-back"))
+        old = "/run/clanarchy-rolled-back/old-roots"
+        machine.succeed(f"grep -qx gone {old}/@root-*/etc/vmtest-junk")
+        machine.succeed(f"grep -qx gone {old}/@root-*/root/vmtest-junk")
+        machine.succeed(f"grep -qx gone {old}/@home-*/vmtest-junk")
+        # The blank sits beside them, for the diff in docs/guides/impermanence.md.
+        machine.succeed("test -d /run/clanarchy-rolled-back/@root-blank/etc")
+        machine.fail("test -e /run/clanarchy-rolled-back/@root-blank/etc/vmtest-junk")
+        machine.succeed("clanarchy-rolled-back umount")
+        machine.fail("mountpoint -q /run/clanarchy-rolled-back")
+
+    with subtest("only keepPrevious = 2 survive, oldest pruned"):
+        for _ in range(2):
+            machine.shutdown()
+            machine.start()
+            machine.wait_for_unit("multi-user.target")
+            assert_no_failed_units()
+        machine.succeed("clanarchy-rolled-back")
+        for sub in ("@root", "@home"):
+            n = machine.succeed(f"ls -1d {old}/{sub}-* | wc -l").strip()
+            assert n == "2", f"{sub}: {n} kept, expected 2"
+        # The boot that held the junk is the oldest, and it is gone.
+        machine.fail(f"cat {old}/@root-*/etc/vmtest-junk")
+        machine.succeed("clanarchy-rolled-back umount")
+  '';
+
   # Written before the reboot, judged after it.
   junkScript = ''
     machine.succeed("echo gone > /etc/vmtest-junk")
@@ -137,28 +167,7 @@ in
             machine.succeed("btrfs subvolume list -a / | grep -q '@root-blank$'")
             machine.succeed("btrfs subvolume list -a / | grep -q '@home-blank$'")
         ${junkScript}
-        with subtest("the rolled-back root and home are kept, with the junk in them"):
-            print(machine.succeed("clanarchy-rolled-back"))
-            old = "/run/clanarchy-rolled-back/old-roots"
-            machine.succeed(f"grep -qx gone {old}/@root-*/etc/vmtest-junk")
-            machine.succeed(f"grep -qx gone {old}/@root-*/root/vmtest-junk")
-            machine.succeed(f"grep -qx gone {old}/@home-*/vmtest-junk")
-            machine.succeed("clanarchy-rolled-back umount")
-            machine.fail("mountpoint -q /run/clanarchy-rolled-back")
-
-        with subtest("only keepPrevious = 2 survive, oldest pruned"):
-            for _ in range(2):
-                machine.shutdown()
-                machine.start()
-                machine.wait_for_unit("multi-user.target")
-                assert_no_failed_units()
-            machine.succeed("clanarchy-rolled-back")
-            for sub in ("@root", "@home"):
-                n = machine.succeed(f"ls -1d {old}/{sub}-* | wc -l").strip()
-                assert n == "2", f"{sub}: {n} kept, expected 2"
-            # The boot that held the junk is the oldest, and it is gone.
-            machine.fail(f"cat {old}/@root-*/etc/vmtest-junk")
-            machine.succeed("clanarchy-rolled-back umount")
+        ${keptScript}
       ''
       else ''
         ${noFailedUnits}
@@ -172,5 +181,15 @@ in
         machine.succeed("zfs snapshot zroot/root@blank && zfs snapshot zroot/home@blank")
         machine.succeed("systemctl restart clanarchy-impermanence-check")
         ${junkScript}
+        ${keptScript}
+        with subtest("ZFS: the kept datasets are inert, @blank stayed on the live ones"):
+            for line in machine.succeed("zfs get -H -o name,property,value readonly,mountpoint,canmount,mounted -r zroot/old-roots").splitlines():
+                name, prop, value = line.split("\t")
+                if name == "zroot/old-roots":
+                    continue
+                expected = {"readonly": "on", "mountpoint": "legacy", "canmount": "noauto", "mounted": "no"}[prop]
+                assert value == expected, f"{name} {prop}={value}, expected {expected}"
+            machine.succeed("zfs list -t snapshot zroot/root@blank zroot/home@blank")
+            machine.succeed("findmnt -n -o SOURCE / | grep -qx zroot/root")
       '';
   }

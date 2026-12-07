@@ -138,8 +138,7 @@ ls /var/lib/<service>
 
 Then add it to `impermanence.nix` and redeploy.
 
-**On a btrfs machine (miralda, jens, birte) the lost file is probably still
-there.** The rollback keeps the roots and homes of the last
+**The lost file is probably still there.** The rollback keeps the roots and homes of the last
 `clanarchy.impermanence.keepPrevious` boots (default 3), read-only, out of
 every path:
 
@@ -159,8 +158,10 @@ diff -rq /run/clanarchy-rolled-back/@root-blank/var/lib \
 ```
 
 They are snapshots of whole boots, so they cost disk in proportion to what
-was written and not persisted. ZFS machines (ernst, biene) do not keep them
-yet: `zfs rollback -r` discards the previous state.
+was written and not persisted. On btrfs they live in the top-level
+`old-roots/` directory; on ZFS they are datasets under `zroot/old-roots`
+(`zfs list -r zroot/old-roots`), read-only and never mounted except by
+`clanarchy-rolled-back`.
 
 ### `/persist` not mounted at boot
 
