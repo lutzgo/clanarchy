@@ -183,11 +183,11 @@ in
         ${junkScript}
         ${keptScript}
         with subtest("ZFS: the kept datasets are inert, @blank stayed on the live ones"):
-            for line in machine.succeed("zfs get -H -o name,property,value readonly,mountpoint,canmount,mounted -r zroot/old-roots").splitlines():
+            for line in machine.succeed("zfs get -H -o name,property,value readonly,mountpoint,canmount,mounted,exec,setuid,devices -r zroot/old-roots").splitlines():
                 name, prop, value = line.split("\t")
                 if name == "zroot/old-roots":
                     continue
-                expected = {"readonly": "on", "mountpoint": "legacy", "canmount": "noauto", "mounted": "no"}[prop]
+                expected = {"readonly": "on", "mountpoint": "legacy", "canmount": "noauto", "mounted": "no", "exec": "off", "setuid": "off", "devices": "off"}[prop]
                 assert value == expected, f"{name} {prop}={value}, expected {expected}"
             machine.succeed("zfs list -t snapshot zroot/root@blank zroot/home@blank")
             machine.succeed("findmnt -n -o SOURCE / | grep -qx zroot/root")
