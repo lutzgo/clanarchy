@@ -10,8 +10,8 @@ The moving parts:
 |---|---|
 | Library root | `/srv/media/library/courses` on ernst → `/media/Server001/Courses` in the Jellyfin container |
 | Ingest | `/srv/media/ingest/courses/<course-slug>/` |
-| Manifests | [`machines/ernst/courses/`](../../machines/ernst/courses) — one JSON file per course |
-| Tool | `course-import`, declared in [`machines/ernst/courses.nix`](../../machines/ernst/courses.nix), body in [`machines/ernst/course-import.sh`](../../machines/ernst/course-import.sh) |
+| Manifests | [`machines/ernst/courses/`](https://github.com/lutzgo/clanarchy/blob/main/machines/ernst/courses) — one JSON file per course |
+| Tool | `course-import`, declared in [`machines/ernst/courses.nix`](https://github.com/lutzgo/clanarchy/blob/main/machines/ernst/courses.nix), body in [`machines/ernst/course-import.sh`](https://github.com/lutzgo/clanarchy/blob/main/machines/ernst/course-import.sh) |
 
 ## Why this is not Sonarr, and not the TV-Shows library
 

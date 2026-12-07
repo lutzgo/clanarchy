@@ -849,6 +849,7 @@ FP5 (Termux) or on `miralda` tethered to 5G.
 ### Per service, both stacks separately
 
 ```bash
+# bash: Termux, or `bash` first on a laptop
 for h in jellyfin audiobookshelf komga navidrome cwa; do
   echo "== $h"
   dig +short $h.goclan.org @1.1.1.1

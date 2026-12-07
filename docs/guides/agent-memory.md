@@ -4,7 +4,7 @@ What `mneme` remembers, where it lives, how to read it, and how to take a fact
 back out when it is wrong.
 
 Built by M29b. The daemon itself is documented in
-[`service-modules/local-ai.md`](../../service-modules/local-ai.md); this page is
+[`service-modules/local-ai.md`](https://github.com/lutzgo/clanarchy/blob/main/service-modules/local-ai.md); this page is
 about operating the memory.
 
 ## Where it is

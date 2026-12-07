@@ -1,8 +1,8 @@
 # Mail on ernst — @goclan.org
 
 The operator's half of M31. The declarative half is
-[`machines/ernst/containers/mail.nix`](../../machines/ernst/containers/mail.nix)
-and [`modules/mail-accounts.nix`](../../modules/mail-accounts.nix); everything
+[`machines/ernst/containers/mail.nix`](https://github.com/lutzgo/clanarchy/blob/main/machines/ernst/containers/mail.nix)
+and [`modules/mail-accounts.nix`](https://github.com/lutzgo/clanarchy/blob/main/modules/mail-accounts.nix); everything
 here is a step somebody has to take at Cloudflare, on the UDM-Pro, in
 Technitium, or on a phone.
 
@@ -477,7 +477,7 @@ see the warning under the table, which has already cost one round.
 ### aerc (miralda, jens)
 
 Already configured, in
-[`modules/users/lgo/console-desktop.nix`](../../modules/users/lgo/console-desktop.nix)
+[`modules/users/lgo/console-desktop.nix`](https://github.com/lutzgo/clanarchy/blob/main/modules/users/lgo/console-desktop.nix)
 — shared through `modules/users/lgo.nix`, so one edit covers both laptops.
 The password comes from the shared clan var, so there is nothing to type.
 
@@ -511,7 +511,7 @@ and offer manual entry, which is the expected path.
 ### Nextcloud Mail — webmail at `cloud.goclan.org`
 
 The **Mail** app is installed declaratively
-([`machines/ernst/containers/nextcloud.nix`](../../machines/ernst/containers/nextcloud.nix),
+([`machines/ernst/containers/nextcloud.nix`](https://github.com/lutzgo/clanarchy/blob/main/machines/ernst/containers/nextcloud.nix),
 `extraApps`). It is a per-user IMAP client, so each person adds their own
 account **once**, in the app's UI — there is nothing to deploy per person.
 

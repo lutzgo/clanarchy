@@ -3,7 +3,7 @@
 !!! warning "Auto-generated"
     Do not edit by hand — regenerate with `gendocs` in the devShell.
 
-Desktop environment modules (Niri, GNOME, KDE). Enable exactly the one that applies to the machine.
+The desktop: Umbriel (with Noctalia), its greeter, the Steam session, and the couch shells (Plasma Bigscreen, Kodi). Each is enabled per machine.
 
 | Option | Type | Description |
 |--------|------|-------------|

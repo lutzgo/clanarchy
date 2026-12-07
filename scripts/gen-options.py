@@ -58,7 +58,7 @@ PAGES: dict[str, dict] = {
     },
     "desktop": {
         "title": "Desktop",
-        "intro": "Desktop environment modules (Niri, GNOME, KDE). Enable exactly the one that applies to the machine.",
+        "intro": "The desktop: Umbriel (with Noctalia), its greeter, the Steam session, and the couch shells (Plasma Bigscreen, Kodi). Each is enabled per machine.",
         "prefixes": ["clanarchy.desktop.", "clanarchy.iconTheme."],
     },
     "wifi": {

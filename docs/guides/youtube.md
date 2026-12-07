@@ -184,6 +184,6 @@ To download a video again, delete its line there.
 
 ## Why it is built this way
 
-See the header of [`machines/ernst/yt-audio.nix`](../../machines/ernst/yt-audio.nix):
+See the header of [`machines/ernst/yt-audio.nix`](https://github.com/lutzgo/clanarchy/blob/main/machines/ernst/yt-audio.nix):
 why a playlist and not a Nextcloud watch folder, why not TubeSync for the audio
 as well, and why the music goes to `_youtube/` inside the music library.

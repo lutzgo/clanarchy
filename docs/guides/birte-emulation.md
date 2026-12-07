@@ -387,6 +387,7 @@ twice on one archive extracts it twice. `unpack` extracts to staging and prints
 the path, so each platform is one cheap pass over the same tree:
 
 ```bash
+# on ernst, as root (bash)
 d=$(rom-import unpack '…/Mega EverDrive Pack v6.2.7z')
 rom-import copy -e md,smd genesis      "$d"
 rom-import copy -e 32x    sega32x      "$d"

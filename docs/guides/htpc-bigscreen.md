@@ -69,6 +69,7 @@ point and Big Picture comes up; nothing needs a keyboard.
 Check what the machine can see:
 
 ```bash
+# on the machine (bash)
 for c in /sys/class/drm/card*-*/; do
   printf '%s %s\n' "$(basename "$c")" "$(cat "$c/status")"
 done
@@ -345,6 +346,7 @@ that lives only on disk. Kodi stores it in plaintext.
 ## Troubleshooting
 
 ```bash
+# on ernst (bash)
 clanarchy-session-select desktop             # as go, or over SSH
 journalctl -b _UID=$(id -u go) | tail        # the session's output, Plasma's included
 readlink -f /dev/dri/clanarchy-tv            # should be the dGPU's card node
@@ -361,7 +363,7 @@ first because it is measured cheaper on VRAM (326 MiB against Big Picture's
 What happened, and why:
 
 ```bash
-# The session's own output (greetd hands it to the journal; under SDDM,
+# on ernst, as root (bash). The session's own output (greetd hands it to the journal; under SDDM,
 # before 2026-12, it went to ~go/.local/share/sddm/wayland-session.log).
 journalctl -b _UID=$(id -u go) | grep clanarchy-session
 
