@@ -10,16 +10,10 @@ The installer needs an SSH key so that `clan machines install` can log in. Use t
 
 From the devShell, with the USB stick identified via `lsblk` (replace `/dev/sda` with the actual device):
 
-```bash
-# Get the exact clan-core rev pinned in this flake
-CLAN_CORE_REV=$(nix flake metadata --json . | jq -r '.locks.nodes["clan-core"].locked.rev')
-
-clan flash write \
-  --flake "git+https://git.clan.lol/clan/clan-core?rev=$CLAN_CORE_REV" \
-  --ssh-pubkey machines/miralda/yubikey_ed25519.pub \
-  --keymap us --language en_US.UTF-8 \
-  --disk main /dev/sda \
-  flash-installer
+```nu
+# the clan-core rev pinned in this flake
+let rev = (nix flake metadata --json . | from json | get locks.nodes.clan-core.locked.rev)
+clan flash write --flake $"git+https://git.clan.lol/clan/clan-core?rev=($rev)" --ssh-pubkey machines/miralda/yubikey_ed25519.pub --keymap us --language en_US.UTF-8 --disk main /dev/sda flash-installer
 ```
 
 - `--flake` **must** point to the same clan-core rev this project's `clan` CLI was built from. A mismatch causes `attribute 'vars' missing` at install time. Reading the rev from `flake.lock` (as above) guarantees they match. Note the ref is `git+https://git.clan.lol/...` — clan-core is not on GitHub, so `github:clan-lol/clan-core/<rev>` returns HTTP 404.

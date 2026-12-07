@@ -40,9 +40,7 @@ Run it on its own branch, then prove it changed nothing:
 
 ```
 alejandra .
-for m in miralda jens biene birte ernst; do
-  nix eval --raw ".#nixosConfigurations.$m.config.system.build.toplevel.drvPath"
-done
+check                 # prints each machine's toplevel drvPath
 ```
 
 Every one of the five hashes must be **identical** to `main`'s. If any moved,
