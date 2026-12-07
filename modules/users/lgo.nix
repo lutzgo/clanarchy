@@ -596,12 +596,17 @@ in {
       # cache is concerned, and the bar silently stops rendering.
       xdg.configFile."zellij/layouts/default.kdl".text = zellijCfg.layout;
 
-      # scdaemon.conf — force scdaemon to use pcscd instead of its built-in CCID driver.
-      # Without disable-ccid, scdaemon tries direct libusb/CCID access first and races
-      # or conflicts with pcscd, producing "No such device" even when the YubiKey is present.
+      # scdaemon.conf.
+      # disable-ccid: use pcscd, not scdaemon's own CCID driver, which races
+      # pcscd and reports "No such device" with the YubiKey present.
+      # pcsc-shared: do not hold the card exclusively. Otherwise, once SSH has
+      # used the OpenPGP applet, age-plugin-yubikey cannot open the PIV applet
+      # and every sops/clan vars decrypt fails with "Please insert YubiKey with
+      # serial …" (MEASURED 2026-12-08: --list empty with scdaemon running,
+      # works with pcsc-shared).
       home.file.".gnupg/scdaemon.conf" = {
         force = true; # overwrite if a manual file exists from a previous workaround
-        text = "disable-ccid\n";
+        text = "disable-ccid\npcsc-shared\n";
       };
 
       # Seed the sops/age YubiKey identity stub into keys.txt on first login, so a new
