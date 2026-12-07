@@ -6,14 +6,14 @@
 
 | Layer | Technology |
 |-------|------------|
-| Compositor | Umbriel + Noctalia everywhere, in three flavours: keyboard (miralda, jens), mouse (biene), touch (birte's Desktop Mode, ernst's TV desktop) |
-| Session manager | Umbriel's own `start-umbriel` (systemd user units; no UWSM since 2026-12) |
-| Greeter | noctalia-greeter (miralda, jens, biene, ernst), SDDM (birte via Jovian) |
-| Shell | Noctalia |
-| Secrets | clan vars + sops-nix |
-| Disk layout | ZFS + systemd-boot |
-| Root persistence | Impermanence (ZFS rollback on boot) |
-| Hardware auth | YubiKey PIV (age encryption) + GnuPG (SSH) — miralda + jens |
+| Desktop (laptops) | Umbriel + Noctalia: keyboard flavour (miralda, jens), mouse (biene) |
+| TV and Deck | Steam (gamescope), Plasma Bigscreen, Kodi (ernst's TV, birte) |
+| Greeter | noctalia-greeter (laptops, ernst); birte boots into Gaming Mode (Jovian) |
+| Secrets | clan vars |
+| Disk | btrfs on LUKS (miralda, jens, birte), ZFS (biene, ernst); systemd-boot |
+| Root persistence | impermanence: the root (and home) roll back on every boot |
+| Networking | iroh for deploys, ZeroTier mesh, `<machine>.goclan.org` |
+| Hardware auth | YubiKey: OpenPGP for SSH, PIV for age (miralda, jens) |
 
 ## Machines
 
@@ -22,8 +22,8 @@
 | `miralda` | Framework 13 AMD | Daily driver (lgo) | Umbriel + Noctalia |
 | `jens` | Framework 12 Intel (convertible) | Portable daily driver (lgo) | Umbriel + Noctalia |
 | `biene` | Lenovo laptop | Sabine's machine | Umbriel (mouse) + Noctalia |
-| `birte` | Steam Deck OLED (Galileo) | Handheld gaming | Steam Gaming Mode (Jovian) / Umbriel (touch) + Noctalia |
-| `ernst` | AM5 / X870E homelab | Headless server (NAS + VM host + GPU compute) | — |
+| `birte` | Steam Deck OLED | Handheld gaming | Steam Gaming Mode (Jovian), Plasma Bigscreen, Kodi |
+| `ernst` | AM5 / X870E homelab | NAS, VM host, GPU compute, ~20 services | the living-room TV: Kodi, Steam, Plasma Bigscreen |
 
 ## Navigation
 
@@ -35,18 +35,13 @@
 
 ## Developing
 
-```bash
-# Enter devShell (direnv or manual)
-nix develop
+See [AGENTS.md](https://github.com/lutzgo/clanarchy/blob/main/AGENTS.md) for the conventions.
 
-# Deploy — the clan CLI, no wrapper
-clan machines update miralda
-clan machines update biene --target-host root@biene.skynet.lan
-clan machines list
-
-# Regenerate option reference docs
-gendocs
-
-# Build docs locally
-docs serve
+```
+direnv allow                       # or: nix develop
+check                              # evaluate every machine
+clan machines update <machine>     # deploy; no wrapper
+clan ssh <machine>                 # the same path a deploy takes
+gendocs                            # regenerate docs/reference/
+docs serve                         # this site, locally
 ```
