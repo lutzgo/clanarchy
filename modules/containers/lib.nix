@@ -187,9 +187,16 @@
                 # Both end up in the same env file, because systemd reads one
                 # `EnvironmentFile=` per service and splitting a client id from
                 # its secret would mean two files for one consumer.
+                # An ASSIGNMENT, then printf: `exit 1` inside a "$(…)" that is
+                # an ARGUMENT only leaves the subshell — printf succeeds,
+                # `set -e` never fires, and the key is staged EMPTY. That is
+                # what `required` shipped as until tests/vm/containers.nix
+                # caught it. A failing substitution in an assignment does
+                # stop the script.
                   if v.file != null && v.required
                   then ''
-                    printf '%s=%s\n' ${lib.escapeShellArg k} "$(needvar ${lib.escapeShellArg k} ${v.file})"
+                    val=$(needvar ${lib.escapeShellArg k} ${v.file})
+                    printf '%s=%s\n' ${lib.escapeShellArg k} "$val"
                   ''
                   else if v.file != null
                   then ''
