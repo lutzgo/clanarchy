@@ -583,12 +583,13 @@
     effects = {
       # Own variants of two community presets, same shaders, our values.
       preset = {
-        # A smaller halo than the preset's 96 (half-size of the shaded square).
+        # Our own shader (umbriel/soft-glow.glsl): the community glow at
+        # half the opacity, tighter, and a smaller square (96 → 28).
         cursor-glow = {
           kind = "cursor";
-          shader = "${communityShaders}/cursor/glow/shader.glsl";
+          shader = "${./umbriel/soft-glow.glsl}";
           palette = true;
-          radius = 40;
+          radius = 28;
         };
         # Brighter and wider than the preset (1.2 / 48 / 0.4), so it shows.
         # padding must contain the glow, hence larger too.
@@ -608,19 +609,19 @@
       border = "border-pulse";
       cursor = "cursor-glow";
     };
-    # Values from each preset's own config.toml.
+    # The presets' own values, except reveal: 250 ms instead of 400.
     animation = {
       enabled = true;
       windows_in = {
         enabled = true;
         effect = "reveal";
-        duration_ms = 400;
+        duration_ms = 250;
         curve = "linear";
       };
       windows_out = {
         enabled = true;
         effect = "reveal";
-        duration_ms = 400;
+        duration_ms = 250;
         curve = "linear";
       };
       border = {
