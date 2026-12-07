@@ -118,7 +118,7 @@ disabled = true
 disabled = false
 format = "[](bold fg:cyan)[$user]($style)"
 show_always = true
-style_root = "red bold"
+style_root = "bold bg:cyan fg:red"
 style_user = "bold bg:cyan fg:black"
 
 # Which shell this prompt belongs to: nu, zsh or bash, as a small bubble.
