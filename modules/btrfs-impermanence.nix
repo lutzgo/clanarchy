@@ -107,6 +107,8 @@ in {
       serviceConfig.Type = "oneshot";
       script = ''
         set -eu
+        keep=${toString config.clanarchy.impermanence.keepPrevious}
+        stamp=$(date -u +%Y%m%dT%H%M%SZ)
         mkdir -p /btrfs_tmp
         # `-t btrfs` is not optional. Without it mount has to autodetect the
         # type, which needs libblkid's superblock probes — absent from the
@@ -187,13 +189,57 @@ in {
             done
           fi
 
-          # Only now that the replacement exists is it safe to reclaim.
-          delete_tree "/btrfs_tmp/$sub-old"
+          # Only now that the replacement exists is it safe to reclaim — or,
+          # with keepPrevious, to keep: a rename into old-roots/, nested
+          # subvolumes and all, then the oldest beyond the limit go. The
+          # name is this boot's time, which sorts; a clash gets the pid.
+          if [ "$keep" -gt 0 ] && [ -e "/btrfs_tmp/$sub-old" ]; then
+            mkdir -p /btrfs_tmp/old-roots
+            dest="/btrfs_tmp/old-roots/$sub-$stamp"
+            [ -e "$dest" ] && dest="$dest-$$"
+            mv "/btrfs_tmp/$sub-old" "$dest"
+            ls -1d /btrfs_tmp/old-roots/"$sub"-* | sort | head -n -"$keep" |
+              while read -r old; do delete_tree "$old"; done
+          else
+            delete_tree "/btrfs_tmp/$sub-old"
+          fi
         done
 
         umount /btrfs_tmp
       '';
     };
+
+    # The kept roots and homes, read-only. The top level of the filesystem
+    # is not mounted anywhere in normal operation, which is the point: the
+    # old state cannot be written to by accident and is out of every path.
+    #   clanarchy-rolled-back          mount (ro) and list, newest last
+    #   clanarchy-rolled-back umount
+    environment.systemPackages = lib.mkIf (config.clanarchy.impermanence.keepPrevious > 0) [
+      (pkgs.writeShellApplication {
+        name = "clanarchy-rolled-back";
+        runtimeInputs = [pkgs.util-linux pkgs.coreutils];
+        text = ''
+          mnt=/run/clanarchy-rolled-back
+          if [ "''${1:-}" = umount ]; then
+            umount "$mnt" && rmdir "$mnt"
+            exit
+          fi
+          if ! mountpoint -q "$mnt"; then
+            mkdir -p "$mnt"
+            mount -t btrfs -o subvolid=5,ro ${rootPart} "$mnt"
+          fi
+          if [ ! -d "$mnt/old-roots" ]; then
+            echo "nothing kept yet: old-roots/ appears after the first rollback"
+            exit 0
+          fi
+          echo "Earlier boots' roots and homes (boot time, UTC), read-only under $mnt/old-roots:"
+          ls -1 "$mnt/old-roots"
+          echo
+          echo "  e.g. ls $mnt/old-roots/@home-<time>/<user>/"
+          echo "  done: clanarchy-rolled-back umount"
+        '';
+      })
+    ];
 
     # Post-boot tripwire, mirroring the ZFS backend's.
     #

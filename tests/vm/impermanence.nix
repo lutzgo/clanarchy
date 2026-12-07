@@ -121,6 +121,8 @@ in
         ../../modules/zfs-impermanence.nix
       ];
       clanarchy.rootfs = backend;
+      # 2, not the default 3: the test reboots past it to see the pruning.
+      clanarchy.impermanence.keepPrevious = 2;
       networking.hostId = hostId;
     };
     extraTestScript =
@@ -135,6 +137,28 @@ in
             machine.succeed("btrfs subvolume list -a / | grep -q '@root-blank$'")
             machine.succeed("btrfs subvolume list -a / | grep -q '@home-blank$'")
         ${junkScript}
+        with subtest("the rolled-back root and home are kept, with the junk in them"):
+            print(machine.succeed("clanarchy-rolled-back"))
+            old = "/run/clanarchy-rolled-back/old-roots"
+            machine.succeed(f"grep -qx gone {old}/@root-*/etc/vmtest-junk")
+            machine.succeed(f"grep -qx gone {old}/@root-*/root/vmtest-junk")
+            machine.succeed(f"grep -qx gone {old}/@home-*/vmtest-junk")
+            machine.succeed("clanarchy-rolled-back umount")
+            machine.fail("mountpoint -q /run/clanarchy-rolled-back")
+
+        with subtest("only keepPrevious = 2 survive, oldest pruned"):
+            for _ in range(2):
+                machine.shutdown()
+                machine.start()
+                machine.wait_for_unit("multi-user.target")
+                assert_no_failed_units()
+            machine.succeed("clanarchy-rolled-back")
+            for sub in ("@root", "@home"):
+                n = machine.succeed(f"ls -1d {old}/{sub}-* | wc -l").strip()
+                assert n == "2", f"{sub}: {n} kept, expected 2"
+            # The boot that held the junk is the oldest, and it is gone.
+            machine.fail(f"cat {old}/@root-*/etc/vmtest-junk")
+            machine.succeed("clanarchy-rolled-back umount")
       ''
       else ''
         ${noFailedUnits}
