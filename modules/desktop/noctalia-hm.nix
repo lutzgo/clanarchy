@@ -381,7 +381,7 @@ in {
             [
               "noctalia/kaomoji"
               "noctalia/screen_recorder"
-              "kenn/keybind-cheatsheet"
+              "soul/umbriel-keybinds" # every Umbriel shortcut, read from its config
               "ayagmar/obs-control"
               "yocraft/qrcode"
               "abuamar142/qr-share"
@@ -404,7 +404,8 @@ in {
             {
               "abuamar142/qr-share".panel_placement = "attached";
               "ayagmar/obs-control".controls_placement = "attached";
-              "kenn/keybind-cheatsheet".cheatsheet_placement = "attached";
+              # The include holds noctalia-shaders.toml; read it too.
+              "soul/umbriel-keybinds".scan_includes = true;
               "yocraft/qrcode".panel_placement = "attached";
             }
             # The AI plugins, each only where it has something to talk to — see
@@ -450,7 +451,7 @@ in {
                 format = "{:%A} {:%Y-%m-%d} {:%H:%M}";
                 actions.left = "panel-toggle control-center home";
               };
-              keybinds.type = "kenn/keybind-cheatsheet:keybinds";
+              keybinds.type = "soul/umbriel-keybinds:bar";
               status_3.type = "ayagmar/obs-control:status";
               status_4.type = "aristides/udiskie:status";
               stack.type = "johnnyp0t/niri-workspace-stack:stack";

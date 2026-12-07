@@ -196,7 +196,7 @@
     // pluginPanel "Mod+Alt+O" "ayagmar/obs-control" "controls"
     // pluginPanel "Mod+Alt+I" "alexander/mimir" "chat"
     // pluginPanel "Mod+Alt+E" "weinguyen/opencode-companion" "panel"
-    // pluginPanel "Mod+Alt+Slash" "kenn/keybind-cheatsheet" "cheatsheet"
+    // pluginPanel "Mod+Alt+Slash" "soul/umbriel-keybinds" "panel"
     // pluginPanel "Mod+Alt+R" "vn1k/cursor" "manager"
     // pluginPanel "Mod+Alt+Shift+R" "h465855hgg/cursor-effects" "panel"
     // pluginPanel "Mod+Alt+H" "barrulus/umbriel-shaders" "shaders"
@@ -565,7 +565,54 @@
     ];
   };
 
-  raw = (pkgs.formats.toml {}).generate "umbriel-config.toml" settings;
+  # lgo's shaders, from noctalia-dev/community-umbriel-shaders (pinned).
+  # Each preset is an effect.toml next to its shader; including it by store
+  # path makes it available, the tables below select it. The Shaders plugin
+  # can still override slots through noctalia-shaders.toml (include above).
+  communityShaders = pkgs.fetchFromGitHub {
+    owner = "noctalia-dev";
+    repo = "community-umbriel-shaders";
+    rev = "f90bedc2accae4349425e15a5306454eef661f64"; # 2026-12-01
+    hash = "sha256-SAyx5D+t+A4ACpFaghkqGODFdsIfeNWyOaGUYWZSQbM=";
+  };
+  lgoShaders = {
+    include.files = map (e: "${communityShaders}/${e}/effect.toml") [
+      "animation/glitch"
+      "animation/focus-ring-pulse"
+      "border/accent-pulse"
+      "cursor/glow"
+    ];
+    effects = {
+      border = "accent-pulse";
+      cursor = "glow";
+    };
+    # Values from each preset's own config.toml.
+    animation = {
+      enabled = true;
+      windows_in = {
+        enabled = true;
+        effect = "glitch";
+        duration_ms = 800;
+        curve = "linear";
+      };
+      windows_out = {
+        enabled = true;
+        effect = "glitch";
+        duration_ms = 700;
+        curve = "linear";
+      };
+      border = {
+        enabled = true;
+        effect = "focus-ring-pulse";
+        curve = "easeoutcubic";
+        duration_ms = 300;
+      };
+    };
+  };
+
+  raw =
+    (pkgs.formats.toml {}).generate "umbriel-config.toml"
+    (lib.recursiveUpdate settings (lib.optionalAttrs config.clanarchy.umbriel.lgoLook lgoShaders));
 
   sessionUnit = extra: {
     Unit =
