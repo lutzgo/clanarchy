@@ -1,4 +1,8 @@
-{lib, ...}: {
+{
+  config,
+  lib,
+  ...
+}: {
   # All clanarchy machines target x86_64-linux. Machines that have a
   # generated facter.json can still override this (mkDefault → lower priority).
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
@@ -70,8 +74,22 @@
     settings = {
       PasswordAuthentication = false;
       PermitRootLogin = "prohibit-password";
+      AuthenticationMethods = "publickey";
+      # No machine is a jump host for agents or sockets. TCP forwarding stays:
+      # the opencode tunnel to ernst (service-modules/local-ai/opencode.nix)
+      # uses it, scoped by permitopen on its key.
+      AllowAgentForwarding = false;
+      AllowStreamLocalForwarding = false;
+      X11Forwarding = false;
     };
   };
+
+  # Only wheel may sudo, even with a sudoers rule that says otherwise.
+  security.sudo.execWheelOnly = true;
+  # The Nix daemon: wheel, plus each home-manager user (their activation
+  # registers a generation through the daemon). Everyone else gets no
+  # compilers and no builds through Nix.
+  nix.settings.allowed-users = ["@wheel"] ++ lib.attrNames config.home-manager.users;
 
   # userborn creates users declaratively instead of NixOS's perl activation
   # script.  It is NOT compatible with impermanence under default settings

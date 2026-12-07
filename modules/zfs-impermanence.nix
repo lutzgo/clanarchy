@@ -90,8 +90,9 @@ in {
           fi
 
           # The kept state: never mounted by anything (legacy + noauto), never
-          # written (readonly), never snapshotted by zfs-auto-snapshot.
-          zfs set canmount=noauto mountpoint=legacy readonly=on "$old"
+          # written (readonly), never snapshotted by zfs-auto-snapshot, and
+          # nothing on it runs if it is mounted by hand (exec/setuid/devices).
+          zfs set canmount=noauto mountpoint=legacy readonly=on exec=off setuid=off devices=off "$old"
           zfs inherit com.sun:auto-snapshot "$old" 2> /dev/null
 
           # No grep in the initrd (measured: "grep: command not found", and

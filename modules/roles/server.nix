@@ -13,21 +13,8 @@
     clanarchy.nix.keepSince = "30d"; # store GC: modules/nix-maintenance.nix
 
     # ── Headless hardening ────────────────────────────────────────────────
-    # Only wheel members may run sudo (a non-wheel user with a granting
-    # sudoers rule would otherwise still work).  Server has no interactive
-    # non-wheel users by design; this closes the gap explicitly.
-    security.sudo.execWheelOnly = true;
 
-    # Restrict who may talk to nix-daemon.  Default is "*" — meaning any
-    # local user can build/derive/import store paths.  On a multi-tenant
-    # host that quickly becomes a substitution/eval DoS surface.  Only
-    # admins ever need to nix-build here; services run their own pinned
-    # store paths already resolved by the system closure.
-    #
-    # Plus every Home Manager user: `home-manager-<user>.service` runs as
-    # that user and opens the daemon to register its generation, so a
-    # non-wheel HM user (ernst's `go`) fails activation without this.
-    nix.settings.allowed-users = ["@wheel"] ++ lib.attrNames config.home-manager.users;
+    # sudo and nix-daemon limits: modules/base.nix (every machine).
 
     # NixOS injects a default package set (perl, rsync, strace, …) into
     # every system's PATH via environment.defaultPackages.  On a headless
