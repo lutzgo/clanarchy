@@ -545,6 +545,15 @@ in {
         '';
       };
 
+      # direnv + nix-direnv: entering the clanarchy checkout loads its devShell
+      # (check, fmt, unlock, … from lib/devshell.nix) into nushell too.
+      programs.direnv = {
+        enable = true;
+        nix-direnv.enable = true;
+        enableNushellIntegration = true;
+        enableZshIntegration = true;
+      };
+
       programs.zsh = {
         enable = true;
         initContent = ''
@@ -878,6 +887,8 @@ in {
       home.packages =
         [
           fzf-zellij
+          # Remote LUKS unlock, also outside the repo: `unlock` (ernst-initrd).
+          (import ../../lib/devshell.nix {inherit pkgs;}).unlock
 
           # Terminal Navidrome client. Config is NOT managed here: the Subsonic
           # protocol needs the password itself (it builds a fresh salted token

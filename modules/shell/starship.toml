@@ -1,0 +1,114 @@
+# Starship prompt, shared by home-manager (modules/shell/starship-hm.nix, which
+# adds stylix's per-user palette on top) and the devShell (flake.nix, which
+# points STARSHIP_CONFIG here when nothing else set it).
+#
+# $nix_shell shows "via ❄️ impure" inside the clanarchy devShell (direnv or
+# `nix develop`).
+
+add_newline = false
+format = "$cmd_duration 󰜥 $directory ${custom.jj}${custom.git_branch}$nix_shell\n$character"
+
+[character]
+error_symbol = "[   ](bold red)"
+success_symbol = "[   ](bold blue)"
+
+[cmd_duration]
+format = "[](bold fg:yellow)[󰪢 $duration](bold bg:yellow fg:black)[](bold fg:yellow)"
+min_time = 0
+
+# The builtin git_branch, re-rendered through `starship module`, so it keeps
+# the settings in [git_branch] but only shows outside a jj repo. In a jj repo,
+# git's HEAD is detached and the builtin would print "HEAD".
+[custom.git_branch]
+command = "starship module git_branch"
+description = "builtin git_branch, suppressed inside a jj repo"
+format = "$output"
+ignore_timeout = true
+shell = ["bash", "--noprofile", "--norc"]
+when = "! jj root --ignore-working-copy > /dev/null 2>&1"
+
+# jj bookmark (or <parent bookmark>~<change id> right after `jj new main`).
+# --ignore-working-copy is load-bearing: without it every prompt render
+# snapshots the working copy, i.e. drawing the prompt mutates the repo.
+# starship pipes `command` to `shell` on stdin, so no -c.
+[custom.jj]
+command = "jj log -r @ -n1 --ignore-working-copy --no-graph \\\n  -T 'coalesce(bookmarks.join(\" \"), separate(\"~\", parents.map(|p| p.bookmarks().join(\" \")).join(\"\"), change_id.shortest(6)))'\n"
+description = "jj bookmark, or change id, when inside a jj repo"
+format = "󰜥 [](bold fg:cyan)[$symbol $output](fg:black bg:cyan)[ ](bold fg:cyan)"
+ignore_timeout = true
+shell = ["bash", "--noprofile", "--norc"]
+symbol = "󰘬"
+when = "jj root --ignore-working-copy > /dev/null 2>&1"
+
+[directory]
+format = "[](bold fg:green)[󰉋 $path]($style)[](bold fg:green)"
+home_symbol = "  "
+read_only = " 󰌾"
+style = "fg:black bg:green"
+truncation_length = 6
+truncation_symbol = "••/"
+
+[git_branch]
+format = "󰜥 [](bold fg:cyan)[$symbol $branch(:$remote_branch)](fg:black bg:cyan)[ ](bold fg:cyan)"
+style = "bg:cyan"
+symbol = "󰘬"
+truncation_length = 12
+truncation_symbol = ""
+
+[git_commit]
+commit_hash_length = 4
+tag_symbol = " "
+
+[git_state]
+cherry_pick = "[🍒 PICKING](bold red)"
+format = "[($state( $progress_current of $progress_total))]($style) "
+
+[git_status]
+ahead = " 🏎💨 "
+behind = " 😰 "
+conflicted = " 🏳 "
+deleted = " 🗑 "
+diverged = " 😵 "
+modified = " 📝 "
+renamed = " ✍️ "
+staged = "[++($count)](green)"
+stashed = " 📦 "
+untracked = " 🤷‍ "
+
+[hostname]
+disabled = false
+format = "[•$hostname](bg:cyan bold fg:black)[](bold fg:cyan)"
+ssh_only = false
+trim_at = ".local"
+
+[line_break]
+disabled = false
+
+[memory_usage]
+disabled = true
+threshold = -1
+
+[nix_shell]
+format = "via [❄️ $state( \\($name\\))](bold blue) "
+
+[nodejs]
+format = "via [⬢ $version](bold green) "
+
+[package]
+disabled = true
+
+[python]
+format = "via [🐍 $version](bold green) "
+
+[rust]
+format = "via [⚡ $version](bold orange) "
+
+[time]
+disabled = true
+
+[username]
+disabled = false
+format = "[](bold fg:cyan)[$user]($style)"
+show_always = true
+style_root = "red bold"
+style_user = "bold bg:cyan fg:black"
