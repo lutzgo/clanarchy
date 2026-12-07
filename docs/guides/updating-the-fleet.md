@@ -45,6 +45,7 @@ Paperless, the mail stack) when it changes *behaviour*, not just version,
 gets a snapshot first:
 
 ```bash
+# on ernst, as root
 zfs snapshot zdata/state@pre-<change>-$(date +%Y%m%d-%H%M)
 ```
 
@@ -63,46 +64,28 @@ Skip any machine whose drvPath did not move.
 Before the first deploy, check that no machine has a pending vars prompt —
 generators run for *every* machine, so an unrelated one blocks all targets:
 
-```bash
-for m in ernst miralda jens biene birte; do printf '%-8s ' "$m"; clan vars check "$m"; done
+```
+clan vars check                 # every machine
 ```
 
-Then, per machine:
+Then, per machine: `clan machines update <machine>`.
 
-```bash
-nix develop -c clan machines update <machine>
-```
-
-**On biene and birte, do not deploy naively.** `clan machines update` compiles
-on the *target*, and a handheld APU compiling vendor Mesa takes hours while
-ernst idles. Use the build-on-ernst-and-relay recipe in
-[AGENTS.md](https://github.com/lutzgo/clanarchy/blob/main/AGENTS.md) §2.
+The laptops hand their builds to ernst and substitute from its cache, and the
+fleet prebuild has usually built the update already. Only a laptop that
+cannot reach ernst compiles locally; then use the build-on-ernst-and-relay
+recipe in [AGENTS.md](https://github.com/lutzgo/clanarchy/blob/main/AGENTS.md) §2.
 
 ## Verify, and mean it
 
 A deploy that exits 0 has not been verified. For each machine:
 
-```bash
-# the generation must equal what the tree builds — not merely "a new one"
-readlink /run/current-system
-nix eval --no-update-lock-file --raw '.#nixosConfigurations.<m>.config.system.build.toplevel'
-
-systemctl --failed
+```
+post-deploy <machine>
 ```
 
-On ernst that host-level check proves nothing about the containers, which is
-where most of the fleet actually lives:
-
-```bash
-for c in $(machinectl list --no-legend | awk '{print $1}'); do
-  n=$(systemd-run --machine="$c" --collect --pipe --quiet systemctl --failed --no-legend | wc -l)
-  [ "$n" != "0" ] && echo "$c: $n failed"
-done
-podman ps --format '{{.Names}} {{.Status}}'
-```
-
-`--collect` is not optional: without it the probe unit lingers and fires a false
-`ContainerSystemdUnitFailed` alert.
+It compares the running generation with what the tree builds, lists failed
+units on the host **and inside every container** (the host's view is clean
+either way), and counts the bridge ports.
 
 Then exercise the surfaces a broken update actually shows up in — a couple of
 vhosts through Traefik, the service index, and Prometheus targets.

@@ -53,7 +53,8 @@ in {
 
   # Local docs preview with mkdocs (CI publishes with properdocs, which is not
   # in nixpkgs; treat CI's output as authoritative). docs serve | docs build
-  docs = cmd "docs" [pkgs.git pkgs.python3Packages.mkdocs-material] ''
+  # mkdocs and its theme in one Python env: the theme alone ships no binary.
+  docs = cmd "docs" [pkgs.git (pkgs.python3.withPackages (ps: [ps.mkdocs-material]))] ''
     ${inRoot}
     exec mkdocs "$@"
   '';

@@ -3,9 +3,8 @@
 Deployment is the clan CLI. There is no wrapper around it in this repo, on
 purpose — see [why](#why-there-is-no-deploy-helper) at the end.
 
-```bash
-nix develop                      # or let direnv do it
-clan machines update <machine>
+```
+clan machines update <machine>     # in the devShell (direnv or nix develop)
 ```
 
 `<machine>` is one of `miralda`, `jens`, `biene`, `birte`, `ernst`. Omit it
@@ -14,15 +13,18 @@ want.
 
 ## Everyday use
 
-```bash
+```
 clan machines update ernst          # build and switch
 clan machines update miralda biene  # several at once
 clan machines list                  # what is managed
 clan machines generations ernst     # what has been deployed
 ```
 
-Clan resolves each machine's target host from its own deployment configuration,
-so nothing has to be passed in the normal case.
+Clan finds each machine itself, trying its networks in priority order: **iroh**
+(`p2p-ssh-iroh`, works through NAT, needs the machine's ticket in `vars/`),
+then **ZeroTier**. `clan ssh <machine>` uses the same path; `clan network list`
+and `clan network ping <machine>` show what answers. Nothing has to be passed
+in the normal case.
 
 | Flag | Use |
 |------|-----|
@@ -33,20 +35,17 @@ so nothing has to be passed in the normal case.
 | `--no-check` | skip the pre-switch safety checks (switch inhibitors) |
 | `--debug` | full logging when something is wrong |
 
-### When the configured name is not resolving
+### When clan cannot reach a machine
 
-A laptop on a foreign network before ZeroTier is up is the usual case:
+The laptops have **no LAN DNS names** (`jens.skynet.lan` does not resolve);
+only ernst does. Pass an address instead:
 
-```bash
-# ZeroTier IPv6 (read it on the machine: ip -6 addr show altname zerotier)
+```
 clan machines update biene --target-host root@<biene-zt-ipv6>
-
-# LAN hostname when on the home network
-clan machines update biene --target-host root@biene.skynet.lan
 ```
 
-See [networking](networking.md#biene-not-reachable-from-a-different-network)
-for the connectivity checks to run first.
+The ZeroTier address is in `vars/shared/zerotier-ip-<machine>-zerotier/ip/value`.
+See [networking](networking.md) for the checks to run first.
 
 ## It needs a TTY
 
@@ -57,7 +56,7 @@ deploys from a real terminal, not from a tool or a script.
 
 ## Outside the devShell
 
-```bash
+```
 nix develop --command clan machines update miralda
 ```
 
@@ -65,12 +64,8 @@ Or drive `nixos-rebuild` yourself, which is what to reach for in the one case
 clan does not cover — staging a change for the next boot *without* activating
 it:
 
-```bash
-nix --extra-experimental-features 'nix-command flakes' run \
-  nixpkgs#nixos-rebuild -- boot \
-  --flake .#miralda \
-  --target-host root@miralda.goclan.org \
-  --no-reexec -j auto
+```
+nix run nixpkgs#nixos-rebuild -- boot --flake .#miralda --target-host root@miralda.goclan.org --no-reexec -j auto
 ```
 
 Always `--no-reexec`, never `--fast`, and never `--build-host localhost`.
@@ -83,17 +78,22 @@ machine — bootloader, disko, impermanence — so have console or
 
 ## Vars, and the health check
 
-Deployment does not create vars. When a generator is added or changed:
+Deployment generates missing vars itself (and prompts for inputs); to do it
+on its own: `clan vars generate <machine>`.
 
-```bash
-clan vars generate <machine>     # prompts for any new inputs
-clan machines update <machine>
+**clan commits the result by itself, as a git commit on top of whatever was
+checked out** — it shows up in jj as a separate change, not in `@`. Get it
+onto `main` as its own PR:
+
+```
+jj log -r 'all() ~ ::main'                  # find "vars: update via generator …"
+jj bookmark set vars/<slug> -r <change-id>
+jj git push --bookmark vars/<slug>
+gh pr create --head vars/<slug> --fill
 ```
 
-`clan vars generate` commits the encrypted result under `vars/`. It is the only
-thing that should ever write there — and it commits as a **jj sibling**, so
-check `jj diff --from main --to @ --stat -- vars/` is non-empty afterwards and
-get the result onto `main` in its own `vars/`-prefixed PR.
+A var that never reaches `main` is regenerated (differently) by the next
+deploy from another checkout.
 
 !!! warning "The health check covers every machine"
     `clan machines update` health-checks **all** machines before proceeding. If
@@ -113,10 +113,11 @@ A failed *unit* does not mean a failed *deploy*: the new generation is still
 activated. And the host's view is not the whole picture — for ernst, check
 inside each container too:
 
-```bash
-ssh root@<machine> systemctl --failed
+`post-deploy <machine>` gathers this in one pass. By hand: `clan ssh
+<machine>` and `systemctl --failed`, and on ernst also inside each container
+(as root, bash):
 
-# on ernst, per container — the host's view is clean either way
+```bash
 for c in $(machinectl list --no-legend | awk '{print $1}'); do
   echo "== $c"
   systemd-run --machine="$c" --collect --pipe --quiet systemctl --failed --no-legend
@@ -139,19 +140,10 @@ problem, not a deploy problem — see [YubiKey](yubikey.md#ssh-signing-fails).
 
 ## Why there is no `deploy` helper
 
-The devShell used to carry `deploy`, `deploy-miralda`, `deploy-biene`,
-`deploy-birte` and `deploy-ernst`, plus `MIRALDA_HOST=`-style environment
-overrides. They drove `nixos-rebuild` directly, which made them fast, but it
-also meant they **skipped clan's inventory evaluation** — so they could not
-apply secrets or clan vars. The result was two ways to deploy that looked
-interchangeable and were not: one quietly did less, and the difference only
-showed up later as a machine missing a secret it should have had.
-
-`clan machines update` is the interface this repo is built around: the inventory
-in `clan.nix`, the service modules, and every `clan.core.vars.generators.*` all
-assume it. Keeping a second path that bypassed half of that was a bug waiting
-for someone to hit it. Do not reintroduce them in any form, including a thin
-alias.
+The old `deploy-<machine>` helpers (removed in #59) drove `nixos-rebuild`
+directly and so skipped clan's inventory: no vars, no secrets. Two ways to
+deploy that looked the same and were not. The same holds for `nh os switch`.
+Do not reintroduce one, not even as an alias.
 
 ## Related
 
