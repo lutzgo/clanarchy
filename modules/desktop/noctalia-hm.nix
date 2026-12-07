@@ -288,9 +288,12 @@ in {
             font_family = "MonaspiceNe Nerd Font Propo";
             margin_edge = 5;
             margin_ends = 9;
-            # As arranged on jens, 2026-11-03 15:00, with the session button on
-            # the left only.
-            start = ["session" "workspaces" "group:g2" "spacer" "active_window"];
+            # As arranged on miralda, 2026-12-07: the Umbriel tools capsule
+            # (g5) and the niri-style workspace stack replace the plain
+            # workspaces widget; the window title sits in its own capsule (g4).
+            # `workspaces` and `active_window` are disabled in `widget.*`, as
+            # set in the UI, so they stay in place for turning back on.
+            start = ["session" "group:g5" "group:g2" "stack" "workspaces" "spacer" "group:g4"];
             center = ["launcher" "clock" "keybinds"];
             end = ["group:g1"] ++ lib.optional isConvertible "osk" ++ ["tray" "battery"] ++ lib.optional (aiWidgets != []) "group:g3";
 
@@ -300,8 +303,8 @@ in {
               [
                 {
                   id = "g1";
-                  # udiskie, OBS, the Vial keymap, config-swap.
-                  members = ["status_4" "status_3" "vial" "widget_2"];
+                  # udiskie, OBS, the Vial keymap.
+                  members = ["status_4" "status_3" "vial"];
                   enabled = true;
                   accordion = false;
                   accordion_direction = "end";
@@ -313,6 +316,30 @@ in {
                 {
                   id = "g2";
                   members = ["widget_4" "widget_5"];
+                  enabled = true;
+                  accordion = false;
+                  accordion_direction = "end";
+                  border_width = 1.0;
+                  fill = "surface_container";
+                  opacity = 1.0;
+                  padding = 6.0;
+                }
+                {
+                  id = "g4";
+                  members = ["active_window"];
+                  enabled = true;
+                  accordion = false;
+                  accordion_direction = "end";
+                  border_width = 1.0;
+                  fill = "surface_container";
+                  opacity = 1.0;
+                  padding = 6.0;
+                }
+                {
+                  # Umbriel tools: cursor themes, cursor effects, shaders,
+                  # the Umbriel companion, displays, scratchpad.
+                  id = "g5";
+                  members = ["cursor" "cursor-effects" "shaders" "umbriel" "displays" "scratchpad"];
                   enabled = true;
                   accordion = false;
                   accordion_direction = "end";
@@ -353,7 +380,6 @@ in {
             [
               "noctalia/kaomoji"
               "noctalia/screen_recorder"
-              "tadomika_ari/config-swap"
               "kenn/keybind-cheatsheet"
               "ayagmar/obs-control"
               "egno/vial_keymap"
@@ -361,6 +387,14 @@ in {
               "abuamar142/qr-share"
               "alexander/screen-toolkit"
               "aristides/udiskie"
+              # Umbriel tools (2026-12-07), widgets in capsule g5.
+              "vn1k/cursor"
+              "h465855hgg/cursor-effects"
+              "johnnyp0t/niri-workspace-stack"
+              "noctalia/umbriel-companion"
+              "prponkshe/umbriel-displays"
+              "samxu29/umbriel-scratchpad"
+              "barrulus/umbriel-shaders"
             ]
             ++ lib.optional hasOpencode "weinguyen/opencode-companion"
             ++ lib.optional hasMimir "alexander/mimir";
@@ -371,7 +405,6 @@ in {
               "abuamar142/qr-share".panel_placement = "attached";
               "ayagmar/obs-control".controls_placement = "attached";
               "kenn/keybind-cheatsheet".cheatsheet_placement = "attached";
-              "tadomika_ari/config-swap".panel_placement = "attached";
               "yocraft/qrcode".panel_placement = "attached";
 
               # The Voyager's layout, as exported from Vial (File → Save current
@@ -434,7 +467,19 @@ in {
               status_3.type = "ayagmar/obs-control:status";
               vial.type = "egno/vial_keymap:icon";
               status_4.type = "aristides/udiskie:status";
-              widget_2.type = "tadomika_ari/config-swap:widget";
+              stack.type = "johnnyp0t/niri-workspace-stack:stack";
+              workspaces.enabled = false; # the stack above replaces it
+              active_window.enabled = false;
+              # g5. The UI named these widget, bar, bar_2, bar_3, shaders-bar.
+              cursor.type = "vn1k/cursor:widget";
+              cursor-effects.type = "h465855hgg/cursor-effects:cursor-effects";
+              shaders.type = "barrulus/umbriel-shaders:shaders-bar";
+              umbriel.type = "noctalia/umbriel-companion:bar";
+              displays.type = "prponkshe/umbriel-displays:bar";
+              scratchpad = {
+                type = "samxu29/umbriel-scratchpad:bar";
+                icon_size = 15.0;
+              };
               widget_4.type = "yocraft/qrcode:widget";
               widget_5.type = "alexander/screen-toolkit:widget";
             }
@@ -523,6 +568,11 @@ in {
 
           desktop_widgets.enabled = false;
           idle.pre_action_fade_seconds = 30;
+          # Silent: no notification or volume-change sounds (2026-12-07).
+          audio = {
+            enable_notification_sounds = false;
+            enable_volume_sounds = false;
+          };
           osd.kinds = {
             caffeine = false;
             nightlight = false;

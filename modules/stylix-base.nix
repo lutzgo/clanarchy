@@ -39,8 +39,11 @@
       };
     };
 
-    # Adwaita cursor — matches XCURSOR_THEME env var set by desktop modules.
-    cursor = {
+    # The fleet's one cursor setting: XCURSOR_* (desktop-common.nix), Umbriel's
+    # [input.cursor] and the greeter all read it. Override per machine with
+    # stylix.cursor = {package; name; size;}. lgo's laptops also install a few
+    # themes to try (modules/users/lgo.nix, cursorThemes).
+    cursor = lib.mkDefault {
       package = pkgs.adwaita-icon-theme;
       name = "Adwaita";
       size = 24;

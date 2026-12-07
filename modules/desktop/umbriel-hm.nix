@@ -251,6 +251,10 @@
 
     environment.NOCTALIA_PAM_SERVICE = "noctalia";
 
+    # The Umbriel Shaders plugin writes its slots to this file next to
+    # config.toml, which is read-only (Nix-built). Optional: absent is fine.
+    include.optional.files = ["noctalia-shaders.toml"];
+
     output =
       lib.recursiveUpdate {
         "eDP-1" = {
@@ -267,6 +271,11 @@
     };
 
     input = {
+      # stylix.cursor, the fleet's one cursor setting (modules/stylix-base.nix).
+      cursor = {
+        theme = osConfig.stylix.cursor.name;
+        inherit (osConfig.stylix.cursor) size;
+      };
       keyboard =
         {inherit (osConfig.clanarchy.locale.keyboard) layout;}
         // lib.optionalAttrs (osConfig.clanarchy.locale.keyboard.variant != null) {
