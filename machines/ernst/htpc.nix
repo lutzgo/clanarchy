@@ -23,7 +23,7 @@
     shell = pkgs.bashInteractive;
     # video/audio/input for the session; gamemode for gamescope's scheduling
     # hints.  No wheel, no networkmanager (ernst is networkd + wired).
-    extraGroups = ["video" "audio" "input" "gamemode"];
+    extraGroups = (import ../../lib/people.nix).wheelFor "go" ++ ["video" "audio" "input" "gamemode"];
     hashedPasswordFile =
       config.clan.core.vars.generators.go-password.files."hashed-password".path;
   };

@@ -16,7 +16,7 @@ in {
 
     users.users.sabine = {
       isNormalUser = true;
-      extraGroups = ["wheel" "networkmanager" "video" "audio"];
+      extraGroups = (import ../../lib/people.nix).wheelFor "sabine" ++ ["networkmanager" "video" "audio"];
       shell = pkgs.nushell;
       hashedPasswordFile = config.clan.core.vars.generators.sabine-password.files."hashed-password".path;
     };

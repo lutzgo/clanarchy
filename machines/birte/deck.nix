@@ -28,7 +28,9 @@
     # desktop groups so audio / networking / input work in Desktop Mode.
     # `roms` is the group shared with `syncthing` for the replicated ROM and
     # BIOS trees — see the tmpfiles rules below.
-    extraGroups = ["wheel" "networkmanager" "video" "audio" "input" "gamemode" "roms"];
+    # No wheel: deck is a kiosk (lib/people.nix). Nothing in Jovian needs it
+    # except the serial-number node, re-granted to `users` below.
+    extraGroups = (import ../../lib/people.nix).wheelFor "deck" ++ ["networkmanager" "video" "audio" "input" "gamemode" "roms"];
     hashedPasswordFile =
       config.clan.core.vars.generators.deck-password.files."hashed-password".path;
   };

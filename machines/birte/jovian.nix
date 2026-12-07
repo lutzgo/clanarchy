@@ -17,11 +17,20 @@
 # `programs.steam` + Proton-GE come from modules/desktop/gamescope.nix.
 #
 {
+  systemd.tmpfiles.rules = [
+    "z /sys/class/dmi/id/product_serial 440 root users - -"
+    "z /sys/class/dmi/id/board_serial 440 root users - -"
+  ];
+
   jovian = {
     # Steam Deck hardware: audio DSP, controller firmware, backlight, gyro,
     # jupiter-hw-support helpers. Covers both LCD (Jupiter) and OLED (Galileo)
     # — Jovian detects the model at runtime.
     devices.steamdeck.enable = true;
+
+    # Jovian makes the serial-number nodes readable by `wheel`; deck is not in
+    # wheel (lib/people.nix), so they are granted to `users` instead (below).
+    steamos.enableProductSerialAccess = false;
 
     steam = {
       enable = true;
