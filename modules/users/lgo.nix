@@ -884,7 +884,9 @@ in {
           # per request, so a token cannot substitute), and that belongs in a
           # hand-written ~/.config/sonic-tui/config.yaml — which is inside
           # lgo's persist set, so it survives rollback. See docs/guides/navidrome-clients.md.
-          inputs.sonic-tui.packages.${pkgs.stdenv.hostPlatform.system}.default
+          # OFF while codeberg.org is down (504 since 2026-12-07); restore with
+          # the input in flake.nix.
+          # inputs.sonic-tui.packages.${pkgs.stdenv.hostPlatform.system}.default
         ]
         ++ (with pkgs; [
           htop
