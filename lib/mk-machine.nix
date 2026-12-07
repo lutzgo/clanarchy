@@ -25,6 +25,7 @@
     inputs.impermanence.nixosModules.impermanence
     inputs.home-manager.nixosModules.home-manager
     ../modules/base.nix
+    ../modules/nix-maintenance.nix # nh clean (replaces nix.gc)
     # Root filesystem strategy: rootfs.nix declares `clanarchy.rootfs` and
     # holds the shared persist bits; the two backends below each guard
     # their own body on it, so importing both is inert for the one not

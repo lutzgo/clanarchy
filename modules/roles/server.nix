@@ -16,13 +16,7 @@
       };
     };
 
-    nix.settings.auto-optimise-store = true;
-
-    nix.gc = {
-      automatic = true;
-      dates = "weekly";
-      options = "--delete-older-than 30d";
-    };
+    clanarchy.nix.keepSince = "30d"; # store GC: modules/nix-maintenance.nix
 
     # ── Headless hardening ────────────────────────────────────────────────
     # Only wheel members may run sudo (a non-wheel user with a granting

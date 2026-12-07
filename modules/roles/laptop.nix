@@ -153,14 +153,5 @@ in {
     systemd.sleep.settings.Sleep = lib.mkIf cfg.hybridSleep.enable {
       HibernateMode = "shutdown";
     };
-
-    # Nix store maintenance — weekly GC (14-day retention) + deduplication.
-    # Server role uses 30-day retention; laptops rebuild more frequently.
-    nix.gc = {
-      automatic = true;
-      dates = "weekly";
-      options = "--delete-older-than 14d";
-    };
-    nix.settings.auto-optimise-store = true;
   };
 }
