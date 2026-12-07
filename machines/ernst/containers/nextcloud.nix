@@ -151,7 +151,7 @@
   # `go` would have been a second, parallel group with the folder on it.
   goFolder = "Go";
   goGroup = "Go";
-  goMembers = ["lgo" "sgo" "mgo" "go"];
+  goMembers = (import ../../../lib/people.nix).logins; # lib/people.nix
 
   # Authelia's portal, as the OIDC issuer.  Restated rather than shared for the
   # same reason baseDomain is restated in traefik.nix and authelia.nix.

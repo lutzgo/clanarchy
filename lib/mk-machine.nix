@@ -74,6 +74,7 @@
     # roles off by default, same shape as the remote builder.
     ../modules/nix-cache.nix
     ../modules/users/admin.nix
+    ../modules/users/rbac.nix # only the admin role holds wheel (lib/people.nix)
     ../modules/observability/zfs-ntfy.nix
   ];
 

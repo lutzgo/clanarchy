@@ -21,7 +21,7 @@
   config = lib.mkIf config.clanarchy.users.sgo.enable {
     users.users.sgo = {
       isNormalUser = true;
-      extraGroups = ["wheel" "networkmanager" "video" "audio"];
+      extraGroups = (import ../../lib/people.nix).wheelFor "sgo" ++ ["networkmanager" "video" "audio"];
       shell = pkgs.nushell;
       hashedPasswordFile = config.clan.core.vars.generators.sgo-password.files."hashed-password".path;
     };

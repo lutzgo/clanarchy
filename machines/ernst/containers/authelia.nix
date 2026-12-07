@@ -395,24 +395,26 @@
   #   half-rejected — the third party is gone, the dependency is not.  That is
   #   argued where it belongs, in containers/mail.nix, and is deliberately NOT
   #   acted on here: a mail outage must not be able to take out 2FA enrolment.
+  # Groups come from roles in lib/people.nix.
+  people = import ../../../lib/people.nix;
   autheliaUsers = [
     {
       name = "lgo";
       displayName = "Lutz";
       email = "lutz0go@gmail.com";
-      groups = ["admins"];
+      groups = people.autheliaGroupsFor "lgo";
     }
     {
       name = "go";
       displayName = "Go";
       email = "go@${baseDomain}";
-      groups = ["admins"];
+      groups = people.autheliaGroupsFor "go";
     }
     {
       name = "sgo";
       displayName = "Sarinah";
       email = "sarinah@${baseDomain}";
-      groups = ["household"];
+      groups = people.autheliaGroupsFor "sgo";
     }
     # M31.  Max — `household`, not `admins`: the group that reaches exactly one
     # name (`jellyseerr`) and nothing else, which is the right default for a
@@ -422,12 +424,12 @@
       name = "mgo";
       displayName = "Max";
       email = "max@${baseDomain}";
-      groups = ["household"];
+      groups = people.autheliaGroupsFor "mgo";
     }
   ];
 
   adminGroup = "admins";
-  householdGroup = "household";
+  householdGroup = "go"; # the household role's group (lib/people.nix)
 
   # ── THE HOSTNAME LISTS LIVE IN ./ingress-policy.nix ───────────────────────
   #

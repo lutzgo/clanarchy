@@ -125,7 +125,8 @@ in {
     users.users.lgo = {
       isNormalUser = true;
       extraGroups =
-        ["wheel" "networkmanager" "video" "audio" "input"]
+        (import ../../lib/people.nix).wheelFor "lgo"
+        ++ ["networkmanager" "video" "audio" "input"]
         # `podman` grants access to /run/docker.sock when the Docker-compatible
         # socket is enabled — required for rootless `docker compose`.
         ++ lib.optional config.clanarchy.apps.containers.enable "podman";
