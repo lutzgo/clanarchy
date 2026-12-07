@@ -118,7 +118,7 @@
       atuin = {
         module.input = "self";
         module.name = "@clanarchy/atuin";
-        roles.server.machines.ernst.settings.openRegistration = true; # until lgo has registered
+        roles.server.machines.ernst = {}; # registration off: lgo is registered
         roles.client.machines.miralda = {};
         roles.client.machines.jens = {};
       };
