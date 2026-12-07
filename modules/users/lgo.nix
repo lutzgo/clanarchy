@@ -416,6 +416,15 @@ in {
           # pattern list, so it would have re-triggered the GnuPG 2.4.x card
           # failure this block exists to prevent. Every other machine already
           # lists its .local form; miralda was the one gap.
+          # Bare names for the laptops and the Deck: only ernst has a LAN DNS
+          # name (fixed address); the others are reached as <name>.goclan.org,
+          # Technitium AAAA records for their ZeroTier addresses, which is also
+          # the name their CA-signed host certificates carry. `ssh root@jens`
+          # therefore works wherever ZeroTier does; `clan ssh <m>` also tries
+          # iroh first. A machine without its AAAA record does not resolve.
+          "jens biene birte miralda" = {
+            HostName = "%h.goclan.org";
+          };
           "miralda miralda.local miralda.goclan.org 10.0.10.171 ${zt "miralda"}" = {
             HostKeyAlgorithms = "ssh-ed25519";
           };
