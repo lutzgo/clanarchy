@@ -573,6 +573,7 @@
             # (clanarchy.theme); see modules/themes/palettes.nix for the registry.
             ./modules/themes
             ./modules/wallpapers/nix-anarchy.nix
+            ./modules/profiles/lgo-workstation.nix # what miralda and jens share
             ./modules/wallpapers/hokusai.nix
             ./machines/miralda/configuration.nix
             ./machines/miralda/disko.nix
@@ -603,6 +604,7 @@
           ++ [
             ./modules/themes
             ./modules/wallpapers/nix-anarchy.nix
+            ./modules/profiles/lgo-workstation.nix # what miralda and jens share
             ./modules/wallpapers/hokusai.nix
             ./modules/wifi.nix
             ./machines/jens/configuration.nix

@@ -32,6 +32,10 @@
 
   nix.settings.experimental-features = ["nix-command" "flakes"];
 
+  # Every machine: Berlin time and the admin account (modules/users/admin.nix).
+  time.timeZone = lib.mkDefault "Europe/Berlin";
+  clanarchy.users.admin.enable = lib.mkDefault true;
+
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.plymouth.enable = true;
