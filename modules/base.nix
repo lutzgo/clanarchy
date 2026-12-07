@@ -75,6 +75,7 @@
       PasswordAuthentication = false;
       PermitRootLogin = "prohibit-password";
       AuthenticationMethods = "publickey";
+      KexAlgorithms = (import ../lib/ssh-crypto.nix).kexAlgorithms;
       # No machine is a jump host for agents or sockets. TCP forwarding stays:
       # the opencode tunnel to ernst (service-modules/local-ai/opencode.nix)
       # uses it, scoped by permitopen on its key.
