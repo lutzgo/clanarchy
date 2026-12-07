@@ -99,6 +99,18 @@
         roles.peer.tags.all = {};
       };
 
+      # ── Deploy transport: SSH over iroh ────────────────────────────────────
+      # sshd reachable through iroh (QUIC, NAT traversal, relays) as well, so
+      # `clan machines update`/`clan ssh` work when ZeroTier is down or the
+      # machine is behind someone else's NAT. Priority 3000 > ZeroTier's 900,
+      # so clan tries it first and falls back to ZeroTier. Experimental
+      # upstream. Anyone with a machine's ticket (a public var) can reach its
+      # sshd; it accepts keys only (sshd instance above).
+      iroh = {
+        module.name = "p2p-ssh-iroh";
+        roles.server.tags.all = {};
+      };
+
       # ── YubiKey ────────────────────────────────────────────────────────────
       yubikey = {
         module.input = "self";
