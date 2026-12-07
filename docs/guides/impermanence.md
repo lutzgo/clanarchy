@@ -77,7 +77,7 @@ Persist paths are declared in two places:
 ```
 ~/.gnupg             — GPG keyring with YubiKey stubs
 ~/.claude            — Claude Code credentials + session data
-~/.config            — gh auth, helix, zellij, noctalia settings
+~/.config            — gh auth, zellij, noctalia settings
 ~/.local/share
 ~/.cache/noctalia    — shell-state.json (version tracking)
 ~/.cache/zellij      — compiled WASM + plugin permission cache

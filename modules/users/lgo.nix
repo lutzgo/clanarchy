@@ -9,14 +9,6 @@
   # A machine's ZeroTier address, from the clan var — never a literal, because
   # moving the controller renumbers all of them (see clan.nix).
   zt = m: lib.trim (builtins.readFile ../../vars/shared/zerotier-ip-${m}-zerotier/ip/value);
-  editorBin =
-    if cfg.editor == "govim"
-    then "nvim"
-    else "hx";
-  editorDesc =
-    if cfg.editor == "govim"
-    then "Neovim"
-    else "Helix";
 
   # CRX install via first_run_tabs: patched chromium reads /etc/chromium/initial_preferences;
   # --extension-mime-request-handling=always-prompt-for-install (baked in the
@@ -88,11 +80,6 @@ in {
 
   options.clanarchy.users.lgo = {
     enable = lib.mkEnableOption "lgo power user profile (Umbriel, browsers, devtools, Noctalia)";
-    editor = lib.mkOption {
-      type = lib.types.enum ["govim" "helix"];
-      default = "govim";
-      description = "Default editor: govim (nvf-based Neovim, Stylix-themed) or helix.";
-    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -120,7 +107,7 @@ in {
     # Declare nvf's vim.* option namespace for all HM users on this machine.
     # Must be at the NixOS level (sharedModules) so the options exist before
     # any per-user config (common.nix / variants) references them.
-    home-manager.sharedModules = lib.optionals (cfg.editor == "govim") [inputs.govim.homeManagerModules.nvf];
+    home-manager.sharedModules = [inputs.govim.homeManagerModules.nvf];
 
     users.users.lgo = {
       isNormalUser = true;
@@ -167,7 +154,7 @@ in {
       directories = [
         ".gnupg" # GPG keyring with YubiKey stubs
         ".claude" # Claude Code credentials + session data
-        ".config" # gh auth token, noctalia/helix/zellij settings, etc.
+        ".config" # gh auth token, noctalia/zellij settings, etc.
         ".local/share"
         ".cache/noctalia" # shell-state.json (version tracking → no wizard/changelog on rollback)
         ".cache/zellij" # compiled WASM + plugin permission cache (avoids "Allow?" prompt on boot)
@@ -320,15 +307,15 @@ in {
       home.stateVersion = "25.11";
 
       home.sessionVariables = {
-        EDITOR = editorBin;
-        VISUAL = editorBin;
+        EDITOR = "nvim";
+        VISUAL = "nvim";
       };
 
       # govim — configure via programs.nvf.settings (nvf's HM module namespace).
       # settings accepts the same vim.* options as nvf.lib.neovimConfiguration,
       # including imports, so we pull in govim's common + default modules directly.
       # The Stylix base16 override replaces the catppuccin-mocha hardcoded in common.nix.
-      programs.nvf = lib.mkIf (cfg.editor == "govim") {
+      programs.nvf = {
         enable = true;
         settings = {
           imports = [
@@ -566,29 +553,10 @@ in {
         '';
       };
 
-      programs.helix = lib.mkIf (cfg.editor == "helix") {
-        enable = true;
-        settings = {
-          editor.shell = ["zsh" "-c"];
-          keys.normal = {
-            "C-h" = "jump_view_left";
-            "C-j" = "jump_view_down";
-            "C-k" = "jump_view_up";
-            "C-l" = "jump_view_right";
-            space = {
-              f = "file_picker";
-              b = "buffer_picker";
-              "/" = "global_search";
-              e = ":sh foot -e yazi &";
-              g = ":sh foot -T lazyjj -e lazyjj &";
-            };
-          };
-        };
-      };
-
       # Zellij — multiplexer config written as raw KDL.
       # default_mode=locked means all keys pass through to the terminal by default;
-      # autolock plugin handles mode switching when helix/fzf/yazi run.
+      # autolock plugin locks while nvim, yazi, fzf & co run; pane focus
+      # (Alt+h/j/k/l, Alt+Tab) and tabs (Alt+1-9) work in locked mode too.
       xdg.configFile."zellij/config.kdl".text = ''
         default_mode "locked"
         default_shell "nu"
@@ -609,7 +577,7 @@ in {
         plugins {
             autolock location="file:~/.config/zellij/plugins/zellij-autolock.wasm" {
                 is_enabled true
-                triggers "hx|nvim|vim|git|fzf|zoxide|yazi"
+                triggers "nvim|vim|git|fzf|zoxide|yazi|lazyjj|lazygit|btm|less|man|atuin"
                 reaction_seconds "0.3"
                 print_to_log false
             }
@@ -651,6 +619,22 @@ in {
 
         keybinds {
             locked clear-defaults=true {
+                // Pane focus and tabs even while nvim/yazi have the keys:
+                // neither binds Alt+h/j/k/l, Alt+Tab or Alt+digits.
+                bind "Alt h" { MoveFocus "Left"; }
+                bind "Alt j" { MoveFocus "Down"; }
+                bind "Alt k" { MoveFocus "Up"; }
+                bind "Alt l" { MoveFocus "Right"; }
+                bind "Alt Tab" { FocusNextPane; }
+                bind "Alt 1" { GoToTab 1; }
+                bind "Alt 2" { GoToTab 2; }
+                bind "Alt 3" { GoToTab 3; }
+                bind "Alt 4" { GoToTab 4; }
+                bind "Alt 5" { GoToTab 5; }
+                bind "Alt 6" { GoToTab 6; }
+                bind "Alt 7" { GoToTab 7; }
+                bind "Alt 8" { GoToTab 8; }
+                bind "Alt 9" { GoToTab 9; }
                 bind "Alt g" {
                     MessagePlugin "autolock" { payload "enable"; };
                     SwitchToMode "Normal";
@@ -673,7 +657,7 @@ in {
                 bind "Alt Shift z"   { ToggleFocusFullscreen; }
                 bind "Alt Tab"       { FocusNextPane; }
 
-                bind "Alt e" { Run "${editorBin}" "." { close_on_exit true; direction "Right"; }; }
+                bind "Alt e" { Run "nvim" "." { close_on_exit true; direction "Right"; }; }
                 bind "Alt f" { Run "yazi"   { close_on_exit true; direction "Right"; }; }
                 bind "Alt t" { NewPane "Right"; }
 
@@ -915,7 +899,7 @@ in {
           zellij # terminal multiplexer
           # jj itself is NOT listed here: programs.jujutsu above already puts it
           # on PATH, and listing it again just duplicates the entry.
-          lazyjj # jj TUI — bound to Space+G in helix and to g in yazi
+          lazyjj # jj TUI — g in yazi
           lazygit # git TUI — kept as the git-side escape hatch, now unbound
 
           # GPG / YubiKey

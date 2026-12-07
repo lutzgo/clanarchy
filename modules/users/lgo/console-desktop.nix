@@ -44,7 +44,7 @@ in {
       };
 
       # Vim-style bindings (aerc ships these by default; explicit here to
-      # confirm them and align j/k/g/G with lgo's helix/nvim muscle memory).
+      # confirm them and align j/k/g/G with lgo's nvim muscle memory).
       extraBinds = {
         messages = {
           j = ":next<Enter>";

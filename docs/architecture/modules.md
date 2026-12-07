@@ -101,7 +101,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | File | Purpose |
 |------|---------|
 | `users/admin.nix` | admin user: SSH keys, password, impermanence, HM stub |
-| `users/lgo.nix` | lgo: SSH config, browsers, devtools, Noctalia; `clanarchy.users.lgo.editor` = `govim` \| `helix` |
+| `users/lgo.nix` | lgo: SSH config, browsers, devtools, Noctalia, govim (Neovim); `users/lgo/cli.nix` the command line |
 | `users/sabine.nix` | sabine: impermanence, HM (her Noctalia bar is in `desktop/noctalia-hm.nix`) |
 | `users/sgo.nix` | sgo: office user, mouse-driven Umbriel |
 | `mail-accounts.nix` | `clanarchy.mail.accounts`: the **shared** mailbox password generator. Not fleet-wide — imported by exactly the three machines that need it, because a clan var reaches only machines whose configuration declares its generator, and two generators would prompt separately for the same password |

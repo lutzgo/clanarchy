@@ -121,18 +121,17 @@ copy of the ImageMagick wallpaper generator. Adding a theme is one entry;
 switching is one line in a machine's `configuration.nix`; a typo names the valid
 alternatives instead of silently defaulting.
 
-## The `lgo` editor option
+## lgo's editor: govim (Neovim)
 
-`clanarchy.users.lgo.editor` selects `"govim"` (default) or `"helix"`. govim is a
-flake input built on nvf, wired via `programs.nvf.settings`. The nvf HM option
-namespace must be declared at the NixOS level via `home-manager.sharedModules` —
-a per-user import cannot bootstrap its own option types. `EDITOR`/`VISUAL`,
-Zellij's `Alt+e` and Yazi's `e` all key off the same `editorBin`.
+govim is a flake input built on nvf, configured through `programs.nvf.settings`.
+nvf's home-manager option namespace is declared at NixOS level
+(`home-manager.sharedModules`): a per-user import cannot bootstrap its own
+option types. `EDITOR`/`VISUAL`, Zellij's `Alt+e` and Yazi's `e` open `nvim`.
+Helix was removed on 2026-12-07; there is no editor option any more.
 
-Anything reading this option must tolerate it being absent or set to `helix`:
-`roles.opencode` checks it on the NixOS config rather than probing `options`,
-because using `options` to decide a module's own attribute structure is infinite
-recursion.
+`roles.opencode` decides whether govim is present from NixOS config (user is lgo
+and lgo is enabled), not by probing `options`: using `options` to shape a
+module's own attributes is infinite recursion.
 
 ## `push`
 
