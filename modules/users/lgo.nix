@@ -303,6 +303,8 @@ in {
         # yazi: Stylix theme, plugins (archives, gvfs mounts, previewers),
         # nvim + zellij integration. Its gvfs daemon is enabled below.
         ./lgo/yazi.nix
+        # Modern CLI: bat, eza, dust, btm, zoxide, delta, tldr, drill, uutils…
+        ./lgo/cli.nix
       ];
 
       clanarchy.consoleDesktop.enable = true;
@@ -561,12 +563,6 @@ in {
           export KEYTIMEOUT=1
           bindkey -M viins 'C-e' vi-cmd-mode
         '';
-      };
-
-      programs.fzf = {
-        enable = true;
-        enableZshIntegration = true;
-        enableNushellIntegration = false; # requires fzf ≥ 0.73; nixpkgs 26.05 is older
       };
 
       programs.helix = lib.mkIf (cfg.editor == "helix") {
@@ -914,17 +910,12 @@ in {
           # inputs.sonic-tui.packages.${pkgs.stdenv.hostPlatform.system}.default
         ]
         ++ (with pkgs; [
-          htop
-          ripgrep
-          fd
-
           # Terminal + shell tools
           zellij # terminal multiplexer
           # jj itself is NOT listed here: programs.jujutsu above already puts it
           # on PATH, and listing it again just duplicates the entry.
           lazyjj # jj TUI — bound to Space+G in helix and to g in yazi
           lazygit # git TUI — kept as the git-side escape hatch, now unbound
-          bat # cat with syntax highlighting and paging
 
           # GPG / YubiKey
           gnupg
