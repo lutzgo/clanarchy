@@ -335,50 +335,14 @@
         };
       };
 
-      # ── Syncthing: TWO SEPARATE CLUSTERS, NOT ONE ──────────────────────────
-      #
-      # `openDefaultPorts` restricts the firewall to zt+ (zerotier) interfaces.
-      # User overrides (run as lgo / sabine) are in machines/*/configuration.nix.
-      # Run `clan vars generate <machine>` once to generate key/cert/ID.
-      #
-      # ── WHY TWO INSTANCES ───────────────────────────────────────────────
-      #
-      # clan-core's syncthing service puts every peer of an instance into
-      # every other peer's DEVICE list, while folder sharing is scoped
-      # per-folder.  A single five-machine instance therefore creates pairs
-      # that know each other but share nothing at all — ernst and jens, ernst
-      # and miralda, birte and biene.  Syncthing does not leave such a pair
-      # alone: the two connect, exchange hellos, find no folder in common and
-      # drop, then reconnect.  Measured on ernst, roughly one connect/drop
-      # cycle every ten seconds, per peer, forever:
-      #
-      #   INF Established secure connection (device=ZY2KORK ...)
-      #   INF Lost device connection (... error="reading length: EOF")
-      #
-      # It is not merely noise.  It buries anything real in those journals,
-      # which is exactly where a genuine sync fault would have to be read.
-      #
-      # Splitting into two instances makes the device lists disjoint, so no
-      # machine ever knows a peer it shares nothing with, and the churn has
-      # nowhere to come from.
-      #
-      # ── AND IT MAKES THE SCOPING STRUCTURAL ─────────────────────────────
-      #
-      # `devices = [ ]` means "share with every peer in THIS instance"
-      # (clanServices/syncthing/default.nix: `if folderConfig.devices == [ ]
-      # then lib.attrNames validDevices`).  In one big instance that default
-      # was a trap — adding ernst and birte for the ROM library would have
-      # silently shared lgo's and Sabine's Public folders onto a homelab
-      # server and a games console — and it had to be defused by naming the
-      # devices of every folder by hand.
-      #
-      # With the clusters split, instance membership IS the scope, so the
-      # default is correct by construction and the hand-maintained lists are
-      # gone.  That is deliberate rather than lazy: keeping both would be two
-      # sources of truth for one property, which containers/traefik.nix
-      # already argues against in its own words — "how you get a rule nobody
-      # dares delete because nobody can prove what it does".  To share
-      # something with a machine now, put the machine in the instance.
+      # ── Syncthing: two separate clusters, not one ──────────────────────────
+      # clan's syncthing service puts every peer of an instance in every other
+      # peer's device list; pairs that share no folder then connect and drop every
+      # ~10 s, forever, burying real faults in the journal. Separate instances keep
+      # the device lists disjoint, and make instance membership the sharing scope
+      # (`devices = [ ]` = everyone in THIS instance): to share with a machine, put
+      # it in the instance. openDefaultPorts opens the ZeroTier interfaces only.
+      # `clan vars generate <machine>` once per new peer.
 
       # The laptops: lgo's and Sabine's ~/Public.
       syncthing-home = {
@@ -401,57 +365,13 @@
       };
 
       # ── The ROM library: ernst masters it, birte plays it offline ──────────
-      #
-      # ernst's copy is the authoritative one — it is the tree RomM scans and
-      # the one that gets snapshotted (zdata/roms sets
-      # com.sun:auto-snapshot=true precisely because Syncthing is NOT a
-      # backup: it replicates deletions faithfully and within seconds).
-      #
-      # birte's copy is what makes the Deck work away from the house.  That was
-      # the whole reason a network mount was rejected in favour of a full
-      # second copy; see the header of machines/ernst/containers/romm.nix.
-      #
-      # The two paths differ because each machine already had a right answer
-      # for where large game data lives: ernst's own dataset, and birte's
-      # @games subvolume, which is outside the rollback and outside the
-      # impermanence bind-mounts.  Syncthing does not care that they differ.
-      #
-      # ── TWO FOLDERS, NOT ONE ROOT ───────────────────────────────────────
-      #
-      # The obvious shape — one folder pairing ernst's /srv/roms with birte's
-      # /games/retrodeck — is wrong, because those two directories are not the
-      # same set of things.  RetroDECK's data folder also holds `saves/`,
-      # `states/` and `.downloaded_media/`, so a root-level pair would push the
-      # Deck's save games and its whole scraped-art cache onto the server as a
-      # side effect of syncing ROMs.
-      #
-      # `roms` and `bios` are exactly the subtrees that correspond on both
-      # machines, so those are the folders.  Saves stay local to the Deck; if
-      # they should be replicated too, that is a separate decision with its own
-      # conflict semantics (two machines playing the same game), not something
-      # to acquire by accident.
-      # ── ignorePerms: THE TWO ENDS ARE OWNED BY DIFFERENT PRINCIPALS ─────
-      #
-      # Syncthing replicates permission bits by default, and it cannot do that
-      # here.  `chmod` requires OWNERSHIP, not group membership, and syncthing
-      # owns neither end: on ernst the tree is RomM's (uid 3029, 2770
-      # root:romm) and on birte it is RetroDECK's (deck:roms).  Syncthing is
-      # only ever a member of the shared group, so it failed on every
-      # directory it tried to sync:
-      #
-      #   syncing: handling dir (setting permissions):
-      #   chmod /srv/roms/roms/playdate: operation not permitted
-      #
-      # AND IT WOULD BE WRONG EVEN IF IT WORKED.  The permission bits on both
-      # ends are decided declaratively — by romm-dirs.service on ernst and by
-      # the tmpfiles rules in machines/birte/deck.nix on birte — precisely so
-      # that two different local writers can share each tree.  Letting
-      # Syncthing carry one machine's bits onto the other would overwrite a
-      # deliberate local decision with a remote one, and the setgid bit that
-      # makes the whole arrangement work is exactly what would be lost.
-      #
-      # So the permissions are owned by each machine and the CONTENT is what
-      # replicates.  That is the correct division here, not a concession.
+      # ernst's copy is authoritative (RomM scans it; zdata/roms is snapshotted,
+      # because Syncthing replicates deletions, it is not a backup). birte's full
+      # copy is what works away from home (machines/ernst/containers/romm.nix).
+      # Two folders, `roms` and `bios`, not one root: RetroDECK's directory also
+      # holds saves, states and scraped media, which must not land on ernst.
+      # ignorePerms: Syncthing owns neither end (RomM's 2770 root:romm, the Deck's
+      # deck:roms), so chmod fails, and each machine's own setgid layout must win.
       syncthing-roms = {
         module = {
           name = "syncthing";
@@ -686,143 +606,20 @@
             residentVramMiB = 21799;
           };
 
-          # ── THE RESIDENT MODEL SINCE M29c (2026-09-25) ──────────────────
-          #
-          # Qwen3.6-35B-A3B.  It was declared unserved first so it could be
-          # measured, and it passed; every consumer names it now — mneme,
-          # karakeep (both slots) and the opencode role.
-          #
-          # MEASURED ON ernst, interleaved n=3 against the model it replaced,
-          # because a sequential pass drifts more than the difference does:
-          #
-          #   qwen3-coder-30b   107.1 tok/s   20959 MiB   20/20 tool calls
-          #   qwen3.6-35b-a3b    99.2 tok/s   24100 MiB   20/20 tool calls
-          #
-          # -7.4% decode, and the speed holds because this is still an MoE
-          # with ~3B active; the dense 27B sibling would have cost roughly 3x.
-          #
-          # ── THE ONE REAL COST: IT DID NOT FIT, AND THE TV PAID ──────────
-          #
-          # THIS PARAGRAPH USED TO READ "THE ONE REAL COST: 460 MiB OF
-          # HEADROOM — 24100 MiB of 24560 resident, against 20959 before.
-          # That is enough and it is not comfortable."
-          #
-          # The arithmetic was right and the baseline was wrong.  460 MiB is
-          # what is left on an IDLE card, and this card is never idle: the
-          # living-room compositor holds a framebuffer on it every minute of
-          # every day.  Kodi needs 326 MiB and squeaked under.  Steam Big
-          # Picture needs ~1350 and did not, so on 2026-10-09 gamescope could
-          # not pin a framebuffer, called abort(), and was relogged in by
-          # SDDM nine times over eleven minutes.  See the roles.htpc block
-          # above and
-          # docs/incidents/ernst-card1-vram-starvation-2026-10-09.md.
-          #
-          # So the session's baseline is now a declared reserve
-          # (`vram.reserveMiB = 1600`) and the evaluator enforces it.  The
-          # ceiling for any single model is 24560 - 1600 = 22960 MiB.
-          #
-          # ── WHAT IT COSTS TO FIT UNDER THAT ─────────────────────────────
-          #
-          # MEASURED on ernst 2026-10-10, one arm at a time, llama-server run
-          # by hand on the live card with the Kodi session resident (330 MiB)
-          # and subtracted out.  256-token decode, n=1 per arm:
-          #
-          #   -c 32768                      23699 MiB   94.5 tok/s   OVER
-          #   -c 16384                      23381 MiB   95.8 tok/s   OVER
-          #   -c 16384 --n-cpu-moe 1        22916 MiB   87.0 tok/s   44 under
-          #   -c 16384 --n-cpu-moe 2        22353 MiB   80.1 tok/s
-          #   -c 32768 --n-cpu-moe 2        22672 MiB   81.5 tok/s   <- taken
-          #   -c 32768 --n-cpu-moe 3        22207 MiB   76.2 tok/s
-          #
-          # TAKEN: 32768 with `--n-cpu-moe 2`, at -13.8% decode.
-          #
-          # EVERY FIGURE IN THAT TABLE IS A LOAD-TIME READING and so a
-          # floor — see `residentVramMiB` below, where the same arm
-          # measures 22879 MiB once the KV cache has filled.  The table
-          # is still the right basis for CHOOSING between arms, because
-          # the error is in the same direction for all of them; it is the
-          # wrong basis for the budget.
-          #
-          # NOT the faster arm, and the reasons are worth keeping.  -c 16384
-          # with one layer offloaded holds 87.0 tok/s, but it (a) halves the
-          # window, which is a semantic change to every consumer and mneme
-          # injects a constitution plus wiki recall on every turn, and (b)
-          # clears the ceiling by 44 MiB — the same "enough and not
-          # comfortable" posture that produced this incident. Paying 13 tok/s
-          # to keep the window and 288 MiB of room is the better trade.
-          #
-          # `--n-cpu-moe N` rather than a lower `-ngl`: it moves only the
-          # expert tensors of the first N layers to system RAM and leaves
-          # attention and the whole KV cache on the GPU, which is why 2 layers
-          # buy 1027 MiB for 13% rather than for a third of the decode rate.
-          #
-          # Consequences worth knowing before anyone edits this entry:
-          #
-          #   * contextLength STAYS AT 32768, now for a second reason.  65536
-          #     would add 320-640 MiB of KV on top of a model that already
-          #     needs two layers offloaded to fit.
-          #   * ANYTHING ELSE INSIDE llama-swap's GROUP evicts it, as before.
-          #     ComfyUI still does; that is the priced eviction the imagegen
-          #     role and mneme's generate_image tool both document.
-          #     ANYTHING OUTSIDE THE GROUP DOES NOT — that was the hole.  The
-          #     session cannot evict and does not wait; it aborts.  What
-          #     covers it now is the reserve above and `gpu.preempt.units` in
-          #     the htpc block.  A 503 gate on karakeep's leg covered it too
-          #     for three days and was then removed — see the note on
-          #     `systemd.services.llama-swap` in local-ai.nix.
-          #   * IF IT SPILLS AGAIN, raise `--n-cpu-moe` before reaching for
-          #     UD-Q3_K_XL (16.8 GB,
-          #     sha256-qDK5aJkl8b0zW76YXN+wbDa/LPJo9Pj27Or6POtRVhc=): Q3 is
-          #     where nested tool-call JSON degrades first, so it is a
-          #     measurement and not a swap, and the offload lever is now
-          #     measured and linear.
-          #   * LOWERING `vram.reserveMiB` IS NOT A LEVER.  It is where the
-          #     television lives.
-          #
-          # ── TWO THINGS I GOT WRONG WHEN I FIRST COSTED THIS ─────────────
-          #
-          # (1) "It needs a newer llama.cpp."  That was inferred from build
-          # numbers — the GGUFs were quantised with b9222 and ernst has b9190 —
-          # which says nothing about what is needed to RUN them.  The real
-          # question is the architecture, and Qwen3.6 declares `model_type:
-          # "qwen3_5"` (config.json on the Qwen repo).  ernst's libllama.so at
-          # b9190 already carries `qwen35`, `qwen35moe` and `qwen3next`,
-          # including build_qkvz / build_norm_gated / build_layer_attn_linear
-          # — grepped out of the deployed binary on 2026-09-25.  There is no
-          # `qwen36` arch in llama.cpp even on master; the 3.6 is weights, not
-          # a new graph.
-          #
-          # (2) "22.4 GB leaves less room for KV than today."  Wrong twice
-          # over: that is a DECIMAL figure (20.8 GiB = 21325 MiB against a
-          # 24560 MiB card), and this architecture barely has a KV cache.  It
-          # is 40 layers of which only 10 are Gated Attention — the pattern is
-          # 10 x (3 x DeltaNet -> 1 x Gated Attention) — with 2 KV heads each.
-          # So, computed rather than assumed:
-          #
-          #   weights UD-Q4_K_XL   21325 MiB
-          #   mmproj-F16             858 MiB
-          #   KV @ 32768, f16    320-640 MiB   (vs ~3000 for the coder model)
-          #   ------------------------------
-          #   total            22503-22823 MiB, leaving 1.7-2.1 GiB spare
-          #
-          # For comparison the coder model measures 21799 MiB resident today.
-          # So this is about 1 GiB more, not a spill — and 65536 costs only
-          # another 320-640 MiB, which is the window this could afford that
-          # the current model cannot.
-          #
-          # IT IS MULTIMODAL, which is the part that paid for itself: "Causal
-          # Language Model with Vision Encoder", with its own mmproj below.
-          # That is what let the separate vision model be deleted rather than
-          # kept alongside — see the note where it used to live, below.
-          #
-          # HASHES FROM HuggingFace's OWN LFS oids, read from the API on
-          # 2026-09-25 and converted with `nix hash convert`.  The fetcher
-          # verifies them on download, so a wrong value here is a loud failure
-          # at fetch time rather than a bad model at run time.
-          #
-          # QUOTED, and it has to be: an unquoted `qwen3.6-35b-a3b` is a DOTTED
-          # PATH in Nix and would silently declare `qwen3."6-35b-a3b"` — the
-          # same trap the vision entry below documents.
+          # The resident model since M29c (2026-09-25); every consumer names it.
+          # Chosen by measurement on ernst against the coder model: 99 vs 107 tok/s,
+          # 20/20 tool calls each, and multimodal (its own mmproj), which retired the
+          # separate vision model. It only fits next to the TV's VRAM reserve with two
+          # expert layers in system RAM (`--n-cpu-moe 2`, below): 81.5 tok/s.
+          # Before editing:
+          #   * contextLength stays 32768: more KV does not fit.
+          #   * If it spills, raise --n-cpu-moe (3: ~76 tok/s) before trying
+          #     UD-Q3_K_XL (sha256-qDK5aJkl8b0zW76YXN+wbDa/LPJo9Pj27Or6POtRVhc=),
+          #     where nested tool-call JSON degrades first: a measurement, not a swap.
+          #   * vram.reserveMiB is not a lever; it is where the television lives.
+          # Hashes are HuggingFace's LFS oids (nix hash convert). The name is quoted:
+          # unquoted, `qwen3.6-35b-a3b` is a dotted path, qwen3."6-35b-a3b".
+          # Background: service-modules/local-ai.md and the 2026-10-09 incident.
           "qwen3.6-35b-a3b" = {
             url = "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf";
             hash = "sha256-cHpVqKQ5fs3kTeDEmdPmjBrR0kDR2mWCa0lJ0QQ/RFA=";
@@ -837,31 +634,11 @@
             contextLength = 32768;
             kvCacheType = "f16";
 
-            # MEASURED on ernst with `-c 32768 --n-cpu-moe 2`.  THE HIGHEST
-            # FIGURE OBSERVED, deliberately, and that is a correction:
-            #
-            #   22672 MiB   2026-10-10, seconds after load   <- what this said
-            #   22771 MiB   2026-10-12, seconds after load
-            #   22811 MiB   2026-10-12, settled after three long prompts
-            #   22879 MiB   2026-10-12, under a live karakeep tagging run
-            #
-            # A load-time reading is a FLOOR, not the resident size: the KV
-            # cache fills as the model is used and the footprint grows about
-            # 100-200 MiB with it.  The old 22672 was taken seconds after a
-            # cold load and so understated the real number by ~200 MiB,
-            # which made the assertion below optimistic in the one direction
-            # a safety check must never be optimistic in.
-            #
-            # So this is the high-water mark, and the margin it leaves is the
-            # honest one: 22879 + 1600 = 24479 of 24560, i.e. 81 MiB spare
-            # rather than the 288 the old figure implied.  Steam Big Picture
-            # still fits — 22879 + ~1350 = 24229 — but there is not room for
-            # a second surprise, so the next model change should buy margin
-            # back with `--n-cpu-moe 3` (22207 at load, ~76 tok/s) rather
-            # than spend what is left.
-            #
-            # Re-measure UNDER LOAD, not after load, whenever contextLength,
-            # kvCacheType, the quantisation or extraArgs change.
+            # MEASURED on ernst, the HIGHEST reading (2026-10-12, under a live
+            # karakeep run): a load-time figure is a floor, the KV cache grows ~200 MiB
+            # with use. 22879 + 1600 reserve = 24479 of 24560: 81 MiB spare, so the next
+            # change should buy margin back (`--n-cpu-moe 3`). Re-measure UNDER LOAD
+            # whenever contextLength, kvCacheType, the quantisation or extraArgs change.
             residentVramMiB = 22879;
 
             # WHAT MAKES IT FIT.  Two layers' worth of expert tensors live
@@ -920,40 +697,12 @@
             servedByLlama = false;
           };
 
-          # ── M21: the diffusion checkpoint, in the SAME store ────────────
-          #
-          # SDXL base 1.0.  Declared here rather than by a second fetcher for
-          # the reason the whisper entry above gives — one hash-verified tree,
-          # one place to look when a file is missing — and `servedByLlama =
-          # false` is the same escape hatch: llama-server cannot load a
-          # safetensors checkpoint and a preset section pointing at one would
-          # be a load error per request.
-          #
-          # `subdir` (added by M21) is what keeps ComfyUI's directory scan
-          # honest.  ComfyUI discovers models by category directory, and
-          # `folder_paths.py`'s supported_pt_extensions includes `.bin` — so
-          # against a flat store it would offer Whisper's
-          # ggml-large-v3-turbo-q5_0.bin as a diffusion checkpoint while
-          # correctly ignoring the GGUFs.  The subdirectory name IS the
-          # ComfyUI category, and the generated extra_model_paths.yaml is
-          # derived from these declarations rather than written out again.
-          #
-          # WHY SDXL AND NOT FLUX.  Two reasons, one of them fatal to Flux
-          # here.  Flux.1-dev is GATED on HuggingFace — the fetcher would meet
-          # a token wall, not a file, and the failure would look like a broken
-          # URL.  And the VRAM budget only works by eviction: the card is
-          # 24560 MiB and the coder model holds 21799 of it, so whatever is
-          # declared has to fit ALONE after the exclusive group evicts the LLM.
-          # SDXL at 6.9 GiB does so with room for the VAE and a large latent;
-          # a 17 GiB single-file Flux would fit but leaves nothing spare and
-          # buys a slower first token on every image.
-          #
-          # VERIFIED TWICE, 2026-09-09, because this repo has shipped a
-          # nonexistent model reference twice: `nix store prefetch-file`
-          # returned the hash below, and its base16 form
-          # (31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b)
-          # matches HuggingFace's own LFS oid for the file.  Two independent
-          # sources agreeing, not one download trusted.
+          # SDXL base 1.0 for ComfyUI, in the same hash-verified store
+          # (`servedByLlama = false`: llama-server cannot load it). `subdir` is the
+          # ComfyUI category; without it ComfyUI would offer whisper's .bin as a
+          # checkpoint. Not Flux: Flux.1-dev is gated on HuggingFace, and a 17 GiB
+          # checkpoint leaves no room after the LLM is evicted. Hash verified twice
+          # (prefetch and HuggingFace's LFS oid, 2026-09-09).
           sdxl-base-1_0 = {
             url = "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors";
             hash = "sha256-MeNcgPxIKdFPkBU/THTNWckLd59q/gWnTNYSC4k/fls=";
@@ -1140,41 +889,12 @@
           # pointed at through a generated extra_model_paths.yaml.
           stateDir = "/srv/state/comfyui";
 
-          # ── THE ONE FLAG WITHOUT WHICH THE PROMPT IS IGNORED ───────────
-          #
-          # PyTorch's SDPA cross-attention is SILENTLY WRONG on this stack
-          # (torch 2.11 + ROCm 7.2.3, gfx1100).  Not slow, not an error — it
-          # returns garbage for the cross-attention shapes SDXL uses, which is
-          # where the text conditioning enters the UNet.  Self-attention is
-          # unaffected, so the images come out sharp, detailed and coherent
-          # and have NOTHING TO DO WITH THE PROMPT.
-          #
-          # BISECTED ON ernst 2026-09-10, same checkpoint / seed / workflow,
-          # prompt "a photograph of a red apple on a white table":
-          #
-          #   GPU, pytorch attention (default)      -> psychedelic poster
-          #   GPU, --fp32-text-enc                  -> a landscape
-          #   CPU (--cpu)                           -> A RED APPLE
-          #   GPU, --use-split-cross-attention      -> A RED APPLE
-          #
-          # The CPU arm is what proves it is not the packaging: identical
-          # derivation, identical pure-Python comfy-kitchen and comfy-aimdo
-          # wheels, identical everything but the device.  And --fp32-text-enc
-          # rules out text-encoder precision, which was the obvious suspect
-          # and the wrong one.
-          #
-          # THIS IS EXACTLY THE SHAPE M19 WARNS ABOUT and it is worth saying
-          # again: the deployment looked correct at every level anyone would
-          # check.  ROCm reported `Device: cuda:0 AMD Radeon RX 7900 XTX :
-          # native`, VRAM moved, the LLM was evicted and restored, the
-          # exclusive group worked, generation took seconds rather than
-          # minutes — every signal said "working GPU path", and the only
-          # symptom was that the pictures were of the wrong thing.
-          #
-          # Do NOT drop this flag on a llama.cpp/ROCm bump without re-running
-          # the apple test above.  It costs some speed and it is the
-          # difference between image generation and an expensive random image
-          # generator.
+          # MANDATORY on this stack (torch 2.11 + ROCm 7.2, gfx1100): without it
+          # SDPA cross-attention returns garbage, so images are sharp and have nothing
+          # to do with the prompt, while every other signal looks healthy. Bisected
+          # 2026-09-10 (CPU and this flag: an apple; default GPU path: a poster).
+          # After a torch/ROCm bump, re-run the apple test before dropping it:
+          # "a photograph of a red apple on a white table".
           extraArgs = ["--use-split-cross-attention"];
 
           # NOTHING ELSE BELONGS HERE.  --lowvram and friends are for a card
@@ -1249,31 +969,11 @@
           # second, unaccounted consumer.
           speechUrl = "http://[fdca:fe91::1]:11434";
 
-          # Image out.  SAME bridge as chat and STT — no new listener, no new
-          # firewall rule, which is what the exposeOn list above already
-          # provides.
-          #
-          # ── THE `/upstream/comfyui` SUFFIX IS LOAD-BEARING ────────────────
-          #
-          # llama-swap normally picks a backend by reading a `model` field out
-          # of an OpenAI-shaped request body.  Open WebUI's ComfyUI client
-          # speaks ComfyUI's OWN API instead — POST /prompt, GET /history/<id>,
-          # GET /view, and a websocket at /ws — none of which carry a model
-          # name anywhere llama-swap could find one.
-          #
-          # `/upstream/<model>/<path>` is llama-swap's answer: it proxies ANY
-          # request to that backend, starting it through the normal swap path
-          # first, so the exclusive group still evicts the LLM
-          # (internal/server/api.go's handleUpstream, registered at
-          # server.go:230).  Without the suffix every image request would be a
-          # 404 from a router that could not tell what it was for.
-          #
-          # It survives the websocket too, which was checked rather than
-          # hoped: Open WebUI builds its socket URL as
-          # `base_url.replace('http://','ws://') + '/ws?clientId=...'`
-          # (utils/images/comfyui.py:190), and every HTTP endpoint it uses is
-          # an `f'{base_url}/...'` append — so a base URL carrying a path
-          # prefix works throughout rather than only for the first call.
+          # Image out, over the same bridge as chat and STT. The /upstream/comfyui
+          # suffix is load-bearing: ComfyUI's own API (/prompt, /history, /view, /ws)
+          # carries no model name, so llama-swap needs the backend in the path; it
+          # still starts ComfyUI through the swap path, evicting the LLM. The websocket
+          # works too (Open WebUI derives it from the same base URL).
           imageUrl = "http://[fdca:fe91::1]:11434/upstream/comfyui";
 
           # The checkpoint Open WebUI asks ComfyUI to load.  ASSERTED against
