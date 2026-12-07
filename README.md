@@ -18,62 +18,20 @@ Full docs: **[lutzgo.github.io/clanarchy](https://lutzgo.github.io/clanarchy)** 
 
 ## Working on this repo
 
-Read **[AGENTS.md](AGENTS.md)** first — it is the short version of every
-convention here, and it is what both Claude Code and OpenCode read.
+Read **[AGENTS.md](AGENTS.md)** first: every convention (the `check` gate,
+deploying with `clan machines update`, jj, where a feature goes, secrets) in
+one short file. Claude Code and OpenCode read it too.
 
-```bash
+```
 direnv allow          # or: nix develop
-check                 # evaluate every machine — the one gate before a deploy
+check                 # evaluate every machine; the gate before a deploy
 ```
 
-Changes go through a PR; nothing lands on `main` directly. The repo is driven
-with [jj](docs/guides/jj-workflow.md), not git:
-
-```bash
-jj git fetch
-jj new main -m "<message>"
-# …edit. Editing again *is* amending; there is no add and no commit.
-jj st                                     # read this before the next line
-jj bookmark set <type>/<slug> -r @        # feat/ fix/ docs/ chore/ vars/ wip/
-jj git push --bookmark <type>/<slug>
-gh pr create --head <type>/<slug>
-```
-
-Prerequisites: Nix with flakes, and — for anything touching secrets on
-`miralda` — a YubiKey with a PIV age identity. `clan-cli` comes from the
-devShell.
-
-## Deploying
-
-The clan CLI, with no wrapper around it:
-
-```bash
-clan machines update <machine>       # miralda | jens | biene | birte | ernst
-clan vars generate <machine>         # (re)generate secrets, then update
-```
-
-It needs a real terminal. See [deploy](docs/guides/deploy.md) for the flags, the
-roaming overrides, and why the old `deploy-<machine>` helpers were removed.
-
-## What else the devShell adds
-
-```bash
-check [machine…]             # evaluate machines; same script CI runs
-push [remote] [branch]       # git push via gh credential helper (read-only ~/.config/git)
-gendocs                      # regenerate docs/reference/*.md from live config
-docs serve                   # local mkdocs preview
-```
-
-### Pushing with `gh`
-
-Impermanence makes `~/.config/git` a read-only bind mount, so `gh auth setup-git` cannot write the global config it wants. The `push` function passes gh's git credential helper with `-c` instead, so the token is never spliced into a URL or into `argv`.
-
-`jj git push` needs none of that: jj performs remote operations by spawning a real `git` subprocess, so it picks up the same credential helper that `programs.gh` already declares in `~/.config/git/config`. `push` is retained as the git-side escape hatch.
-
-First-time setup (once per machine):
-```bash
-gh auth login
-```
+The devShell's commands (`check`, `post-deploy`, `fmt`, `gendocs`,
+`docs serve`, `push`, `unlock`, `nh`) are executables, so they work in
+nushell. `push` is the git-side escape hatch: `~/.config/git` is a read-only
+home-manager file, so it passes gh's credential helper with `-c`; `jj git
+push` needs nothing extra. Once per machine: `gh auth login`.
 
 ---
 
@@ -82,34 +40,24 @@ gh auth login
 New machines are installed by booting the Clan installer USB, then running `clan machines install <name>` from an existing clan machine. The installer uses the YubiKey pubkey embedded in `machines/miralda/yubikey_ed25519.pub` so no manual SSH-key setup is needed.
 
 Full walkthrough: **[docs/guides/first-time-install.md](docs/guides/first-time-install.md)**.
+
 ---
 
 ## YubiKey usage
 
-The YubiKey serves two roles on `miralda`: **SSH authentication** (via GnuPG agent) and **age decryption** (PIV-backed identity for sops/clan vars). Full setup + troubleshooting in [docs/guides/yubikey.md](docs/guides/yubikey.md).
+The YubiKey does **SSH** (GnuPG auth subkey) and **age decryption** (PIV
+identity for clan vars) on miralda and jens. Setup and troubleshooting:
+[docs/guides/yubikey.md](docs/guides/yubikey.md).
 
-### When to plug in the YubiKey
+| Task | YubiKey? |
+|------|----------|
+| `clan machines update`, `clan ssh` | **Yes**: SSH, and decrypting secrets |
+| `clan vars generate` / `fix` | **Yes**: decrypt and re-encrypt |
+| Editing, `check`, `nix build` | No |
+| `jj git push`, `gh` | No (GitHub token) |
 
-| Task | YubiKey needed? |
-|------|-----------------|
-| `clan machines update miralda` (SSH to `root@miralda.goclan.org`) | **Yes** — GPG auth subkey |
-| `clan vars generate` | **Yes** — decrypts/re-encrypts secrets |
-| `clan machines update` | **Yes** — SSH + secret decryption |
-| Editing config, `nix eval`, building | No |
-| `jj git push` / `push` / `gh` operations | No — uses GitHub token |
-| `jj describe` / `git commit` | No |
-
-Updating `biene`, `birte` and `ernst` also needs SSH access to those targets, but they authenticate with the `clanarchy_admin` ed25519 key rather than the YubiKey.
-
-### Troubleshooting `Permission denied (publickey)`
-
-```bash
-gpg --card-status        # confirms the YubiKey is visible to pcscd
-ssh-add -L               # should list the GPG auth subkey
-# If ssh-add is empty:
-gpgconf --kill gpg-agent
-gpg --card-status        # re-triggers agent + card detection
-```
+`Permission denied (publickey)`: `gpg --card-status`, then `ssh-add -L`. If
+that lists nothing, `gpgconf --kill gpg-agent` and `gpg --card-status` again.
 
 ---
 
@@ -131,24 +79,12 @@ At a glance:
 - `vars/` — generated clan vars (encrypted in git; plaintext gitignored).
 - `sops/` — sops age keys.
 
-## Adding a machine to syncthing
+## Syncthing
 
-Syncthing keeps `~/Public` in sync across clan machines. When a new machine joins, add it as a peer in `clan.nix`:
-
-```nix
-inventory.instances.syncthing.roles.peer.machines.new-machine = {
-  settings.folders.public.path = "/home/lgo/Public";
-};
-```
-
-Then generate its syncthing vars and redeploy both machines:
-
-```bash
-clan vars generate new-machine
-clan machines update <machine>   # on each machine
-```
-
-Machines discover each other via their zerotier IPs — no manual device ID exchange.
+`syncthing-home` (laptops' `~/Public`) and `syncthing-roms` (ernst ↔ birte) are
+clan service instances in `clan.nix`. To add a machine, add it as a peer there,
+then `clan vars generate <machine>` and deploy every peer. Peers find each
+other over ZeroTier; no device-ID exchange.
 
 ---
 
