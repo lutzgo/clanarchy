@@ -337,10 +337,11 @@ in {
                   padding = 6.0;
                 }
                 {
-                  # Umbriel tools: cursor themes, cursor effects, shaders,
-                  # the Umbriel companion, displays, scratchpad.
+                  # Umbriel tools: the companion, displays, scratchpad.
+                  # Cursor themes, cursor effects and shaders are off the bar
+                  # (2026-12-08) but enabled: Mod+Alt+R / Shift+R / H.
                   id = "g5";
-                  members = ["cursor" "cursor-effects" "shaders" "umbriel" "displays" "scratchpad"];
+                  members = ["umbriel" "displays" "scratchpad"];
                   enabled = true;
                   accordion = false;
                   accordion_direction = "end";
@@ -457,10 +458,7 @@ in {
               stack.type = "johnnyp0t/niri-workspace-stack:stack";
               workspaces.enabled = false; # the stack above replaces it
               active_window.enabled = false;
-              # g5. The UI named these widget, bar, bar_2, bar_3, shaders-bar.
-              cursor.type = "vn1k/cursor:widget";
-              cursor-effects.type = "h465855hgg/cursor-effects:cursor-effects";
-              shaders.type = "barrulus/umbriel-shaders:shaders-bar";
+              # g5. The UI named these bar, bar_2, bar_3.
               umbriel.type = "noctalia/umbriel-companion:bar";
               displays.type = "prponkshe/umbriel-displays:bar";
               scratchpad = {
@@ -551,6 +549,7 @@ in {
               transparency_mode = "glass";
             };
             window_switcher.style = "compact";
+            date_format = "{:%A} {:%Y-%m-%d}"; # set in the UI 2026-12-08
           };
 
           desktop_widgets.enabled = false;
