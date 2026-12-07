@@ -1,7 +1,8 @@
 # zellij for everyone on ernst (root, admin, go): lgo's config, system-wide.
 # zellij only reads ~/.config/zellij unless ZELLIJ_CONFIG_DIR says otherwise,
-# so that points here. Each user keeps their own login shell; Alt+e opens a
-# plain nvim (below, no plugins); no file manager.
+# so that points here. Panes run zsh with the system starship prompt (login
+# shells stay as they are: root's bash is what clan drives); Alt+e opens a
+# plain nvim (below), Alt+f yazi.
 {
   config,
   inputs,
@@ -15,12 +16,12 @@
     inherit (inputs) zjstatus;
     colors = config.lib.stylix.colors;
     pluginDir = "${dir}/plugins";
-    shell = null;
+    shell = "zsh";
     editor = "nvim";
-    fileManager = null;
+    fileManager = "yazi";
   };
 in {
-  environment.systemPackages = [pkgs.zellij];
+  environment.systemPackages = [pkgs.zellij pkgs.yazi];
 
   # A minimal Neovim: nixpkgs' plain build, no plugins; also EDITOR, vi, vim.
   programs.neovim = {
