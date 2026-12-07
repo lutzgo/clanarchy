@@ -58,13 +58,11 @@
   # Whose Steam library gets the Kodi entry (modules/gaming-shortcuts.nix).
   clanarchy.gaming.user = "deck";
 
-  # The Voyager, when it is plugged into the Deck: Vial and the ZSA udev rules
-  # it needs to reach the keyboard. Keymapp stays on miralda and jens — Vial
-  # is what was asked for here, and flashing happens at a desk.
+  # The Voyager, when it is plugged into the Deck: the ZSA udev rules only.
+  # Keymapp stays on miralda and jens; flashing happens at a desk.
   clanarchy.hardware.zsa = {
     enable = true;
     keymapp.enable = false;
-    vial.enable = true;
   };
 
   # Hand big compiles to ernst.  birte is the machine the remote-builder

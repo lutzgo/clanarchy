@@ -304,8 +304,8 @@ in {
               [
                 {
                   id = "g1";
-                  # udiskie, OBS, the Vial keymap.
-                  members = ["status_4" "status_3" "vial"];
+                  # udiskie, OBS.
+                  members = ["status_4" "status_3"];
                   enabled = true;
                   accordion = false;
                   accordion_direction = "end";
@@ -383,7 +383,6 @@ in {
               "noctalia/screen_recorder"
               "kenn/keybind-cheatsheet"
               "ayagmar/obs-control"
-              "egno/vial_keymap"
               "yocraft/qrcode"
               "abuamar142/qr-share"
               "alexander/screen-toolkit"
@@ -407,19 +406,6 @@ in {
               "ayagmar/obs-control".controls_placement = "attached";
               "kenn/keybind-cheatsheet".cheatsheet_placement = "attached";
               "yocraft/qrcode".panel_placement = "attached";
-
-              # The Voyager's layout, as exported from Vial (File → Save current
-              # layout) to this path. Until that file exists the overlay says
-              # "File not found" with the path — nothing else breaks.
-              #
-              # alt_layout off: it draws a SECOND OS layout's letters on each
-              # cap, found through `hyprctl`, and without Hyprland it falls back
-              # to a built-in Russian table. lgo types one layout (us, Compose
-              # on Right Alt), so there is nothing to draw there.
-              "egno/vial_keymap" = {
-                vil_path = "${config.home.homeDirectory}/Documents/voyager.vil";
-                alt_layout_enabled = false;
-              };
             }
             # The AI plugins, each only where it has something to talk to — see
             # `mimir`/`hasOpencode` at the top. opencode-companion, "auto": runs
@@ -466,7 +452,6 @@ in {
               };
               keybinds.type = "kenn/keybind-cheatsheet:keybinds";
               status_3.type = "ayagmar/obs-control:status";
-              vial.type = "egno/vial_keymap:icon";
               status_4.type = "aristides/udiskie:status";
               stack.type = "johnnyp0t/niri-workspace-stack:stack";
               workspaces.enabled = false; # the stack above replaces it
@@ -635,6 +620,8 @@ in {
   # (lockscreen, plugin state, …) is left alone. Takes effect when Noctalia
   # next starts. `dock` since the couch accounts' dock is declared too
   # (couch-hm.nix) — deck's UI-set opacity would otherwise keep winning.
+  # `plugins` since 2026-12-07: the enabled list is declared too, and a UI
+  # list would keep a removed plugin (vial_keymap) loaded.
   home.activation.noctaliaBarFromConfig = lib.mkIf (lgoLayout || config.home.username == "sabine") (lib.hm.dag.entryAfter ["writeBoundary"] (let
     py = pkgs.python3.withPackages (ps: [ps.tomli-w]);
     strip = pkgs.writeText "noctalia-strip-bar.py" ''
@@ -642,7 +629,7 @@ in {
       path = sys.argv[1]
       with open(path, "rb") as f:
           state = tomllib.load(f)
-      dropped = [k for k in ("bar", "widget", "dock") if state.pop(k, None) is not None]
+      dropped = [k for k in ("bar", "widget", "dock", "plugins") if state.pop(k, None) is not None]
       if dropped:
           tmp = path + ".tmp"
           with open(tmp, "wb") as f:

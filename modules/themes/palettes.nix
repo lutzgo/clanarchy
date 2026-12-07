@@ -36,5 +36,10 @@
   rose-pine = {
     scheme = "rose-pine";
     polarity = "dark";
+    # Optional: a cursor that matches (nixpkgs attribute + theme name).
+    cursor = {
+      package = "rose-pine-cursor";
+      name = "BreezeX-RosePine-Linux";
+    };
   };
 }
