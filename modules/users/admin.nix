@@ -25,10 +25,8 @@
     };
 
     users.users.root = {
-      openssh.authorizedKeys.keys = [
-        (builtins.readFile ../../machines/miralda/clanarchy_admin.pub)
-        (builtins.readFile ../../machines/miralda/yubikey_ed25519.pub)
-      ];
+      # root's SSH keys come from the sshd instance in clan.nix
+      # (roles.server.settings.authorizedKeys), not from here.
 
       # ── ROOT HAS A PASSWORD SO THE EMERGENCY CONSOLE WORKS ────────────────
       #

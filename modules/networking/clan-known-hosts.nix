@@ -39,8 +39,8 @@
 # `clan vars generate <m>` runs; nobody has to remember this file.
 #
 # Machines are discovered by requiring *both* files, which also filters out
-# retired entries under vars/per-machine (e.g. `homeserver`, which still has a
-# host key but no ZeroTier identity).
+# retired entries under vars/per-machine (a host key but no ZeroTier
+# identity).
 #
 let
   varsRoot = ../../vars;
