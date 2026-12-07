@@ -7,10 +7,10 @@ NixOS declarative configuration built on [clan-core](https://git.clan.lol/clan/c
 | `miralda` | Framework 13 AMD | daily-driver laptop (Umbriel, YubiKey, lgo) |
 | `jens` | Framework 12 Intel, convertible | second laptop, same desktop as miralda |
 | `biene` | Lenovo laptop | Sabine's machine (Umbriel, mouse flavour + Noctalia) |
-| `birte` | Steam Deck OLED (Galileo) | Steam Gaming Mode via Jovian-NixOS; Umbriel (touch) + Noctalia as Desktop Mode |
-| `ernst` | AM5/X870E homelab | headless server — NAS, VM host, GPU compute, ~20 containerised services |
+| `birte` | Steam Deck OLED (Galileo) | Steam Gaming Mode via Jovian-NixOS; Plasma Bigscreen as Desktop Mode, Kodi |
+| `ernst` | AM5/X870E homelab | NAS, VM host, GPU compute, ~20 containerised services; the living-room TV (Kodi, Steam, Plasma Bigscreen) |
 
-**Stack:** ZFS or btrfs + impermanence · Umbriel (keyboard, mouse and touch flavours) · Noctalia shell · YubiKey PIV (age) + GnuPG (SSH) · clan vars for secrets.
+**Stack:** ZFS or btrfs + impermanence · Umbriel + Noctalia on the laptops · Steam, Plasma Bigscreen and Kodi on the TV and the Deck · iroh + ZeroTier · YubiKey (OpenPGP for SSH, PIV for age) · clan vars.
 
 Full docs: **[lutzgo.github.io/clanarchy](https://lutzgo.github.io/clanarchy)** (or `docs serve` locally).
 
