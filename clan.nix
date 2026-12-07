@@ -65,41 +65,14 @@
 
       # ── SSH baseline ────────────────────────────────────────────────────────
       sshd = {
-        # MACHINES LISTED EXPLICITLY, NOT `roles.server.tags.all`.
-        #
-        # That tag form is the documented way to assign a role, and it is what
-        # this used until 2026-11-02 — but it makes `clan machines install`
-        # abort before it touches the disk:
-        #
-        #   ValueError: Unwrap attempted at disallowed path:
-        #     instances.sshd.roles.server.tags.all.settings
-        #
-        # clan-cli's inventory store sanitises the MERGED inventory against an
-        # allowlist of paths a deferredModule may be unwrapped at
-        # (clan_lib/persist/inventory_store.py):
-        #
-        #   instances.*.roles.*.settings
-        #   instances.*.roles.*.machines.*.settings
-        #
-        # `instances.*.roles.*.tags.*.settings` is not on it. Assigning
-        # `tags.all = {}` materialises this role's `settings` defaults under
-        # the tag, the sanitiser reaches a path it will not unwrap, and the
-        # command dies.  EVERY tag-assigned role hits this, not only ones this
-        # file writes settings for — the merged inventory materialises the
-        # role submodule's defaults regardless.  zerotier's `peer` was
-        # converted for the same reason, one install attempt later.
-        #
-        # So this is upstream's gap, not a modelling mistake here — tags are a
-        # feature, and a role with settings is ordinary. Restore `tags.all`
-        # once the allowlist covers it; until then a new machine must be added
-        # to this list by hand, which is the real cost.
-        roles.server.machines = {
-          ernst = {};
-          miralda = {};
-          jens = {};
-          biene = {};
-          birte = {};
-        };
+        # Tag-assigned again since 2026-12: clan-cli's inventory allowlist now
+        # covers `instances.*.roles.*.tags.*.settings`, which is what forced
+        # the hand-written machine list from 2026-11-02 on.
+        roles.server.tags.all = {};
+        # Trust the clan SSH CA for <machine>.goclan.org (no TOFU by name).
+        # ZeroTier IPs are not in the certificate, so
+        # modules/networking/clan-known-hosts.nix stays.
+        roles.client.tags.all = {};
         roles.server.settings.authorizedKeys = {
           "admin-machine-1" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPo4uZn6hVFTnJ0K7eagj1XL0jVn9t6sSU8RAejhWBy+ clanarchy_admin";
           "lgo-yubikey" = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHWqIBqtNcJbK+BruKbXHCR4ktt3wYM3QHAhda0N8HdB openpgp:0x59BAD230";
@@ -122,21 +95,8 @@
       # hardcode one: read vars/shared/zerotier-ip-<m>-zerotier/ip/value.
       zerotier = {
         roles.controller.machines."ernst" = {};
-        # Explicit machines, not `tags.all` — same upstream allowlist gap as
-        # sshd above. EVERY tag-assigned role hits it, not only ones this file
-        # gives settings to: the merged inventory materialises the role
-        # submodule's `settings` defaults regardless, so the sanitiser finds
-        # `instances.zerotier.roles.peer.tags.all.settings` and refuses it.
-        #
-        # ernst appears in both roles, which is deliberate and is what
-        # `tags.all` did before: it is the controller AND a peer.
-        roles.peer.machines = {
-          ernst = {};
-          miralda = {};
-          jens = {};
-          biene = {};
-          birte = {};
-        };
+        # ernst is the controller AND a peer.
+        roles.peer.tags.all = {};
       };
 
       # ── YubiKey ────────────────────────────────────────────────────────────
