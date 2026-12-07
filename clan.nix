@@ -39,6 +39,7 @@
     modules."@clanarchy/yubikey" = import ./service-modules/yubikey.nix;
     modules."@clanarchy/printing" = import ./service-modules/printing.nix;
     modules."@clanarchy/haos" = import ./service-modules/haos.nix;
+    modules."@clanarchy/atuin" = import ./service-modules/atuin.nix;
 
     inventory.machines = {
       miralda = {};
@@ -109,6 +110,17 @@
       iroh = {
         module.name = "p2p-ssh-iroh";
         roles.server.tags.all = {};
+      };
+
+      # ── Shell history: Atuin, synced through ernst ─────────────────────────
+      # Server on ernst's ZeroTier address; lgo's laptops as clients sharing
+      # one key. service-modules/atuin.md has the first-use steps.
+      atuin = {
+        module.input = "self";
+        module.name = "@clanarchy/atuin";
+        roles.server.machines.ernst.settings.openRegistration = true; # until lgo has registered
+        roles.client.machines.miralda = {};
+        roles.client.machines.jens = {};
       };
 
       # ── YubiKey ────────────────────────────────────────────────────────────
