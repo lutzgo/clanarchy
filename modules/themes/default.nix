@@ -95,6 +95,13 @@ in {
     # Overrides the fleet default (lib.mkDefault "dark") in ../stylix-base.nix.
     polarity = theme.polarity;
 
+    # A theme may bring its own cursor; otherwise stylix-base's Adwaita.
+    cursor = lib.mkIf (theme ? cursor) {
+      package = pkgs.${theme.cursor.package};
+      inherit (theme.cursor) name;
+      size = 24;
+    };
+
     fonts.sizes =
       {
         applications = 11;
