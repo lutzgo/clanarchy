@@ -46,8 +46,8 @@
 #     not 80 — 10.0.80.0/24 is routed to a site-to-site WireGuard peer
 #              (`allowed ips: 10.0.70.2/32, 10.0.80.0/24` on wgsrv1), so a
 #              Services network there was shadowed by the VPN route and its
-#              gateway silently never answered ARP.  See the root-cause box in
-#              docs/runbooks/ernst-vlan-bridge-cutover.md.
+#              gateway silently never answered ARP.  Diagnosis steps:
+#              docs/guides/networking.md, "A new VLAN's gateway is silent".
 #
 #   The lesson, because it will happen again: a free VLAN ID does NOT imply a
 #   free subnet.  Check `ip route show` on the UDM-Pro before allocating one —
@@ -133,9 +133,8 @@
 #    so if wait-online is ever force-enabled the port must stay at "enslaved"
 #    or boot would hang forever.
 #
-# Cutover procedure: docs/runbooks/ernst-vlan-bridge-cutover.md.  The UDM-Pro
-# port changes happen BEFORE this config is deployed, and are verified with
-# ernst still untouched.
+# Changing the trunk: the UDM-Pro port changes happen BEFORE this config is
+# deployed, and are verified with ernst still untouched.
 {
   config,
   lib,

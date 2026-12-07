@@ -51,3 +51,11 @@ Then deploy with `clan machines update <machine>`, or with an explicit
   Avahi, restart it: `sudo systemctl restart avahi-daemon`.
 - **SSH auth fails.** That is the YubiKey, not the network: see
   [YubiKey](yubikey.md#ssh-signing-fails).
+- **A new VLAN's gateway is silent** (tagged, interfaces up, no ARP reply).
+  The UDM-Pro sets `arp_filter = 1`: it answers ARP only if it would route
+  back to the sender out of the same bridge. A VPN peer or site-to-site route
+  covering the subnet makes it decline silently (VLAN 80 in 2026-08: shadowed
+  by a WireGuard route). On the UDM: `ip link show master br<N>`, then
+  `tcpdump -i br<N> -n -e arp`, then **`ip route get <sender-ip>`**, the
+  decisive one. A free VLAN ID is not a free subnet: check `ip route show`
+  before allocating one.

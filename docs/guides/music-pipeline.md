@@ -41,7 +41,9 @@ Everything you never add stays listed under **`/unmapped`** and is left alone. T
 
 ## 1. Download
 
-See the sldl section of [the VPN runbook](../runbooks/ernst-vpn-microvm-deploy.md). Downloads land in `/srv/media/soulseek/sldl/<playlist>/`.
+sldl runs in the [VPN guest](vpn-guest.md) with its own Soulseek account
+(`machines/ernst/microvms/wg-qbittorrent.nix`). Downloads land in
+`/srv/media/soulseek/sldl/<playlist>/`.
 
 ## 2 + 3. Organise and publish — automatic
 

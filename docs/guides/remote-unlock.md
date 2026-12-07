@@ -46,8 +46,7 @@ Afterwards: `ssh root@ernst.skynet.lan zpool status` (zroot and zdata ONLINE).
   the UDM's neighbour entry for 10.0.50.10 is right in both stages. Before
   2026-11-24 it answered from the NIC's own MAC and no connection arrived.
 - **The switch port must keep VLAN 50 (Servers) untagged.** Stage 1 uses the
-  raw `enp13s0`, not `br0`; a pure tagged trunk kills this channel. See the
-  [VLAN bridge cutover runbook](../runbooks/ernst-vlan-bridge-cutover.md).
+  raw `enp13s0`, not `br0`; a pure tagged trunk kills this channel.
 - A boot that never reaches stage 2 leaves no journal, but `zpool history`
   shows the zroot import: a zroot import with no zdata import after it is a
   boot that stopped at the prompt.
