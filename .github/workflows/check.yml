@@ -16,14 +16,14 @@ jobs:
     name: eval
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: DeterminateSystems/nix-installer-action@v14
+      - uses: DeterminateSystems/nix-installer-action@v23
 
       # Eval is dominated by fetching and evaluating nixpkgs, not by building,
       # so the cache earns its keep here even though nothing is built: it
       # persists the evaluated store paths between runs.
-      - uses: DeterminateSystems/magic-nix-cache-action@v8
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
 
       # Two steps, deliberately.
       #
