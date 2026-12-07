@@ -225,7 +225,7 @@
             # skynet-iot to pair.  OTBR sends its router advertisements (an
             # on-link ULA prefix, and the route to the Thread mesh) here, so a
             # phone on VLAN 20 reaches a Thread device through the guest.  The
-            # guest-side settings are in docs/runbooks/ernst-hass-to-haos.md §3.
+            # guest-side settings are in service-modules/haos.md ("Guest network settings").
             {
               tap = "iot0";
               kind = "bridged";

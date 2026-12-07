@@ -56,6 +56,7 @@ nav:
     - Updating the fleet: guides/updating-the-fleet.md
     - Accepting pull requests: guides/accepting-pull-requests.md
     - Networking: guides/networking.md
+    - The VPN guest: guides/vpn-guest.md
     - Impermanence: guides/impermanence.md
     - Remote unlock: guides/remote-unlock.md
     - Firmware updates: guides/firmware-updates.md
@@ -93,10 +94,6 @@ nav:
   - Runbooks:
     - ZFS auto-snapshot opt-in: runbooks/zfs-auto-snapshot-optin.md
     - ernst zroot drive replacement: runbooks/ernst-zroot-drive-replacement.md
-    - ernst enabling impermanence: runbooks/ernst-enable-impermanence.md
-    - ernst VLAN bridge cutover: runbooks/ernst-vlan-bridge-cutover.md
-    - ernst VPN microvm deploy: runbooks/ernst-vpn-microvm-deploy.md
-    - ernst Home Assistant to HAOS: runbooks/ernst-hass-to-haos.md
     - Bindery dead-torrent sweep: runbooks/bindery-dead-torrent-sweep.md
     - Postgres collation refresh: runbooks/postgres-collation-refresh.md
     - Technitium on the UDM Pro after a UniFi OS update: runbooks/udm-technitium-after-firmware-update.md

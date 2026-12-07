@@ -163,6 +163,62 @@ The instance is `hass`. It took over everything the container had:
   in `/srv/state/mneme-images` and are served by the Traefik container at the
   same URL, `ha.goclan.org/local/mneme/`.
 
-The cutover runbook (backup → deploy → on-disk state migration; a UI restore
-does not survive the Nix store symlinks) is in
-`docs/runbooks/ernst-hass-to-haos.md`.
+The one-off migration from the old `hass` container (2026-11) is in git
+history (`docs/runbooks/ernst-hass-to-haos.md`, removed 2026-12-07). Its
+lasting part, the guest's own network settings, is below.
+
+## Guest network settings (inside HAOS)
+
+On `hass0` the guest gets `10.0.90.27` from the UDM-Pro reservation, because
+the MAC is unchanged. Core is on 8123 (the Supervisor pins it; port 80 is only the
+first-boot onboarding page). If the bridge
+filter blocks your source, use the serial console instead:
+
+```bash
+# on ernst, as root
+socat -,raw,echo=0 UNIX-CONNECT:/run/haos-hass/serial.sock     # login: root → `ha` CLI
+```
+
+Under **Settings → System → Network** (or `ha network update` on the console):
+
+| Interface | IPv4 | IPv6 | mDNS |
+|---|---|---|---|
+| `enp0s16` (hass0, VLAN 90) | static `10.0.90.27/24`, **no gateway** | disabled | off |
+| `enp0s17` (iot0, VLAN 20)  | static `10.0.20.27/24`, gateway `10.0.20.1`, DNS `10.0.5.3` | auto | default |
+| `enp0s18` (ai3)            | disabled | static `fdca:fe93::2/64`, no gateway | off |
+| `enp0s19` (kodi0)          | disabled | static `fdca:fe96::2/64`, no gateway | off |
+
+```bash
+# on the HAOS console (`ha` CLI). iot0 first, so that the guest is never without a default route
+ha network update enp0s17 --ipv4-method static --ipv4-address 10.0.20.27/24 \
+  --ipv4-gateway 10.0.20.1 --ipv4-nameserver 10.0.5.3 --ipv6-method auto --mdns default
+ha network update enp0s16 --ipv4-method static --ipv4-address 10.0.90.27/24 \
+  --ipv6-method disabled --mdns off
+ha network update enp0s18 --mdns off
+ha network update enp0s19 --mdns off
+ha network info | grep -B1 -A0 'primary: true'     # enp0s17
+ha apps restart core_openthread_border_router
+ha apps restart core_matter_server
+```
+
+**`enp0s17` (VLAN 20) is the primary leg, and that is load-bearing.** The
+Supervisor calls the interface with the default route "primary", and both the
+Matter Server and the OpenThread Border Router apps take it as their own. The
+log lines are `Using 'enp0s17' as primary network interface.` and
+`Infra link selected: enp0s17`. Matter is IPv6 on the devices' own link, the
+Wi-Fi Matter devices are on VLAN 20, and phones join `skynet-iot` to pair. With
+the default route on `enp0s16` both apps sat on VLAN 90, where IPv6 is off and no
+device lives. `enp0s16` keeps no gateway, because two default routes leave the
+guest picking a leg per packet. Traefik and Music Assistant are on-link on
+VLAN 90, so they are unaffected.
+
+VLAN 20 has no IPv6 router of its own, so `auto` yields only a link-local address
+until OTBR announces its on-link ULA prefix. That is expected.
+
+**mDNS is off on every leg but `enp0s17`.** The guest announces one hostname on
+every NIC that has mDNS on. Any reflector that carries one leg's announcement
+onto another (ernst's Avahi before it denied the p2p taps, and the UDM-Pro's
+across VLANs 50/90/20) makes the guest see its own name with a foreign
+address. It renames, re-announces, and loops. This was measured on 2026-11-05:
+about 18 packets a second, and the name at `homeassistant82520.local`.
+
