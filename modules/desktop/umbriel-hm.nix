@@ -153,52 +153,105 @@
       "Mod+O" = once "spawn sh -c '${oskToggle}'";
     };
 
+  # ── Noctalia by keyboard: Mod+Alt ──────────────────────────────────────
+  # Umbriel has no key modes, so the shell gets its own modifier layer.
+  # Mod+Alt+Space lists EVERY panel (the launcher's `pan` provider, plugin
+  # panels included): type, Enter. The rest open one panel directly, or flip
+  # a toggle (Shift). Escape closes a panel. Panel ids are what
+  # `noctalia msg panel-open <unknown>` lists.
+  plugins = config.programs.noctalia.settings.plugins.enabled or [];
+  pluginPanel = key: id: panel:
+    lib.optionalAttrs (lib.elem id plugins) {${key} = once (noct "panel-toggle ${id}:${panel}");};
+  cc = section: once (noct "panel-toggle control-center ${section}");
+  noctaliaBinds =
+    {
+      "Mod+Alt+Space" = once (noct "panel-toggle launcher /pan");
+      "Mod+Alt+C" = cc "home";
+      "Mod+Alt+N" = cc "notifications";
+      "Mod+Alt+A" = cc "audio";
+      "Mod+Alt+W" = cc "network";
+      "Mod+Alt+B" = cc "bluetooth";
+      "Mod+Alt+K" = cc "calendar";
+      "Mod+Alt+M" = cc "media";
+      "Mod+Alt+Y" = cc "system";
+      "Mod+Alt+T" = once (noct "panel-toggle tray-drawer");
+      "Mod+Alt+G" = once (noct "panel-toggle wallpaper");
+      "Mod+Alt+Escape" = once (noct "panel-toggle session");
+
+      # Toggles.
+      "Mod+Alt+Shift+N" = once (noct "notification-dnd-toggle");
+      "Mod+Alt+Shift+W" = once (noct "wifi-toggle");
+      "Mod+Alt+Shift+B" = once (noct "bluetooth-toggle");
+      "Mod+Alt+Shift+C" = once (noct "caffeine-toggle");
+      "Mod+Alt+Shift+L" = once (noct "nightlight-force-toggle");
+      "Mod+Alt+Shift+P" = once (noct "power-cycle");
+      "Mod+Alt+Shift+H" = once (noct "bar-toggle");
+      "Mod+Alt+Return" = once (noct "notification-invoke-latest");
+    }
+    # Bar plugins, each only while enabled in Noctalia's settings.
+    // pluginPanel "Mod+Alt+S" "alexander/screen-toolkit" "panel"
+    // pluginPanel "Mod+Alt+Q" "yocraft/qrcode" "panel"
+    // pluginPanel "Mod+Alt+Shift+Q" "abuamar142/qr-share" "panel"
+    // pluginPanel "Mod+Alt+U" "aristides/udiskie" "manager"
+    // pluginPanel "Mod+Alt+O" "ayagmar/obs-control" "controls"
+    // pluginPanel "Mod+Alt+I" "alexander/mimir" "chat"
+    // pluginPanel "Mod+Alt+E" "weinguyen/opencode-companion" "panel"
+    // pluginPanel "Mod+Alt+Slash" "kenn/keybind-cheatsheet" "cheatsheet"
+    // pluginPanel "Mod+Alt+R" "vn1k/cursor" "manager"
+    // pluginPanel "Mod+Alt+Shift+R" "h465855hgg/cursor-effects" "panel"
+    // pluginPanel "Mod+Alt+H" "barrulus/umbriel-shaders" "shaders"
+    // pluginPanel "Mod+Alt+D" "prponkshe/umbriel-displays" "panel"
+    // pluginPanel "Mod+Alt+X" "noctalia/umbriel-companion" "panel"
+    // pluginPanel "Mod+Alt+Tab" "johnnyp0t/niri-workspace-stack" "navigator";
+
   # niri's binds, where Umbriel has the action.
-  keyboardBinds = {
-    "Mod+Return" = once (run "foot");
-    "Mod+Shift+Return" = once (run "foot -T scratch");
-    "Mod+Space" = noct "panel-toggle launcher";
-    "Mod+C" = noct "panel-toggle clipboard";
-    "Mod+F" = once (run "foot -e yazi");
-    "Mod+P" = once (run "keepassxc");
+  keyboardBinds =
+    noctaliaBinds
+    // {
+      "Mod+Return" = once (run "foot");
+      "Mod+Shift+Return" = once (run "foot -T scratch");
+      "Mod+Space" = noct "panel-toggle launcher";
+      "Mod+C" = noct "panel-toggle clipboard";
+      "Mod+F" = once (run "foot -e yazi");
+      "Mod+P" = once (run "keepassxc");
 
-    # H/L columns, J/K workspaces.
-    "Mod+H" = "window-focus-left";
-    "Mod+L" = "window-focus-right";
-    "Mod+J" = "workspace-next";
-    "Mod+K" = "workspace-previous";
-    "Mod+Left" = "window-focus-left";
-    "Mod+Right" = "window-focus-right";
-    "Mod+Down" = "window-focus-down";
-    "Mod+Up" = "window-focus-up";
-    "Mod+Shift+H" = "column-move-left";
-    "Mod+Shift+L" = "column-move-right";
-    "Mod+Shift+J" = "window-move-to-workspace-next";
-    "Mod+Shift+K" = "window-move-to-workspace-previous";
-    "Mod+Ctrl+H" = "output-focus-left";
-    "Mod+Ctrl+L" = "output-focus-right";
-    "Mod+Ctrl+K" = "output-focus-up";
-    "Mod+Ctrl+J" = "output-focus-down";
-    "Mod+Shift+Ctrl+H" = "column-move-to-output-left";
-    "Mod+Shift+Ctrl+L" = "column-move-to-output-right";
-    "Mod+Shift+Ctrl+K" = "column-move-to-output-up";
-    "Mod+Shift+Ctrl+J" = "column-move-to-output-down";
+      # H/L columns, J/K workspaces.
+      "Mod+H" = "window-focus-left";
+      "Mod+L" = "window-focus-right";
+      "Mod+J" = "workspace-next";
+      "Mod+K" = "workspace-previous";
+      "Mod+Left" = "window-focus-left";
+      "Mod+Right" = "window-focus-right";
+      "Mod+Down" = "window-focus-down";
+      "Mod+Up" = "window-focus-up";
+      "Mod+Shift+H" = "column-move-left";
+      "Mod+Shift+L" = "column-move-right";
+      "Mod+Shift+J" = "window-move-to-workspace-next";
+      "Mod+Shift+K" = "window-move-to-workspace-previous";
+      "Mod+Ctrl+H" = "output-focus-left";
+      "Mod+Ctrl+L" = "output-focus-right";
+      "Mod+Ctrl+K" = "output-focus-up";
+      "Mod+Ctrl+J" = "output-focus-down";
+      "Mod+Shift+Ctrl+H" = "column-move-to-output-left";
+      "Mod+Shift+Ctrl+L" = "column-move-to-output-right";
+      "Mod+Shift+Ctrl+K" = "column-move-to-output-up";
+      "Mod+Shift+Ctrl+J" = "column-move-to-output-down";
 
-    "Mod+Q" = once "window-close";
-    "Mod+V" = once "window-toggle-floating";
-    "Mod+M" = once "window-toggle-maximize";
-    "Mod+F11" = once "window-toggle-fullscreen";
-    "Mod+R" = "window-cycle-primary-extent";
-    "Mod+Minus" = "window-modify-primary-extent -0.1";
-    "Mod+Equal" = "window-modify-primary-extent +0.1";
-    "Mod+Shift+Minus" = "window-modify-secondary-extent -0.1";
-    "Mod+Shift+Equal" = "window-modify-secondary-extent +0.1";
-    "Mod+BracketLeft" = "window-consume-left";
-    "Mod+BracketRight" = "window-consume-right";
-    "Mod+W" = once "column-toggle-tabbed";
-    "Mod+Tab" = once "overview-toggle";
-    "Mod+Shift+E" = once "session-quit";
-  };
+      "Mod+Q" = once "window-close";
+      "Mod+V" = once "window-toggle-floating";
+      "Mod+M" = once "window-toggle-maximize";
+      "Mod+F11" = once "window-toggle-fullscreen";
+      "Mod+R" = "window-cycle-primary-extent";
+      "Mod+Minus" = "window-modify-primary-extent -0.1";
+      "Mod+Equal" = "window-modify-primary-extent +0.1";
+      "Mod+Shift+Minus" = "window-modify-secondary-extent -0.1";
+      "Mod+Shift+Equal" = "window-modify-secondary-extent +0.1";
+      "Mod+BracketLeft" = "window-consume-left";
+      "Mod+BracketRight" = "window-consume-right";
+      "Mod+W" = once "column-toggle-tabbed";
+      "Mod+Tab" = once "overview-toggle";
+      "Mod+Shift+E" = once "session-quit";
+    };
 
   # The conventions a Windows/GNOME user brings along.
   mouseBinds = {
