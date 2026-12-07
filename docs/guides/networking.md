@@ -1,173 +1,53 @@
 # Networking
 
-This guide covers how machines resolve each other, what ZeroTier provides, and how to verify connectivity — especially when you're on a different network than the target machine.
+How machines reach each other, and what to check when one does not answer.
 
----
+## The three paths
 
-## Name resolution layers
+| Path | What it is | Used for |
+|---|---|---|
+| **iroh** (`p2p-ssh-iroh`) | sshd behind a QUIC tunnel with NAT traversal and relays; dialled with the machine's ticket from `vars/` | `clan machines update`, `clan ssh`: tried first (priority 3000) |
+| **ZeroTier** | private overlay, IPv6 `fd3e:…`, ernst is the controller | fallback for deploys (900); the service mesh: binary cache, remote builder, monitoring, Atuin, the `ernst-zt` alias |
+| **LAN** | `skynet.lan` via Technitium | ernst only (`ernst.skynet.lan`, 10.0.50.10); the laptops have no LAN names |
 
-| Name | Resolves via | Works across networks |
-|------|--------------|-----------------------|
-| `miralda.goclan.org` | Public DNS | Yes — the address clan deploys to |
-| `biene.skynet.lan` | Local split-horizon DNS | LAN only |
-| `miralda.local` / `biene.local` | mDNS (Avahi) | Yes — via ZeroTier reflector |
-| ZeroTier IPv6 directly | ZeroTier network | Yes |
+`<machine>.local` (mDNS, Avahi with the reflector on, `modules/networking/mdns.nix`)
+also works across networks over the ZeroTier interface.
 
-`modules/networking.nix` enables the Avahi mDNS reflector on all clan machines.
-It bridges mDNS multicast between every interface Avahi sees, including the ZeroTier interface (`zt…`), so `<hostname>.local` resolves and routes correctly even when machines are on different LANs.
+ZeroTier addresses are never written into the repo: read
+`vars/shared/zerotier-ip-<machine>-zerotier/ip/value`. The service is
+`zerotierone`; the clan instance opens the firewall.
 
----
+## Is it reachable?
 
-## ZeroTier
-
-All clan machines are peers on a private ZeroTier network.
-`miralda` is the controller; `biene` and `homeserver` are peers.
-Each machine gets a ZeroTier IPv6 address in the clan-managed subnet.
-Network ID and per-machine IPs are stored in clan vars (encrypted).
+From any laptop in the devShell:
 
 ```
-clan.nix inventory:
-  zerotier:
-    roles.controller.machines.miralda
-    roles.peer.tags.all            ← all machines join as peers
+clan network list               # the networks clan knows
+clan network ping <machine>     # which path answers
+clan ssh <machine>              # same path as a deploy
 ```
 
-The system service is `zerotierone` (not `zerotier-one`).
-The firewall is opened automatically by the clan zerotier instance.
+On the machine itself, when it sits on a foreign network:
 
----
-
-## Checking connectivity on a machine (run on the machine itself)
-
-When a machine is on an unfamiliar network (e.g. a mobile hotspot), run these on it to confirm ZeroTier is working before trying to deploy from miralda.
-
-```bash
-# 1. Service running?
-systemctl is-active zerotierone
-# Expected: active
-
-# 2. ZeroTier interface up and assigned an IP?
-ip addr show altname zerotier
-# Expected: a zt… interface with an inet6 address starting with fdda:
-
-# 3. Can reach miralda via mDNS over ZeroTier?
-ping miralda.local
-# Expected: replies from miralda's ZeroTier IPv6 (fdda:…)
-
-# 4. SSH to miralda as a final end-to-end check
-ssh lgo@miralda.local
+```
+systemctl is-active zerotierone        # active
+ip -6 addr show altname zerotier       # a zt… interface with an fd3e: address
+systemctl is-active p2p-ssh-iroh-iroh  # active: the iroh listener
 ```
 
-If step 3 works, `clan machines update biene` from miralda will also work — they use the same path.
-
----
-
-## Testing connectivity from miralda to biene
-
-Run these steps in order until something fails — that pinpoints where the problem is.
-
-### 1. Confirm the ZeroTier service is running
-
-```bash
-systemctl is-active zerotierone
-# Expected: active
-```
-
-If it's not active:
-
-```bash
-sudo systemctl start zerotierone
-```
-
-### 2. Confirm the ZeroTier interface is up
-
-```bash
-ip addr show altname zerotier
-```
-
-Expected output includes a `zt…` interface with an `inet6` address in the clan subnet (`fdda:…`).
-If the interface is missing, ZeroTier hasn't joined the network yet — check `journalctl -u zerotierone -n 50`.
-
-### 3. Ping biene via mDNS
-
-```bash
-ping biene.local
-```
-
-`ping` resolves `biene.local` via Avahi, which reflects mDNS across the ZeroTier interface.
-The reply will come from biene's ZeroTier IPv6 address — this confirms end-to-end connectivity.
-
-If mDNS fails, get biene's ZeroTier IPv6 from biene itself and ping it directly:
-
-```bash
-# On biene: find the ZeroTier IPv6
-ip -6 addr show altname zerotier
-
-# On miralda: ping that address
-ping <biene-zt-ipv6>
-```
-
-### 4. SSH test
-
-```bash
-ssh lgo@miralda.goclan.org    # via public DNS (always works if ZT is up)
-ssh lgo@miralda.local         # via mDNS over ZeroTier
-ssh lgo@biene.local           # biene via mDNS over ZeroTier
-```
-
-!!! note "YubiKey required for SSH"
-    SSH auth uses the YubiKey OpenPGP auth subkey via `gpg-agent`.
-    The key must be inserted and the PIN must not be blocked.
-    See [YubiKey — SSH signing fails](yubikey.md#ssh-signing-fails) if auth fails.
-
-### 5. Deploy connectivity
-
-Clan deploys to `root@miralda.goclan.org` (public DNS — always reachable).
-Clan resolves biene to `root@biene.local` (mDNS over ZeroTier).
-To verify before deploying:
-
-```bash
-ssh root@miralda.goclan.org hostname
-ssh root@biene.local hostname
-```
-
----
+Then deploy with `clan machines update <machine>`, or with an explicit
+`--target-host root@<zt-ipv6>` if nothing else works.
 
 ## Troubleshooting
 
-### `*.local` not resolving
-
-1. Confirm Avahi is running: `systemctl is-active avahi-daemon`
-2. Confirm the ZeroTier interface is up: `ip link show altname zerotier`
-3. If the `zt…` interface came up after Avahi started, Avahi may not have picked it up:
-   ```bash
-   sudo systemctl restart avahi-daemon
-   ```
-
-### ZeroTier interface is up but no cross-network path
-
-ZeroTier peer discovery is asynchronous — wait 30–60 s after the service starts.
-If it stays unreachable, check whether UDP is blocked on your current network
-(ZeroTier uses UDP; it falls back to TCP relay automatically, but this takes longer).
-
-### `biene` not reachable from a different network
-
-`biene.skynet.lan` only resolves on the home LAN.
-Clan resolves biene to `biene.local` (mDNS over ZeroTier), so as long as ZeroTier is up it works from any network.
-
-If `biene.local` doesn't resolve yet (ZeroTier still establishing), get biene's ZeroTier IPv6 from biene itself and override:
-
-```bash
-# On biene: find the ZeroTier IPv6
-ip -6 addr show altname zerotier
-
-# On miralda: deploy using that address
-clan machines update biene --target-host root@<biene-zt-ipv6>
-```
-
-To SSH manually:
-
-```bash
-ssh sabine@biene.local          # mDNS over ZeroTier (preferred)
-ssh sabine@<biene-zt-ipv6>     # ZeroTier IPv6 directly
-```
+- **iroh: `No addressing information available`.** The target has no
+  running listener yet (first deploy after adding the service). clan falls
+  back to ZeroTier; the next deploy uses iroh.
+- **ZeroTier up, no path.** Peer discovery takes 30–60 s. ZeroTier needs UDP;
+  it falls back to a TCP relay, slowly. Peers need recent membership
+  certificates from the controller, so a long ernst outage eventually cuts
+  laptop↔laptop paths too.
+- **`*.local` does not resolve.** If the `zt…` interface came up after
+  Avahi, restart it: `sudo systemctl restart avahi-daemon`.
+- **SSH auth fails.** That is the YubiKey, not the network: see
+  [YubiKey](yubikey.md#ssh-signing-fails).
