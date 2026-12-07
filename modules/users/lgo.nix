@@ -890,6 +890,20 @@ in {
           # Remote LUKS unlock, also outside the repo: `unlock` (ernst-initrd).
           (import ../../lib/devshell.nix {inherit pkgs;}).unlock
 
+          # Cursor themes to try in the Noctalia cursor plugin (preview only:
+          # its Apply cannot write the Nix-built Umbriel config). To keep one,
+          # set stylix.cursor in the machine's config (modules/stylix-base.nix).
+          #   BreezeX-RosePine-Linux, BreezeX-RosePineDawn-Linux
+          #   Bibata-Modern-Classic / -Ice / -Amber, Bibata-Original-*
+          #   phinger-cursors-dark / -light
+          #   catppuccin-mocha-dark-cursors
+          #   capitaine-cursors / capitaine-cursors-white
+          pkgs.rose-pine-cursor
+          pkgs.bibata-cursors
+          pkgs.phinger-cursors
+          pkgs.catppuccin-cursors.mochaDark
+          pkgs.capitaine-cursors
+
           # Terminal Navidrome client. Config is NOT managed here: the Subsonic
           # protocol needs the password itself (it builds a fresh salted token
           # per request, so a token cannot substitute), and that belongs in a

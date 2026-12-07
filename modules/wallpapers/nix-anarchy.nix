@@ -138,6 +138,12 @@
     };
   };
 in {
+  options.clanarchy.wallpapers.nixAnarchy.default = lib.mkOption {
+    type = lib.types.enum ["ws1" "ws2" "ws3" "ws4" "ws5"];
+    default = "ws1";
+    description = "Which of the five is Noctalia's default wallpaper.";
+  };
+
   options.clanarchy.wallpapers.nixAnarchy.users = lib.mkOption {
     type = lib.types.listOf lib.types.str;
     default = ["lgo"];
@@ -165,20 +171,23 @@ in {
   # mkForce because the Stylix noctalia target writes the same key
   # (`settings.wallpaper.default.path = image`) and would otherwise win.
   # ---------------------------------------------------------------------------
-  config.home-manager.users = lib.genAttrs config.clanarchy.wallpapers.nixAnarchy.users (_: {
-    config,
-    lib,
-    ...
-  }: {
-    home.file = {
-      "Pictures/Wallpapers/ws1.png".source = wallpapers.ws1;
-      "Pictures/Wallpapers/ws2.png".source = wallpapers.ws2;
-      "Pictures/Wallpapers/ws3.png".source = wallpapers.ws3;
-      "Pictures/Wallpapers/ws4.png".source = wallpapers.ws4;
-      "Pictures/Wallpapers/ws5.png".source = wallpapers.ws5;
-    };
+  config.home-manager.users = let
+    defaultWs = config.clanarchy.wallpapers.nixAnarchy.default;
+  in
+    lib.genAttrs config.clanarchy.wallpapers.nixAnarchy.users (_: {
+      config,
+      lib,
+      ...
+    }: {
+      home.file = {
+        "Pictures/Wallpapers/ws1.png".source = wallpapers.ws1;
+        "Pictures/Wallpapers/ws2.png".source = wallpapers.ws2;
+        "Pictures/Wallpapers/ws3.png".source = wallpapers.ws3;
+        "Pictures/Wallpapers/ws4.png".source = wallpapers.ws4;
+        "Pictures/Wallpapers/ws5.png".source = wallpapers.ws5;
+      };
 
-    programs.noctalia.settings.wallpaper.default.path =
-      lib.mkForce "${config.home.homeDirectory}/Pictures/Wallpapers/ws1.png";
-  });
+      programs.noctalia.settings.wallpaper.default.path =
+        lib.mkForce "${config.home.homeDirectory}/Pictures/Wallpapers/${defaultWs}.png";
+    });
 }

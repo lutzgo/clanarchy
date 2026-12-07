@@ -37,6 +37,7 @@
   clanarchy.display.scale = 1.25;
   # Hokusai prints in Noctalia's wallpaper picker (modules/wallpapers/hokusai.nix).
   clanarchy.wallpapers.hokusai.users = ["lgo"];
+  clanarchy.wallpapers.nixAnarchy.default = "ws2"; # Noctalia default
 
   # Stylix palette + polarity. Valid names are the keys of
   # modules/themes/palettes.nix; "selenized-black" is what this machine ran

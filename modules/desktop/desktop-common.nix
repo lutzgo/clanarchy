@@ -173,9 +173,11 @@
       };
     };
 
+    # The cursor theme is stylix.cursor (modules/stylix-base.nix); Umbriel's
+    # [input.cursor] and the greeter read the same value.
     environment.variables = {
-      XCURSOR_SIZE = "24";
-      XCURSOR_THEME = "Adwaita";
+      XCURSOR_SIZE = toString config.stylix.cursor.size;
+      XCURSOR_THEME = config.stylix.cursor.name;
       NIXOS_OZONE_WL = "1";
     };
 
