@@ -68,12 +68,19 @@ in {
   '';
 
   # Answer a LUKS prompt in a machine's initrd as soon as its sshd is up.
-  # unlock [ssh-host]   (default: ernst-initrd)
+  #   unlock              ernst
+  #   unlock <machine>    ssh alias <machine>-initrd (lgo's ssh config)
+  #   unlock <host>       anything with -initrd, @, : or . is used as given
   #
-  # Use the ssh alias, not an address: the alias carries Port 2222 and the
-  # initrd HostKeyAlias. Port 22 has nothing listening in stage 1.
+  # Use the alias, not a bare address: it carries Port 2222 and the initrd's
+  # HostKeyAlias. Port 22 has nothing listening in stage 1. A new machine
+  # needs an `<machine>-initrd` block in modules/users/lgo.nix.
   unlock = cmd "unlock" [pkgs.openssh pkgs.coreutils] ''
-    host="''${1:-ernst-initrd}"
+    target="''${1:-ernst}"
+    case "$target" in
+      *-initrd | *@* | *:* | *.*) host="$target" ;;
+      *) host="$target-initrd" ;;
+    esac
     echo "unlock: polling $host until its initrd answers (Ctrl-C to stop)" >&2
     until ssh -tt -o ConnectTimeout=2 "$host" systemd-tty-ask-password-agent --query; do
       sleep 1
