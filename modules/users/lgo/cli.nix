@@ -48,6 +48,7 @@
     enable = true;
     enableZshIntegration = true;
     enableNushellIntegration = false; # Ctrl+R is atuin's; use fzf in pipes
+    historyWidget.command = ""; # atuin owns Ctrl+R in zsh too
   };
 
   # delta for git and jj diffs.
