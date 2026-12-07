@@ -86,6 +86,29 @@ A lone window takes the full width; opening a second makes both half
 | `Mod+-` / `Mod+=` | Shrink/grow column width |
 | `Mod+Shift+-` / `Mod+Shift+=` | Shrink/grow window height |
 
+### Noctalia (`Mod+Alt`)
+
+Every panel, by keyboard. `Escape` closes one; inside a panel, arrows/Tab/Enter.
+
+| Key | Opens |
+|-----|-------|
+| `Mod+Alt+Space` | **All panels**: type a name, `Enter` (plugin panels too) |
+| `Mod+Alt+C` / `N` / `A` / `W` / `B` | Control center: home / notifications / audio / network / bluetooth |
+| `Mod+Alt+K` / `M` / `Y` | Control center: calendar / media / system |
+| `Mod+Alt+T` / `G` / `Escape` | Tray drawer / wallpaper / session menu |
+| `Mod+Alt+S` | Screen toolkit (OCR, colour, QR, record) |
+| `Mod+Alt+Q` / `Shift+Q` | QR code / QR share |
+| `Mod+Alt+U` / `O` | Disks (udiskie) / OBS controls |
+| `Mod+Alt+I` / `E` | Mimir chat / OpenCode |
+| `Mod+Alt+/` | Keybind cheatsheet |
+| `Mod+Alt+R` / `Shift+R` | Cursor themes / cursor effects |
+| `Mod+Alt+H` / `D` / `X` | Umbriel shaders / displays / companion |
+| `Mod+Alt+Tab` | Workspace stack navigator |
+| `Mod+Alt+Return` | Run the latest notification's action |
+
+Toggles (`Mod+Alt+Shift+…`): `N` do-not-disturb · `W` Wi-Fi · `B` Bluetooth ·
+`C` caffeine · `L` night light · `P` power profile · `H` hide/show the bar.
+
 ### Media / brightness (Noctalia OSD)
 
 | Key | Action |
