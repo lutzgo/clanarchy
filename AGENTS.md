@@ -21,7 +21,7 @@ Decisions that bite if you don't know them: [docs/architecture/decisions.md](doc
 check                 # every machine; or: check miralda jens
 ```
 
-`check` is a devShell function (`scripts/check.sh`). It evaluates each machine's
+`check` is a devShell command (`lib/devshell.nix` → `scripts/check.sh`). It evaluates each machine's
 toplevel and prints one line each. CI runs the same script.
 
 **A pass proves the configuration evaluates — not that the system works.** A
@@ -40,8 +40,11 @@ them on every new commit of `main` and the weekly update. Run one with
 rollback, the disko templates or `rootfs.nix` must pass both; one to
 `modules/containers/` must pass `vm-containers`.
 
-Enter the devShell with direnv, or `nix develop`. It also provides `push`,
-`gendocs`, `docs serve`.
+Enter the devShell with direnv (works in nushell) or `nix develop`. Its
+commands are executables, not shell functions: `check`, `post-deploy <m>`,
+`fmt <path>`, `fmt-check`, `gendocs`, `docs serve`, `push`, `unlock`, plus
+`nh` (search, `nh os build` + diff, clean; **never `nh os switch`**, which
+skips clan vars, see §2).
 
 ## 2. Deployment is the clan CLI
 

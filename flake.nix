@@ -525,36 +525,34 @@
         };
 
         devShells.default = pkgs.mkShell {
-          packages = with pkgs; [
-            # Clan docs recommend exposing the CLI via devShell
-            clan-core.packages.${system}.clan-cli
-            alejandra # the formatter; `fmt` and `fmt-check` wrap it
-            nix-diff # name what moved in a drv, rather than guessing —
-            #        docs/guides/updating-the-fleet.md leans on it
-            git
-            jujutsu # jj — the VCS front end for this repo, git-colocated.
-            #      Also in lgo's home.packages, so it is on PATH
-            #      outside the devShell; listed here too so the
-            #      shell stays self-contained.  See
-            #      docs/guides/jj-workflow.md.
-            openssh
-            nixos-rebuild
-            age-plugin-yubikey # needed for sops re-encryption with YubiKey recipients
-            sops # needed for manual key rotation / recipient management
+          packages = with pkgs;
+            [
+              clan-core.packages.${system}.clan-cli
+              alejandra
+              nix-diff # name what moved in a drv (docs/guides/updating-the-fleet.md)
+              nh # nh search, nh os build + dix diff, nh clean. Never `nh os switch`: it skips clan vars.
+              starship
+              git
+              jujutsu # the VCS front end for this repo (docs/guides/jj-workflow.md)
+              openssh
+              age-plugin-yubikey # sops re-encryption with YubiKey recipients
+              sops # manual key rotation / recipient management
+            ]
+            # check, post-deploy, fmt, fmt-check, gendocs, docs, push, unlock
+            ++ builtins.attrValues (import ./lib/devshell.nix {inherit pkgs;});
 
-            # Docs
-            python3 # needed for gendocs (gen-options.py)
-            python3Packages.mkdocs-material
-          ];
-
-          # Shell helpers: push, gendocs, docs. Deployment is deliberately not
-          # among them — it is `clan machines update <machine>`, typed directly.
-          # See scripts/devshell.sh for what each does and why.
+          # Environment only; the commands are executables (lib/devshell.nix),
+          # so they work from nushell via direnv too.
           shellHook = ''
-            # Helper functions live in scripts/devshell.sh so shellcheck can
-            # lint them — inside this Nix string they were invisible to every
-            # tool, and ''${...} escaping made them awkward to read and edit.
-            source ${./scripts/devshell.sh}
+            # age identity incl. the AGE-PLUGIN-YUBIKEY stub, for clan/sops.
+            export SOPS_AGE_KEY_FILE="''${XDG_CONFIG_HOME:-$HOME/.config}/sops/age/keys.txt"
+            # Point gpg-agent's pinentry at this TTY, or card-backed ssh signing
+            # fails silently from a new shell.
+            echo UPDATESTARTUPTTY | gpg-connect-agent >/dev/null 2>&1 || true
+            # The shared prompt, unless the user already has one configured.
+            export STARSHIP_CONFIG="''${STARSHIP_CONFIG:-${./modules/shell/starship.toml}}"
+            # `nix develop` drops into bash; give it the prompt too.
+            if [[ $- == *i* ]]; then eval "$(starship init bash)"; fi
           '';
         };
       };

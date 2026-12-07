@@ -152,7 +152,7 @@ real terminal first.
 ## 5. Regenerate the option reference
 
 ```bash
-gendocs      # devShell function → python3 scripts/gen-options.py
+gendocs      # devShell command → python3 scripts/gen-options.py
 ```
 
 This writes `docs/reference/*.md` from the live evaluated options. CI regenerates it on

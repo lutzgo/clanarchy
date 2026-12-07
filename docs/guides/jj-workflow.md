@@ -195,7 +195,7 @@ Review, the merge checklist and the recovery paths are in
 jj performs remote operations by spawning a real `git` subprocess, so `jj git push` picks
 up the gh credential helper that `programs.gh` writes into `~/.config/git/config`. Nothing
 extra is needed, and the devShell's `push` helper has no jj counterpart because it does not
-need one — see the comment in `scripts/devshell.sh`.
+need one — see the comment on `push` in `lib/devshell.nix`.
 
 ### Signing
 
