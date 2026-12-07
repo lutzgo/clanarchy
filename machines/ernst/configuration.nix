@@ -23,8 +23,6 @@
   # The skynet.lan search suffix + Technitium pin will be attached to the
   # static enp13s0 networkd unit in Phase 2 (still DHCP as of now).
 
-  time.timeZone = "Europe/Berlin";
-
   clanarchy.locale = {
     language = "en_US";
     keyboard.layout = "us";
@@ -35,7 +33,6 @@
   clanarchy.hardware.gpu.amd.enable = true; # RX 7900 XTX baseline
   clanarchy.hardware.gpu.amd.rocm.enable = true; # ROCm compute stack
   clanarchy.virtualisation.libvirtd.enable = true; # KVM/QEMU + IOMMU
-  clanarchy.users.admin.enable = true;
 
   # ZFS pool alerts via ntfy.sh — URL prompted at `clan vars generate ernst` time.
   clanarchy.zfs.ntfy.enable = true;

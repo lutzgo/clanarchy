@@ -1626,7 +1626,13 @@
       #   modules/users/lgo/browsers.nix to avoid duplication).
       # biene/sabine: librewolf + edge; both email clients.
       #   Firefox is already configured in modules/users/sabine.nix.
-      software = {
+      software = let
+        amo = id: {
+          inherit id;
+          installUrl = "https://addons.mozilla.org/firefox/downloads/latest/${id}/latest.xpi";
+        };
+        lgoLibrewolfExtensions = map amo ["addon@karakeep.app" "floccus@handmadeideas.org"];
+      in {
         module.input = "self";
         module.name = "@clanarchy/software";
         # ── M27's two extensions, for LibreWolf on lgo's machines ───────────
@@ -1646,30 +1652,8 @@
         # has no Karakeep account and no reason for either.  An empty list also
         # leaves `pkgs.librewolf` un-overridden there, so biene keeps the
         # cached binary rather than rebuilding a wrapper for two policy lines.
-        roles.librewolf.machines.miralda.settings.extensions = let
-          amo = id: "https://addons.mozilla.org/firefox/downloads/latest/${id}/latest.xpi";
-        in [
-          {
-            id = "addon@karakeep.app";
-            installUrl = amo "addon@karakeep.app";
-          }
-          {
-            id = "floccus@handmadeideas.org";
-            installUrl = amo "floccus@handmadeideas.org";
-          }
-        ];
-        roles.librewolf.machines.jens.settings.extensions = let
-          amo = id: "https://addons.mozilla.org/firefox/downloads/latest/${id}/latest.xpi";
-        in [
-          {
-            id = "addon@karakeep.app";
-            installUrl = amo "addon@karakeep.app";
-          }
-          {
-            id = "floccus@handmadeideas.org";
-            installUrl = amo "floccus@handmadeideas.org";
-          }
-        ];
+        roles.librewolf.machines.miralda.settings.extensions = lgoLibrewolfExtensions;
+        roles.librewolf.machines.jens.settings.extensions = lgoLibrewolfExtensions;
 
         # browsers — lgo
         roles.librewolf.machines.miralda.settings.user = "lgo";

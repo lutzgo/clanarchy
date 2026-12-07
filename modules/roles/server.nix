@@ -8,13 +8,7 @@
   };
 
   config = lib.mkIf config.clanarchy.roles.server.enable {
-    services.openssh = {
-      enable = true;
-      settings = {
-        PasswordAuthentication = false;
-        PermitRootLogin = "prohibit-password";
-      };
-    };
+    # sshd (keys only, root by key) comes from modules/base.nix.
 
     clanarchy.nix.keepSince = "30d"; # store GC: modules/nix-maintenance.nix
 

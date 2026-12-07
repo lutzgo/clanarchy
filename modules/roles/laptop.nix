@@ -33,6 +33,13 @@ in {
   };
 
   config = lib.mkIf cfg.enable {
+    # Every laptop: unfree allowed (set at NixOS level; clan's pkgsForSystem
+    # does not reach nixosConfigurations), big builds handed to ernst, and
+    # ernst's binary cache as a substituter.
+    nixpkgs.config.allowUnfree = lib.mkDefault true;
+    clanarchy.remoteBuilder.client.enable = lib.mkDefault true;
+    clanarchy.nixCache.client.enable = lib.mkDefault true;
+
     assertions = [
       {
         assertion = !(cfg.hybridSleep.enable && config.clanarchy.rootfs != "btrfs");

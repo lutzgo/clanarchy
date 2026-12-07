@@ -19,7 +19,6 @@
   # No targetHost set — clan auto-discovers biene via ZeroTier (same as miralda).
   # For initial deploy or when ZeroTier is unreachable, use:
   #   clan machines update biene --target-host root@biene.local
-  time.timeZone = "Europe/Berlin";
 
   # Locale: German everywhere (CLI + desktop UI).
   # de layout for the greeter; us is added as a secondary layout by the compositor.
@@ -27,10 +26,6 @@
     language = "de_DE";
     keyboard.layout = "de";
   };
-
-  # See miralda: pkgsForSystem's config doesn't propagate to nixosConfigurations,
-  # which is what clan machines update uses.
-  nixpkgs.config.allowUnfree = true;
 
   # machine-type (laptop, no Framework hw) and desktop (Umbriel, mouse flavour)
   # are assigned via inventory.instances in clan.nix.
@@ -47,7 +42,6 @@
   # now, which is not GTK — regreet's wrapper with the same variable went
   # with it (2026-12).
   environment.sessionVariables.GSK_RENDERER = "ngl";
-  clanarchy.users.admin.enable = true;
   clanarchy.users.sabine.enable = true;
 
   # The desktop: Umbriel (modules/desktop/umbriel.nix) — mouse-driven, because
@@ -60,13 +54,6 @@
   clanarchy.desktop.greeter.enable = true;
   # No clanarchy.desktop.gamescope: no gaming on this machine.
 
-  # Hand big compiles to ernst.  biene had no builder at all until now, and
-  # the cost showed: deploying it from a 2026-06 nixpkgs meant compiling
-  # inkscape, quickshell and the icon themes locally, for hours, while a
-  # 32-core machine sat idle one overlay away.
-  clanarchy.remoteBuilder.client.enable = true;
-  # Fetch what ernst already has instead of dispatching a build for it.
-  clanarchy.nixCache.client.enable = true;
   clanarchy.apps.valent.enable = true;
 
   # Fritz!Box 7590 MX — biene-specific second wifi network.

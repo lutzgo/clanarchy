@@ -9,8 +9,6 @@
   # DNS: no global `networking.search` — search + routing attach to the
   # "home" NM profile.  See modules/networking/{resolved,skynet-dns-nm}.nix.
 
-  time.timeZone = "Europe/Berlin";
-
   # Locale: English US everywhere (matches Steam / gamescope defaults).
   clanarchy.locale = {
     language = "en_US";
@@ -21,7 +19,6 @@
   # inventory.instances in clan.nix. Wifi is provisioned via the clan wifi
   # service (home SSID prompted at `clan vars generate birte` time).
   clanarchy.hardware.cpu = "amd"; # Van Gogh APU (Zen 2 + RDNA 2 iGPU)
-  clanarchy.users.admin.enable = true;
 
   # The "Switch to Desktop" session behind Jovian's Gaming Mode
   # (machines/birte/jovian.nix) is Plasma Bigscreen, KDE's TV shell — the
@@ -64,15 +61,6 @@
     enable = true;
     keymapp.enable = false;
   };
-
-  # Hand big compiles to ernst.  birte is the machine the remote-builder
-  # module's own header was written about — its Valve kernel is rebuilt from
-  # source on every bump because this clan configures no substituters for it
-  # — and yet it was never made a client.  A Steam Deck APU is the worst
-  # place in the fleet to compile a kernel.
-  clanarchy.remoteBuilder.client.enable = true;
-  # Fetch what ernst already has instead of dispatching a build for it.
-  clanarchy.nixCache.client.enable = true;
 
   # btrfs rather than ZFS.  Stated here, not derived: modules/rootfs.nix used
   # to compute this from `clanarchy.channel`, and that coupling is gone — a
@@ -127,19 +115,6 @@
   boot.resumeDevice = "/dev/disk/by-partlabel/disk-${
     builtins.head (builtins.attrNames config.disko.devices.disk)
   }-swap";
-
-  # Steam, Proton and the Deck's own hardware theme are unfree.  This line
-  # could not exist while birte took `nixpkgs.pkgs` from a separate instance —
-  # setting `nixpkgs.config` alongside an externally supplied `pkgs` trips a
-  # NixOS assertion, so the flag lived inside that instance instead.  With the
-  # fleet on one channel birte takes the ordinary path, and needs the same
-  # line as its siblings for the same reason they do: pkgsForSystem's config
-  # reaches clanInternals, not `nixosConfigurations.<name>`, which is what
-  # `clan machines update` evaluates.
-  #
-  # Without it: `Refusing to evaluate package 'steamdeck-hw-theme-…' because
-  # it has an unfree license (unfreeRedistributable)`.
-  nixpkgs.config.allowUnfree = true;
 
   # App categories — keep minimal on the Deck. Flatpak is useful in Desktop Mode
   # for GUI apps that don't ship on Steam.
