@@ -49,21 +49,7 @@
 # Zellij already opens yazi (Alt f). The reverse: inside zellij, `s` and
 # `g j` open a zellij pane instead of a separate foot window. yazi runs
 # `shell` through sh, so this is POSIX sh, and $PWD is yazi's directory.
-{
-  osConfig,
-  pkgs,
-  ...
-}: let
-  editor = osConfig.clanarchy.users.lgo.editor or "govim";
-  editorBin =
-    if editor == "govim"
-    then "nvim"
-    else "hx";
-  editorDesc =
-    if editor == "govim"
-    then "Neovim"
-    else "Helix";
-
+{pkgs, ...}: let
   # One list, used for both preloaders and previewers: they must match, or a
   # file is preloaded by one plugin and previewed by another.
   mediaRules = [
@@ -241,7 +227,7 @@ in {
     };
 
     keymap.mgr.prepend_keymap = [
-      (key ["e"] "open --with ${editorBin}" "Open in ${editorDesc}")
+      (key ["e"] "open --with nvim" "Open in Neovim")
       (key ["s"]
         ''shell 'if [ -n "$ZELLIJ" ]; then zellij action new-pane --cwd "$PWD"; else foot --working-directory "$PWD"; fi' ''
         "Open terminal here (zellij pane inside zellij)")

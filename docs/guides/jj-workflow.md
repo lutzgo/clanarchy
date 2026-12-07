@@ -373,6 +373,5 @@ a prompt would mutate the repo*.
 
 ## TUI
 
-`lazyjj` is installed for lgo and bound to `Space+G` in Helix and `g` in Yazi — the slots
-lazygit used to hold. `lazygit` is still installed and still works against the colocated
+`lazyjj` is installed for lgo and bound to `g` in Yazi, the slot lazygit used to hold. `lazygit` is still installed and still works against the colocated
 `.git`; it is simply no longer bound, and shows git's view rather than jj's.

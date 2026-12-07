@@ -178,23 +178,13 @@
     }: let
       gen = config.clan.core.vars.generators.ollama-tunnel-ssh;
 
-      # Is govim actually in this user's HM generation?
-      #
-      # modules/users/lgo.nix imports the nvf module only when
-      # `clanarchy.users.<user>.editor = "govim"`, and setting an
-      # UNDECLARED option is an eval error — so flipping that one line to
-      # "helix" would otherwise break every deploy of this machine, a trap
-      # laid by a role with no business knowing which editor is selected.
-      #
-      # The `or null` also covers a user who has no editor option at all
-      # (nobody today, but this role's `user` is a free-form string).
-      #
-      # Checked here on NixOS config and NOT with `options ? programs.nvf`
-      # inside the HM module: using `options` to decide a module's own
-      # attribute structure is infinite recursion, because the structure
-      # is an input to collecting the options being queried.
+      # Is govim (nvf) in this user's HM generation? lgo.nix imports nvf's
+      # module whenever lgo is enabled and configures it for lgo only; any
+      # other user has no programs.nvf. Checked on NixOS config, NOT with
+      # `options ? programs.nvf` in the HM module: using `options` to shape
+      # a module's own attributes is infinite recursion.
       govimActive =
-        (config.clanarchy.users.${settings.user}.editor or null) == "govim";
+        settings.user == "lgo" && (config.clanarchy.users.lgo.enable or false);
 
       # One `provider.<id>` entry per endpoint.  llama-swap's and ollama's
       # /v1 surfaces are both OpenAI-compatible, so the generic driver is

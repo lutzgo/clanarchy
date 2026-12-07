@@ -8,7 +8,7 @@ Keybind layers — each level uses a different modifier to avoid conflicts:
 |-------|----------|--------|
 | **Umbriel** (WM) | `Mod` (Super) | Always active |
 | **Zellij** (mux) | `Alt` | Autolock (auto); `Alt+G` lock/unlock; `Alt+Z` disable autolock |
-| **Helix** (editor) | `Ctrl` / vim keys | Normal mode |
+| **Neovim** (govim) | `Space` leader, `Ctrl+H/J/K/L` splits | Normal mode |
 | **Nushell** | Emacs keys | Always active |
 
 ---
@@ -130,7 +130,12 @@ The config reloads on save; `umbriel config validate` checks it.
 
 ## Zellij multiplexer (`Alt`)
 
-Starts in **locked mode** — all keys pass through to the terminal. The **autolock** plugin automatically switches to locked mode when helix, fzf, yazi, git, or zoxide are running, and back to normal when they exit. The **zjstatus** bar shows mode (colored pill), session name, tabs (bubble style), and time.
+Starts in **locked mode**: keys pass through to the program. The **autolock** plugin locks while nvim, yazi, fzf, git, zoxide, lazyjj, lazygit, btm, less, man or atuin run, and unlocks when they exit.
+
+**Moving between panes works in locked mode too**, so with nvim or yazi
+open in one pane: `Alt+H/J/K/L` focus pane, `Alt+Tab` next pane, `Alt+1-9`
+tab. Everything else (new/close pane, scroll, launch) needs normal mode:
+`Alt+G`. The **zjstatus** bar shows mode (colored pill), session name, tabs (bubble style), and time.
 
 ### Mode switching
 
@@ -165,7 +170,7 @@ Starts in **locked mode** — all keys pass through to the terminal. The **autol
 
 | Key | Action |
 |-----|--------|
-| `Alt+E` | Open Helix in new pane |
+| `Alt+E` | Open Neovim in new pane |
 | `Alt+F` | Open Yazi in new pane |
 
 #### Scroll / search / copy
@@ -181,7 +186,7 @@ In scroll mode:
 | `j` / `k` | Scroll down/up |
 | `d` / `u` | Half-page down/up |
 | `/` | Start search |
-| `e` | Edit scrollback in Helix (vim select + yank to copy) |
+| `e` | Edit scrollback in Neovim (select + `Space y` to copy) |
 | `Esc` | Back to normal mode |
 
 In search mode (after `/` + type + `Enter`):
@@ -200,23 +205,18 @@ In search mode (after `/` + type + `Enter`):
 
 ---
 
-## Helix editor (`Ctrl` / vim)
-
-### Split navigation
+## Neovim (govim, `Space` leader)
 
 | Key | Action |
 |-----|--------|
 | `Ctrl+H/J/K/L` | Focus split left/down/up/right |
-
-### Space leader
-
-| Key | Action |
-|-----|--------|
-| `Space+F` | File picker |
-| `Space+B` | Buffer picker |
-| `Space+/` | Global search |
-| `Space+E` | Open Yazi in new foot window |
-| `Space+G` | Open Lazyjj (jj TUI) in new foot window |
+| `Space ff` / `fg` / `fb` | Find files / grep project / open buffers |
+| `Space /` | Global search |
+| `Space w` / `q` / `wq` | Save / quit / save and quit |
+| `Space y` / `p` | Yank to system clipboard / paste keeping the yank |
+| `Space -` / `cw` | Yazi float at this file / at nvim's cwd |
+| `Space e` | Oil (edit the directory as a buffer) |
+| `Space gl` | lazygit in a float |
 
 ---
 
@@ -224,7 +224,7 @@ In search mode (after `/` + type + `Enter`):
 
 | Key | Action |
 |-----|--------|
-| `e` | Open in Helix |
+| `e` | Open in Neovim |
 | `s` | Open terminal here |
 | `g` | Open Lazyjj (jj TUI) |
 | `A` | Select all |
@@ -298,5 +298,4 @@ Common symbols: ✓ `2713` · ✔ `2714` · ✅ `2705` · ☑ `2611`
 
 See [AGENTS.md](AGENTS.md) (the loop, the traps, deploying) and
 [docs/guides/jj-workflow.md](docs/guides/jj-workflow.md) (every jj command,
-recovery with `jj undo` / `jj op restore`). `lazyjj` is `Space+G` in Helix and
-`g` in Yazi.
+recovery with `jj undo` / `jj op restore`). `lazyjj` is `g` in Yazi.
