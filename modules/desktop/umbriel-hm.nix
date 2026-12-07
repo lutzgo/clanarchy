@@ -577,28 +577,50 @@
   };
   lgoShaders = {
     include.files = map (e: "${communityShaders}/${e}/effect.toml") [
-      "animation/glitch"
+      "animation/reveal"
       "animation/focus-ring-pulse"
-      "border/accent-pulse"
-      "cursor/glow"
     ];
     effects = {
-      border = "accent-pulse";
-      cursor = "glow";
+      # Own variants of two community presets, same shaders, our values.
+      preset = {
+        # A smaller halo than the preset's 96 (half-size of the shaded square).
+        cursor-glow = {
+          kind = "cursor";
+          shader = "${communityShaders}/cursor/glow/shader.glsl";
+          palette = true;
+          radius = 40;
+        };
+        # Brighter and wider than the preset (1.2 / 48 / 0.4), so it shows.
+        # padding must contain the glow, hence larger too.
+        border-pulse = {
+          kind = "border";
+          shader = "${communityShaders}/border/accent-pulse/shader.glsl";
+          palette = true;
+          padding = 72;
+          speed = 1.0;
+          light = {
+            spread = 64;
+            intensity = 2.4;
+            threshold = 0.25;
+          };
+        };
+      };
+      border = "border-pulse";
+      cursor = "cursor-glow";
     };
     # Values from each preset's own config.toml.
     animation = {
       enabled = true;
       windows_in = {
         enabled = true;
-        effect = "glitch";
-        duration_ms = 800;
+        effect = "reveal";
+        duration_ms = 400;
         curve = "linear";
       };
       windows_out = {
         enabled = true;
-        effect = "glitch";
-        duration_ms = 700;
+        effect = "reveal";
+        duration_ms = 400;
         curve = "linear";
       };
       border = {
