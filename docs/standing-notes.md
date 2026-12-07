@@ -87,250 +87,47 @@ tool-call reliability under ollama at a baseline system prompt; with the
 KV choice is now purely speed-for-context — and at ernst's declared 32768 window
 `f16` fits with 2761 MiB to spare, so **the fleet default reverted to `f16`**.
 
-## SN2 — IPv6 is off, and that is now a decision
+## SN2 — IPv6 is off on the WAN path, by decision
 
-**ernst's connection is a static full IP stack** — static public IPv4 *and*
-native IPv6, no CGNAT, no DS-Lite. Confirmed by lgo, 2026-08. Every milestone to
-date was written as if the fleet were v4-only, and until now nothing forced the
-question.
+ernst's line is a static full stack (public IPv4 and native IPv6, no CGNAT).
+The fleet is IPv4-only toward the internet **by decision** (M18, 2026-09-03),
+not by the accident of copied `IPv6AcceptRA = false` lines. The hazard it
+answers: IPv6 has no NAT backstop, so an RA reaching VLAN 90 would make every
+container globally addressable behind an IPv6 ruleset nobody has audited.
 
-**What the repo does today.** Every container sets `IPv6AcceptRA = false` and
-takes DHCPv4 only — `containers/jellyfin.nix`, `arr/`, `traefik.nix`,
-`authelia.nix`, the monitoring container, and the microvm guest, which disables
-v6 outright (M3 records that wg-quick aborts under `set -e` on a dual-stack
-`Address` line). VLAN 90 carries no GUA. The one v6 in the fleet is M6's `mon0`,
-a point-to-point ULA veth to the host — deliberate, scoped, and not what this
-note is about.
+**The mechanisms, each checkable:**
 
-**That uniformity is an accident, not a decision.** It propagated by copying
-M2b's working pattern into every subsequent container. No milestone argued for
-it, and no milestone has ever tested it.
+- **No IPv6 address in the Traefik netns**: `LinkLocalAddressing = "no"` on its
+  `10-eth0` network unit. Proof: `ip -6 addr show dev eth0` and
+  `ip -6 route show` are empty there (`lo`'s `::1` is expected). Traefik's
+  listeners are dual-stack sockets regardless; they just have nothing to be
+  reached on.
+- **The UDM-Pro WAN forward is IPv4 only**; no v6 forward exists.
+- **CrowdSec**: `nftables.ipv6.enabled = false` (no ban chain that could never
+  match).
+- **An alert, ernst only**: `exporters.ipv6Guard` emits
+  `clanarchy_ipv6_global_addresses`, and `UnexpectedIPv6GlobalAddress` fires on
+  any non-ULA global address, or when the collector goes silent. Not on the
+  laptops: a café's v6 prefix is routine there and would train everyone to
+  ignore the alert.
 
-**The hazard, precisely.** The v4 security model rests on UDM-Pro ZBF policies
-and — implicitly, unexamined — on RFC1918 plus NAT as a backstop. That backstop
-is why a ZBF mistake has so far cost reachability *from another VLAN* rather than
-*from the internet*: M5 lost a round to `Servers` missing from a source list and
-the failure was a timeout, not an exposure. **IPv6 has no NAT and no equivalent
-backstop.** If RAs ever reach VLAN 90, every container becomes globally
-addressable the moment it accepts one, and the only thing between the internet
-and the arr container's `8989` is the UDM-Pro's **IPv6** firewall — a *different*
-rule set from the v4 policies this repo has maintained and corrected since M2,
-and one **no milestone has ever audited**. The failure would be silent: nothing
-in the fleet monitors for an unexpected GUA.
+**Not audited, and must not be read as audited:** the UDM-Pro's IPv6
+ruleset. The decision does not need it to be correct; it needs nothing to
+listen on v6. Any future service in another netns that must be reachable from
+outside needs the first mechanism too; copying a `0.0.0.0:` bind does nothing.
 
-**Measured 2026-08-25, on ernst and in every container** — the baseline this note
-exists to be checked against:
+**Lessons from getting it wrong three times on one day (2026-09-07):** Go opens
+a dual-stack socket for `0.0.0.0` (`IPV6_V6ONLY=0`), so the bind is no control;
+`disable_ipv6` sysctls do not remove the address (systemd-sysctl runs before
+the netns's `eth0` exists, and networkd rewrites the key);
+`LinkLocalAddressing = "no"` works, and the neighbouring units already used it.
+Measure the deployed system before calling something a control.
 
-```
-ip -6 addr show                                  # on ernst
-  br0            fe80::b08b:e1ff:fef2:1e7c/64          link-local only
-  mon0           fdca:fe90::1/128                      M6's ULA, host end
-  ztzavl64zk     fdda:106a:123a:d561:…:711f/88         ZeroTier rfc4193
-  enp13s0        (no inet6 at all — bridge port)
-
-nixos-container run <c> -- ip -6 addr show eth0
-  jellyfin       fe80::ff:fe90:2/64                    link-local only
-  traefik        fe80::ff:fe90:4/64                    link-local only
-  arr            fe80::ff:fe90:5/64                    link-local only
-  monitoring     fe80::ff:fe90:6/64                    link-local only
-  authelia       fe80::ff:fe90:7/64                    link-local only
-```
-
-**Link-local only, everywhere. No GUA anywhere on VLAN 90, and none on the host
-either** — ernst holds no ISP-delegated v6 address at all today. So the native-v6
-half of the connection is, at the fleet's edge, entirely unused. That is the safe
-state and it is the *current* state; it is not a state anything defends.
-
-**A GUA anywhere on VLAN 90 makes this an incident, not a note.** Re-run the
-block above before believing otherwise.
-
-**The decision owed, either answer acceptable:**
-
-- **(a) VLAN 90 is v4-only, deliberately and permanently.** `IPv6AcceptRA = false`
-  is promoted from a copied line to an invariant with a stated reason, and the
-  next container that omits it is a review comment rather than an accident.
-- **(b) IPv6 is supported**, in which case the UDM-Pro's v6 ruleset is audited,
-  proven default-deny inbound, and maintained in parallel from then on — a
-  standing cost, not a one-time one.
-
-### DECIDED 2026-09-03 by M18: (a), and now with a mechanism
-
-**The trigger this note named fired.** It said the decision was forced by "M16
-choosing the port forward"; M16 chose the tunnel and deferred it, and **M18
-un-deferred it** by dropping the tunnel and opening a real WAN port. That ends
-the exemption the tunnel bought: with inbound ingress on the box, an unaudited
-v6 path is a *second* way in that bypasses the `wan` entrypoint — and therefore
-bypasses the entire fail-closed argument M18 is built on.
-
-**The answer is (a): the WAN-facing path is IPv4-only BY CONSTRUCTION.**
-
-**What was measured, on ernst and in every container, 2026-09-03** — the
-baseline above, re-run as this note requires:
-
-```
-ip -6 addr show                       # on ernst
-  br0         fe80::b08b:e1ff:fef2:1e7c/64     link-local only
-  mon0        fdca:fe90::1/128                 M6's ULA, host end
-  ztzavl64zk  fdda:106a:…:711f/88              ZeroTier rfc4193
-  (no ISP-delegated address anywhere)
-
-ip -6 route show default              → nothing.  No RA has ever been accepted.
-cat /proc/sys/net/ipv6/conf/br0/accept_ra → 0
-
-nixos-container run <c> -- ip -6 addr show eth0
-  jellyfin fe80::ff:fe90:2   traefik fe80::ff:fe90:4   arr        fe80::ff:fe90:5
-  monitoring fe80::ff:fe90:6 authelia fe80::ff:fe90:7  tvheadend  fe80::ff:fe90:a
-ip netns exec <ns> ip -6 addr show    # the podman tier
-  tubesync fe80::ff:fe90:b  storyteller fe80::ff:fe90:c  romm fe80::ff:fe90:e
-```
-
-**Link-local only, everywhere. Still no GUA anywhere on VLAN 90, and ernst still
-holds no ISP-delegated v6 address at all.** The 2026-08-25 baseline reproduced
-exactly, eight days and four milestones later.
-
-**What CHANGED is that this is now enforced rather than observed.** The note's
-own complaint was that `IPv6AcceptRA = false` "propagated by copying" and that
-nothing defends the safe state. M18 adds three mechanisms, all greppable:
-
-> **CORRECTION 2026-09-07, ON DEPLOY DAY.** The first of the three mechanisms
-> below was **wrong**, and it was wrong in the direction that matters: it
-> claimed a control that did not exist. It read *"every Traefik entryPoint binds
-> `0.0.0.0:` and not `:` … the bind is the defence rather than the absence of a
-> GUA."* Measured against the deployed config on 2026-09-07, with every
-> entryPoint already written `0.0.0.0:`:
->
-> ```
-> ss -ltnH -f inet   ->  127.0.0.1:8080  127.0.0.54:53  0.0.0.0:5355
-> ss -ltnH -f inet6  ->  *:80  *:443  *:8443  *:8082  *:6060
-> ```
->
-> **All four entryPoints, plus CrowdSec's metrics port, were accepting IPv6.**
-> Go treats `0.0.0.0` as *unspecified* and opens an AF_INET6 socket with
-> `IPV6_V6ONLY=0` for any wildcard listen, so the bind convention did nothing
-> whatsoever. Not an exposure — link-local only, no GUA, no v6 route, no v6
-> forward — but a claim of this shape is worse than no claim, because it reads
-> like a control in review. **The lesson is the milestone's own: a mechanism
-> that was reasoned about rather than measured is a description.** The list
-> below is the corrected one.
-
-- **No IPv6 address exists in the Traefik netns** — `LinkLocalAddressing = "no"`
-  on its `10-eth0` network unit. Nothing there needs v6: ACME reaches Let's Encrypt
-  over v4 and Technitium is v4-only. **The proof is `ip -6 addr show dev eth0`
-  returning nothing, plus an empty `ip -6 route show`.** Not a bare
-  `ip -6 addr show`: `lo` keeps `::1/128 scope host`, which is loopback, is
-  unreachable from outside the netns, and is supposed to be there. That bare
-  form was accurate only while the deleted sysctl block existed, since `all = 1`
-  covered `lo` as well.
-
-  > **THIRD CORRECTION, 2026-09-07.** This mechanism was stated wrong three
-  > times in one day. All three are left on the record rather than quietly
-  > fixed, because the pattern is the point.
-  >
-  > 1. *"Every entryPoint binds `0.0.0.0:`, so nothing listens on v6."* False —
-  >    Go treats `0.0.0.0` as unspecified and opens AF_INET6 with
-  >    `IPV6_V6ONLY=0` for any wildcard listen.
-  > 2. *"`disable_ipv6` makes Go fall back to `AF_INET`, so `ss -f inet6` comes
-  >    back empty."* False — the socket family is available whenever the module
-  >    is loaded, independent of addressing.
-  > 3. *"`all` + `default` + `eth0` disable_ipv6 removes the address."* False,
-  >    and deployed twice before being caught: systemd-sysctl runs **before**
-  >    `eth0` exists in the netns so the per-interface key is silently skipped,
-  >    **and** systemd-networkd writes `disable_ipv6 = 0` on every link it
-  >    configures. Either reason is fatal alone.
-  >
-  > **What works is `LinkLocalAddressing = "no"`, and the repo already had the
-  > idiom** — `machines/ernst/networking.nix` and the `br0` port in
-  > `containers/traefik.nix` both carry `LinkLocalAddressing` + `IPv6AcceptRA`
-  > together. The container's `10-eth0` had only the second, which is why it
-  > alone on VLAN 90 kept a link-local address. **It was an omission, not a
-  > decision, and three novel mechanisms were invented before anyone looked at
-  > what the neighbouring units already did.**
-  >
-  > Verified live: with `LinkLocalAddressing=no`, `ip -6 addr show` returns
-  > nothing while `net.ipv6.conf.eth0.disable_ipv6` still reads **0** — proof
-  > the sysctl was never the mechanism. `10.0.90.12` intact, Traefik serving.
-  >
-  > ---
-  >
-  > *Superseded detail from the second correction, kept for the record:*
-  > It said `disable_ipv6` would make Go fall back to `AF_INET` so that
-  > `ss -ltnH -f inet6` came back empty. **It does not.** Measured on the
-  > deployed container with every v6 address gone:
-  >
-  > ```
-  > ip -6 addr show    ->  (nothing)
-  > ss -ltnH -f inet6  ->  *:80  *:443  *:8443  *:8082  *:6060
-  > ```
-  >
-  > The AF_INET6 socket family is available whenever the ipv6 module is loaded,
-  > independent of addressing. **The listeners are dual-stack and stay
-  > dual-stack**; what changed is that they have nothing to be reached on, and
-  > no delegated prefix can ever be accepted on `eth0` — which is the thing SN2
-  > actually cares about.
-  >
-  > **`all` alone was deployed and was not enough**: eth0 kept
-  > `fe80::ff:fe90:4/64`. nspawn creates the veth and moves it into the netns
-  > *before* the container's init runs, so the interface already exists when
-  > systemd-sysctl fires; `default` governs interfaces created later and does
-  > not apply retroactively. **`eth0` is the key that does the work.** That was
-  > established by setting the keys live and watching the address disappear,
-  > not by reading kernel documentation.
-  >
-  > **Two wrong mechanisms in a row, both from reasoning instead of running the
-  > command, is the durable lesson** — and a future reader running
-  > `ss -f inet6`, finding listeners, and reporting a regression would be the
-  > third instance of it;
-- **the WAN forward on the UDM-Pro is IPv4 only, and no v6 forward is created** —
-  it is in M18's manual steps as an explicit "do not";
-- **CrowdSec's remediation declares `nftables.ipv6.enabled = false`**, so there
-  is no `crowdsec6` table (`nft list table ip6 crowdsec` → `No such file or
-  directory`, confirmed on the deployed system). A v6 ban chain that nothing can
-  ever match is the kind of rule that later reads as enforcement. **Note the
-  sharper reading this correction forces**: while those sockets *were* dual
-  stack, "reachable over v6" and "unbannable over v6" were true at the same
-  time. Mechanism one is what makes the pair impossible, not merely unlikely.
-
-**WHAT IS STILL NOT AUDITED, AND MUST NOT BE READ AS AUDITED.** The UDM-Pro's
-**IPv6 ruleset** was *not* inspected — Claude does not touch the UDM-Pro, and
-lgo's manual steps for M18 do not include it because the design was made not to
-need it. That is the honest scope of this decision: **(a) does not require the
-v6 ruleset to be correct; it requires there to be nothing listening on v6.** The
-two are different claims and only the second is made here.
-
-**The residual risk, stated plainly — and re-stated after the correction above.**
-The bind convention narrowed nothing, so the honest version is simpler than the
-one it replaces: **everything rests on mechanism one holding, per netns.** The
-Traefik netns has it. Any *future* service in another netns that must be reached
-from outside would need it too, and would not get it by copying a `0.0.0.0:`
-address into its config.
-
-The line about "nothing in the fleet monitors for an unexpected GUA" was the
-weakest part of this, and **it is now false**: `exporters.ipv6Guard` on ernst
-emits `clanarchy_ipv6_global_addresses` every five minutes and
-**`UnexpectedIPv6GlobalAddress`** fires on any non-ULA global address — or on
-the collector going silent, so it cannot fail closed-mouthed. The filter is
-proven in both directions: ernst's two real global-scope addresses (ZeroTier
-`fdda:`, M6's `mon0` `fdca:`) are ULA and yield **0**, while the same filter
-over a synthetic `2001:db8::` yields **1**.
-
-**ernst only, deliberately.** The four laptops roam, and a café network handing
-out a v6 prefix is routine there; the alert would fire constantly and correctly
-on those machines and be ignored within a week — which would teach everyone to
-ignore it on ernst too. ernst never leaves VLAN 90, so on ernst a global address
-means the **line** changed, which is exactly the event this watches for.
-
-**Triggers that re-open it**, now that it is decided: `UnexpectedIPv6GlobalAddress`
-firing (a GUA on VLAN 90 is an incident, not a note — this trigger used to say
-"re-run the block above", which is precisely the hand-measurement the alert
-replaces); `ss -ltnH -f inet6` in the Traefik netns returning anything at all;
-any milestone setting `IPv6AcceptRA = true` on VLAN 90;
-any UDM-Pro change enabling RAs or DHCPv6 on the Services network; any service
-that must be reachable over v6 from outside, which would force the (b) branch
-and the standing cost that comes with it.
-
-Cross-referenced from M16,
-M18 and
-the backlog.
+**Re-open when:** `UnexpectedIPv6GlobalAddress` fires (an incident, not a
+note); `ss -ltnH -f inet6` in the Traefik netns shows a listener *and* the
+netns has a v6 address; anything sets `IPv6AcceptRA = true` on VLAN 90; the
+UDM-Pro enables RAs or DHCPv6 on Services; or a service must be reachable over
+v6 from outside (then the ruleset audit becomes a standing cost).
 
 ## SN3 — A broken instrument is indistinguishable from a bad result
 
