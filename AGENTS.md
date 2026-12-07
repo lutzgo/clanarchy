@@ -17,7 +17,7 @@ Decisions that bite if you don't know them: [docs/architecture/decisions.md](doc
 
 ## 1. The one gate
 
-```bash
+```
 check                 # every machine; or: check miralda jens
 ```
 
@@ -41,81 +41,65 @@ rollback, the disko templates or `rootfs.nix` must pass both; one to
 `modules/containers/` must pass `vm-containers`.
 
 Enter the devShell with direnv (works in nushell) or `nix develop`. Its
-commands are executables, not shell functions: `check`, `post-deploy <m>`,
-`fmt <path>`, `fmt-check`, `gendocs`, `docs serve`, `push`, `unlock`, plus
-`nh` (search, `nh os build` + diff, clean; **never `nh os switch`**, which
-skips clan vars, see §2).
+commands are executables (`lib/devshell.nix`), so they work from any shell:
+`check`, `post-deploy <m>`, `fmt <path>`, `fmt-check`, `gendocs`,
+`docs serve`, `push`, `unlock [host]`, and `nh`.
+
+**Shell snippets in docs**: lgo's shell is nushell. A command meant for the
+local machine is a single command, or nushell (```` ```nu ````). bash is for
+commands run on a host as root, and says so.
 
 ## 2. Deployment is the clan CLI
 
-```bash
+```
 clan machines update <machine>      # miralda | jens | biene | birte | ernst
 clan vars generate <machine>        # (re)generate secrets, then update
 ```
 
-**Do not add a wrapper, in any form, including a thin alias.** `deploy`,
-`deploy-<machine>`, `test-pr` and `test-vm` were removed in #59 because they
-drove `nixos-rebuild` directly and so skipped clan's inventory evaluation —
-meaning they could not apply secrets or vars. See
+**No wrapper, in any form, not even an alias** — and that includes `nh os
+switch` / `nixos-rebuild`: they skip clan's inventory, so no vars, no
+secrets (#59 removed the last ones). `nh` is fine for `nh search`,
+`nh os build` + its diff, and `nh clean`. Details:
 [docs/guides/deploy.md](docs/guides/deploy.md).
 
-There is no stage-for-next-boot mode: `clan machines update` runs
-`switch-to-configuration boot` *and* `switch`. It needs a **TTY** — a pending
-vars prompt kills it with `termios.error` when run from a tool, and generators
-run for *every* machine, so an unrelated pending prompt blocks any target.
+- It runs `switch-to-configuration boot` *and* `switch`; there is no
+  stage-only mode.
+- It needs a **TTY**: a pending vars prompt (for *any* machine — generators run
+  fleet-wide) kills it with `termios.error` when run from a tool.
+- **Reachability**: clan tries iroh (`p2p-ssh-iroh`, priority 3000) first,
+  then ZeroTier (900). A machine without an iroh ticket in `vars/` is reached
+  over ZeroTier only.
+- **Builds**: a laptop builds through its own nix-daemon, which hands the work
+  to ernst (`clanarchy.remoteBuilder.client`, 2 local slots) and substitutes
+  from ernst's cache. On the laptop, `ps -eo comm= | grep -cE '^(cc1plus|cc1)$'`
+  should stay near 0.
+- Desktop/home-manager changes: deploy from *another* machine; switching the
+  compositor under your own session can kill the deploy.
 
-With `nixos-rebuild` (local recovery only) always use `--no-reexec`, never
-`--fast`, and never `--build-host localhost`.
+**Fallback when the target cannot reach ernst** — build on ernst, relay the
+closure through this laptop (nushell; clan's own copy fails because ernst has
+no key on the laptops):
 
-### It builds on the target, and the target hands the work to ernst
-
-`clan machines update <laptop>` builds through the **laptop's** nix-daemon. Every
-laptop is a remote-builder client by default (`clanarchy.remoteBuilder.client`,
-modules/nix-remote-builder.nix), and that daemon config is already live from
-the previous deploy, so derivations go to ernst. Since 2026-11-24 a client keeps
-only `client.localJobs` (2) local slots. Before that it had one per core, and
-anything beyond ernst's 8 slots compiled locally (birte at load 43 building
-vendor Mesa, 2026-10-25). Verified the path end to end 2026-11-24: jens with
-`--max-jobs 0` built a test derivation on ernst and copied it back.
-
-So a laptop deploy is just:
-
-```bash
-clan machines update birte
-```
-
-Check it really offloads: `ps -eo comm= | grep -cE '^(cc1plus|cc1)$'` should
-stay near 0 on the laptop and climb on ernst. The `[<machine>]` log prefix is
-clan's label and looks the same either way.
-
-**Fallback, when the laptop cannot reach ernst** (ernst down, or the laptop
-off the overlay): build on ernst and relay the closure through this laptop.
-`--build-host root@ernst-zt` alone fails at the copy, because clan copies
-build-host -> target directly and ernst has no key on the laptops:
-
-```bash
-P=$(nix eval --no-update-lock-file --raw '.#nixosConfigurations.birte.config.system.build.toplevel')
-clan machines update birte --build-host root@ernst-zt     # builds; copy step WILL fail
-nix copy --no-check-sigs --from ssh://root@ernst-zt \
-  --to "ssh://root@[$(cat vars/shared/zerotier-ip-birte-zerotier/ip/value)]" "$P"
+```nu
+let p = (nix eval --no-update-lock-file --raw .#nixosConfigurations.birte.config.system.build.toplevel)
+clan machines update birte --build-host root@ernst-zt     # builds; the copy step fails
+let ip = (open vars/shared/zerotier-ip-birte-zerotier/ip/value | str trim)
+nix copy --no-check-sigs --from ssh://root@ernst-zt --to $"ssh://root@[($ip)]" $p
 clan machines update birte                                 # activates only
 ```
 
-An IPv6 literal needs brackets in a nix store URI, and birte's `Host` block
-carries no `HostName`, so `ssh://root@birte` does not resolve off-LAN — use the
-address.
-
-Stopping a deploy does **not** stop the target: its own `nix-daemon` keeps
-building, and restarting that daemon does not take the in-flight workers with it
-(they escape the cgroup). Kill them, and verify with `ps -eo comm=` rather than
-`pgrep -f`, which matches your own command line:
+**Stopping a deploy does not stop the target's build**: the workers escape the
+nix-daemon cgroup. On the target, as root (bash):
 
 ```bash
 for u in $(getent passwd | awk -F: '/^nixbld/ {print $1}'); do pkill -9 -u "$u"; done
 ```
 
-Nothing is lost by stopping — activation only happens after the full build, so
-the generation and profile count stay put and completed paths are kept.
+Check with `ps -eo comm=`, not `pgrep -f` (it matches its own command line).
+Nothing is lost: activation only follows a complete build.
+
+With `nixos-rebuild` (local recovery only): `--no-reexec`, never `--fast`,
+never `--build-host localhost`.
 
 ## 3. Version control is jj, not git
 
@@ -127,7 +111,7 @@ the confusion comes from. Full reference, including recovery:
 **Never land a change directly on `main`.** Even a one-line docs edit gets its
 own bookmark and its own PR. One change → one bookmark → one PR.
 
-```bash
+```
 jj git fetch                                   # tracked main advances on its own
 jj new main -m "<message>"                     # create the change
 # …edit. There is no `git add` and no `git commit`: editing again *is* amending.
