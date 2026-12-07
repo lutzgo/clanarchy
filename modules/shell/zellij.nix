@@ -19,6 +19,11 @@
 
   plugins = {
     "zjstatus.wasm" = "${zjstatus.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/zjstatus.wasm";
+    # Alt+/: a floating, searchable list of the live zellij keybindings.
+    "zellij_forgot.wasm" = pkgs.fetchurl {
+      url = "https://github.com/karimould/zellij-forgot/releases/download/0.4.2/zellij_forgot.wasm";
+      hash = "sha256-MRlBRVGdvcEoaFtFb5cDdDePoZ/J2nQvvkoyG6zkSds=";
+    };
     "zellij-autolock.wasm" = pkgs.fetchurl {
       url = "https://github.com/fresh2dev/zellij-autolock/releases/download/0.2.2/zellij-autolock.wasm";
       sha256 = "194fgd421w2j77jbpnq994y2ma03qzdlz932cxfhfznrpw3mdjb9";
@@ -26,6 +31,13 @@
   };
 
   shellLine = lib.optionalString (shell != null) ''default_shell "${shell}"'';
+  # Alt+i: a floating pane with the shell (bash where `shell` is null).
+  helpBind = ''bind "Alt /" { LaunchOrFocusPlugin "file:${pluginDir}/zellij_forgot.wasm" { floating true; "LOAD_ZELLIJ_BINDINGS" "true"; }; }'';
+  floatingBind = ''bind "Alt i" { Run "${
+      if shell != null
+      then shell
+      else "bash"
+    }" { floating true; close_on_exit true; }; }'';
   fileManagerBind = lib.optionalString (fileManager != null) ''bind "Alt f" { Run "${fileManager}" { close_on_exit true; direction "Right"; }; }'';
 
   # The powerline caps are \u escapes: Private Use Area code points have been
@@ -118,6 +130,8 @@ in {
             bind "Alt k" { MoveFocus "Up"; }
             bind "Alt l" { MoveFocus "Right"; }
             bind "Alt Tab" { FocusNextPane; }
+            ${floatingBind}
+            ${helpBind}
             bind "Alt 1" { GoToTab 1; }
             bind "Alt 2" { GoToTab 2; }
             bind "Alt 3" { GoToTab 3; }
@@ -148,6 +162,8 @@ in {
             bind "Alt x"         { CloseFocus; }
             bind "Alt Shift z"   { ToggleFocusFullscreen; }
             bind "Alt Tab"       { FocusNextPane; }
+            ${floatingBind}
+            ${helpBind}
 
             bind "Alt e" { Run "${editor}" "." { close_on_exit true; direction "Right"; }; }
             ${fileManagerBind}

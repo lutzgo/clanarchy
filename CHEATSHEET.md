@@ -2,6 +2,18 @@
 
 Quick reference for the miralda/jens desktop (Umbriel + foot + nushell).
 
+## Where is the help?
+
+| Layer | Key |
+|-------|-----|
+| This sheet, anywhere | `Mod+/` (a scratchpad; `/` searches, `q` hides) |
+| Umbriel | `Mod+Alt+/`: every Umbriel shortcut, searchable |
+| Noctalia | `Mod+Alt+Space`: every panel by name; the table below |
+| zellij | `Alt+/`: its live keybindings, searchable |
+| Neovim | `Space`, then wait: which-key |
+| Yazi | `~` (or `F1`) |
+| foot, nushell | the tables below |
+
 Keybind layers — each level uses a different modifier to avoid conflicts:
 
 | Layer | Modifier | Unlock |
@@ -51,7 +63,9 @@ Alt+Tab, Super+Up/Down and title bars; the full lists are in
 | Key | Action |
 |-----|--------|
 | `Mod+Return` | Terminal (foot) |
-| `Mod+Shift+Return` | Floating scratch terminal |
+| `Mod+Shift+Return` | A new floating terminal |
+| `Mod+I` / `Mod+N` / `Mod+/` | Scratchpad: terminal / Neovim (bigger) / this sheet (toggle; keeps its state) |
+| `Mod+S` / `Mod+Shift+S` / `Mod+Ctrl+S` | General scratchpad: show-hide / move the window in / put it back |
 | `Mod+Space` | App launcher (Noctalia) |
 | `Mod+F` | Yazi (file manager) |
 | `Mod+C` | Clipboard (Noctalia) |
@@ -134,7 +148,7 @@ Starts in **locked mode**: keys pass through to the program. The **autolock** pl
 
 **Moving between panes works in locked mode too**, so with nvim or yazi
 open in one pane: `Alt+H/J/K/L` focus pane, `Alt+Tab` next pane, `Alt+1-9`
-tab. Everything else (new/close pane, scroll, launch) needs normal mode:
+tab, `Alt+I` a floating pane, `Alt+/` the key list. Everything else (new/close pane, scroll, launch) needs normal mode:
 `Alt+G`. The **zjstatus** bar shows mode (colored pill), session name, tabs (bubble style), and time.
 
 ### Mode switching

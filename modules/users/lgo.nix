@@ -549,6 +549,7 @@ in {
       # Zellij plugins
       xdg.configFile."zellij/plugins/zjstatus.wasm".source = zellijCfg.plugins."zjstatus.wasm";
       xdg.configFile."zellij/plugins/zellij-autolock.wasm".source = zellijCfg.plugins."zellij-autolock.wasm";
+      xdg.configFile."zellij/plugins/zellij_forgot.wasm".source = zellijCfg.plugins."zellij_forgot.wasm";
 
       # Pre-grant the plugin permissions, so a cleared cache cannot silently
       # cost us the status bar.

@@ -38,7 +38,7 @@ when = "! jj root --ignore-working-copy > /dev/null 2>&1"
 command = '''jj log -r @ -n1 --ignore-working-copy --no-graph -T 'coalesce(bookmarks.join(" "), separate("~", parents.map(|p| p.bookmarks().join(" ")).join(""), change_id.shortest(6))) ++ if(conflict, " ⚠") ++ if(divergent, " ⑂") ++ if(empty, " ∅") ++ if(description == "", " ✎") ++ if(!empty, " ±" ++ self.diff().files().len())'
 '''
 description = "jj bookmark, or change id, when inside a jj repo"
-format = "󰜥 [](bold fg:cyan)[$symbol $output](fg:black bg:cyan)[ ](bold fg:cyan)"
+format = "[](bold fg:cyan)[$symbol $output](fg:black bg:cyan)[ ](bold fg:cyan)"
 ignore_timeout = true
 shell = ["bash", "--noprofile", "--norc"]
 symbol = "󰘬"
@@ -53,7 +53,7 @@ truncation_length = 6
 truncation_symbol = "••/"
 
 [git_branch]
-format = "󰜥 [](bold fg:cyan)[$symbol $branch(:$remote_branch)](fg:black bg:cyan)[ ](bold fg:cyan)"
+format = "[](bold fg:cyan)[$symbol $branch(:$remote_branch)](fg:black bg:cyan)[ ](bold fg:cyan)"
 style = "bg:cyan"
 symbol = "󰘬"
 truncation_length = 12
@@ -124,7 +124,7 @@ style_user = "bold bg:cyan fg:black"
 # Which shell this prompt belongs to: nu, zsh or bash, as a small bubble.
 [shell]
 disabled = false
-format = "[](bold fg:blue)[$indicator](bold bg:blue fg:black)[](bold fg:blue) "
+format = "[](bold fg:blue)[$indicator](bold bg:blue fg:black)[](bold fg:blue) "
 nu_indicator = "nu"
 zsh_indicator = "zsh"
 bash_indicator = "bash"

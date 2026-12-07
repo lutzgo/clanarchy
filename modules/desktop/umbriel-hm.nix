@@ -210,6 +210,15 @@
     // {
       "Mod+Return" = once (run "foot");
       "Mod+Shift+Return" = once (run "foot -T scratch");
+      # Scratchpads (`scratchpads` above): Mod+I a terminal, Mod+N nvim,
+      # Mod+/ the key cheatsheet; each toggles, keeps its state, and
+      # relaunches once closed. Mod+S is the general one for any window.
+      "Mod+I" = once "scratchpad-toggle term";
+      "Mod+N" = once "scratchpad-toggle nvim";
+      "Mod+Slash" = once "scratchpad-toggle keys";
+      "Mod+S" = once "scratchpad-toggle main";
+      "Mod+Shift+S" = once "window-move-to-scratchpad main";
+      "Mod+Ctrl+S" = once "window-restore-from-scratchpad main";
       "Mod+Space" = noct "panel-toggle launcher";
       "Mod+C" = noct "panel-toggle clipboard";
       "Mod+F" = once (run "foot -e yazi");
@@ -291,6 +300,30 @@
   };
 
   noctaliaSurfaces = "^noctalia-(bar-[^\"]+|notification|dock|panel|attached-panel|osd|desktop-widget-[^\"]*)$";
+
+  # The keyboard flavour's named scratchpads; foot with its own app id, so a
+  # window rule files it into the right scratchpad at a fixed size.
+  keysView = pkgs.writeShellScript "keys-cheatsheet" "exec ${pkgs.glow}/bin/glow -p ${../../CHEATSHEET.md}";
+  scratchpads = [
+    {
+      name = "term";
+      cmd = "foot --app-id=scratch-term";
+      width = 1100;
+      height = 700;
+    }
+    {
+      name = "nvim";
+      cmd = "foot --app-id=scratch-nvim -e nvim";
+      width = 1500;
+      height = 1000;
+    }
+    {
+      name = "keys";
+      cmd = "foot --app-id=scratch-keys -e ${keysView}";
+      width = 1200;
+      height = 950;
+    }
+  ];
 
   settings = {
     general = {
@@ -438,8 +471,24 @@
         else touchBinds
       );
 
+    # `main`: the general scratchpad (Mod+S), for any window moved there.
+    scratchpad = lib.optionals isKeyboard ([{name = "main";}]
+      ++ map (sp: {
+        inherit (sp) name;
+        spawn_when_empty = sp.cmd;
+        hide_when_empty = true;
+      })
+      scratchpads);
+
     window_rule =
-      [
+      lib.optionals isKeyboard (map (sp: {
+          match.app_id = "^scratch-${sp.name}$";
+          default_scratchpad = sp.name;
+          default_floating = true;
+          default_floating_size_px = {inherit (sp) width height;};
+        })
+        scratchpads)
+      ++ [
         {blur = true;}
         {
           match.is_focused = true;
