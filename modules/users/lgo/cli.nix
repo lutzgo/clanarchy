@@ -24,6 +24,7 @@
     ripgrep
     ldns # drill
     rich-cli
+    jjui # jj TUI: log, rebase/squash/split by keyboard
   ];
 
   programs.bat.enable = true;
@@ -57,9 +58,13 @@
     enableGitIntegration = true;
     options.navigate = true;
   };
-  programs.jujutsu.settings.ui = {
-    pager = "delta";
-    diff-formatter = ":git";
+  programs.jujutsu.settings = {
+    ui = {
+      pager = "delta";
+      diff-formatter = ":git";
+    };
+    # `jj tug`: after `jj new`, move the nearest bookmark up to @-.
+    aliases.tug = ["bookmark" "move" "--from" "heads(::@- & bookmarks())" "--to" "@-"];
   };
 
   # Aliases where the classic name has no nu builtin behind it.

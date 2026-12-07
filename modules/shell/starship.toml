@@ -1,12 +1,13 @@
-# Starship prompt, shared by home-manager (modules/shell/starship-hm.nix, which
-# adds stylix's per-user palette on top) and the devShell (flake.nix, which
-# points STARSHIP_CONFIG here when nothing else set it).
+# Starship prompt, one config for everyone: home-manager users
+# (modules/shell/starship-hm.nix, stylix adds the per-user palette), root and
+# admin (modules/shell/system.nix) and the devShell (flake.nix, when nothing
+# else set STARSHIP_CONFIG). The user•host bubble leads, on every machine.
 #
 # $nix_shell shows "via ❄️ impure" inside the clanarchy devShell (direnv or
 # `nix develop`).
 
 add_newline = false
-format = "$cmd_duration 󰜥 $directory ${custom.jj}${custom.git_branch}$nix_shell\n$character"
+format = "$username$hostname $shell$cmd_duration 󰜥 $directory ${custom.jj}${custom.git_branch}${custom.git_status}$nix_shell$python\n$character"
 
 [character]
 error_symbol = "[   ](bold red)"
@@ -32,7 +33,10 @@ when = "! jj root --ignore-working-copy > /dev/null 2>&1"
 # snapshots the working copy, i.e. drawing the prompt mutates the repo.
 # starship pipes `command` to `shell` on stdin, so no -c.
 [custom.jj]
-command = "jj log -r @ -n1 --ignore-working-copy --no-graph \\\n  -T 'coalesce(bookmarks.join(\" \"), separate(\"~\", parents.map(|p| p.bookmarks().join(\" \")).join(\"\"), change_id.shortest(6)))'\n"
+# bookmark (jj adds * while it is not pushed) or <parent>~<change id>, then:
+# ⚠ conflict, ⑂ divergent, ∅ empty, ✎ no description, ±N changed files.
+command = '''jj log -r @ -n1 --ignore-working-copy --no-graph -T 'coalesce(bookmarks.join(" "), separate("~", parents.map(|p| p.bookmarks().join(" ")).join(""), change_id.shortest(6))) ++ if(conflict, " ⚠") ++ if(divergent, " ⑂") ++ if(empty, " ∅") ++ if(description == "", " ✎") ++ if(!empty, " ±" ++ self.diff().files().len())'
+'''
 description = "jj bookmark, or change id, when inside a jj repo"
 format = "󰜥 [](bold fg:cyan)[$symbol $output](fg:black bg:cyan)[ ](bold fg:cyan)"
 ignore_timeout = true
@@ -98,7 +102,11 @@ format = "via [⬢ $version](bold green) "
 disabled = true
 
 [python]
-format = "via [🐍 $version](bold green) "
+# Only an active virtualenv, as a bubble; no version in every Python folder.
+detect_extensions = []
+detect_files = []
+detect_folders = []
+format = "[](bold fg:yellow)[🐍 $virtualenv](bold bg:yellow fg:black)[](bold fg:yellow) "
 
 [rust]
 format = "via [⚡ $version](bold orange) "
@@ -112,3 +120,22 @@ format = "[](bold fg:cyan)[$user]($style)"
 show_always = true
 style_root = "red bold"
 style_user = "bold bg:cyan fg:black"
+
+# Which shell this prompt belongs to: nu, zsh or bash, as a small bubble.
+[shell]
+disabled = false
+format = "[](bold fg:blue)[$indicator](bold bg:blue fg:black)[](bold fg:blue) "
+nu_indicator = "nu"
+zsh_indicator = "zsh"
+bash_indicator = "bash"
+unknown_indicator = "sh"
+
+# git_status like git_branch: only outside a jj repo, where git's index is
+# meaningful (jj keeps git's HEAD detached and its index unused).
+[custom.git_status]
+description = "builtin git_status, suppressed inside a jj repo"
+when = "! jj root --ignore-working-copy > /dev/null 2>&1"
+shell = ["bash", "--noprofile", "--norc"]
+command = "starship module git_status"
+format = "$output"
+ignore_timeout = true
