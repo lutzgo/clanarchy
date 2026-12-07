@@ -49,7 +49,11 @@ in {
       roles,
       ...
     }: {
-      nixosModule = {config, ...}: let
+      nixosModule = {
+        config,
+        pkgs,
+        ...
+      }: let
         self = ztIpOf config.networking.hostName;
         clients = lib.filter (ip: ip != null) (map ztIpOf (lib.attrNames (roles.client.machines or {})));
       in {
@@ -67,19 +71,39 @@ in {
           database.createLocally = false;
           database.uri = "sqlite:///var/lib/atuin/atuin.db";
         };
+        # A static user, NOT the module's DynamicUser: on an impermanent
+        # machine every deploy recreates /var/lib/private as 0755 (the parent
+        # of a persist entry), and systemd then refuses every start
+        # (status=238/STATE_DIRECTORY). That crash-looped this server from a
+        # deploy on 2026-12-07 on. Same decision as roles.voice in local-ai.
+        users.users.atuin = {
+          isSystemUser = true;
+          group = "atuin";
+        };
+        users.groups.atuin = {};
         systemd.services.atuin = {
           # The ZeroTier address appears some seconds after boot; a bind
           # before that fails, so retry rather than stay down.
           after = ["zerotierone.service"];
           wants = ["zerotierone.service"];
           serviceConfig = {
+            DynamicUser = lib.mkForce false;
+            User = "atuin";
+            Group = "atuin";
             StateDirectory = "atuin";
+            StateDirectoryMode = "0700";
             Restart = "on-failure";
             RestartSec = 5;
           };
         };
-        # DynamicUser state lives in /var/lib/private (0700, see rootfs.nix).
-        environment.persistence."/persist".directories = ["/var/lib/private/atuin"];
+        environment.persistence."/persist".directories = [
+          {
+            directory = "/var/lib/atuin";
+            user = "atuin";
+            group = "atuin";
+            mode = "0700";
+          }
+        ];
 
         # Appended to nixos-fw before its catch-all refuse, per client.
         networking.firewall.extraCommands =
