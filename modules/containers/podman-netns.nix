@@ -316,6 +316,31 @@
             ExecStart = "${pkgs.dhcpcd}/bin/dhcpcd --nobackground --nohook resolv.conf --ipv4only ${c.interface}";
             Restart = "on-failure";
             RestartSec = "5s";
+
+            # dhcpcd runs as root without privilege separation; it needs the
+            # network capabilities and two writable dirs, nothing else.
+            # MEASURED on ernst (cwa-dhcp, 2026-12-07): lease renewal and
+            # routes work under this; systemd-analyze 9.6 UNSAFE → 2.7 OK.
+            CapabilityBoundingSet = ["CAP_NET_ADMIN" "CAP_NET_RAW" "CAP_NET_BIND_SERVICE"];
+            NoNewPrivileges = true;
+            ProtectSystem = "strict";
+            ReadWritePaths = ["/run/dhcpcd" "/var/lib/dhcpcd"];
+            ProtectHome = true;
+            PrivateTmp = true;
+            PrivateDevices = true;
+            ProtectKernelModules = true;
+            ProtectKernelLogs = true;
+            ProtectControlGroups = true;
+            ProtectClock = true;
+            ProtectHostname = true;
+            RestrictNamespaces = true;
+            RestrictRealtime = true;
+            RestrictSUIDSGID = true;
+            LockPersonality = true;
+            MemoryDenyWriteExecute = true;
+            SystemCallArchitectures = "native";
+            SystemCallFilter = ["@system-service"];
+            RestrictAddressFamilies = ["AF_INET" "AF_INET6" "AF_UNIX" "AF_NETLINK" "AF_PACKET"];
           };
         };
       }
