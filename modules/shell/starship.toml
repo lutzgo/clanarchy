@@ -7,19 +7,12 @@
 # `nix develop`).
 
 add_newline = false
-format = "$username$hostname $shell$cmd_duration 󰜥 $directory ${custom.jj}${custom.git_branch}${custom.git_status}$nix_shell$python\n$character"
+format = "$username$hostname $shell$directory ${custom.jj}${custom.git_branch}${custom.git_status}$nix_shell$python\n$character"
 
 [character]
 error_symbol = "[   ](bold red)"
 success_symbol = "[   ](bold blue)"
 
-[cmd_duration]
-format = "[](bold fg:yellow)[󰪢 $duration](bold bg:yellow fg:black)[](bold fg:yellow)"
-min_time = 0
-
-# The builtin git_branch, re-rendered through `starship module`, so it keeps
-# the settings in [git_branch] but only shows outside a jj repo. In a jj repo,
-# git's HEAD is detached and the builtin would print "HEAD".
 [custom.git_branch]
 command = "starship module git_branch"
 description = "builtin git_branch, suppressed inside a jj repo"
