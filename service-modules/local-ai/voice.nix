@@ -23,31 +23,23 @@
         type = lib.types.str;
         default = "turbo";
         description = ''
-          faster-whisper model name.  "turbo" is large-v3-turbo — the same
-          weights roles.speech runs, in the other format — and is the largest
-          one that stays comfortably realtime on this CPU.
+          faster-whisper model name. "turbo" is large-v3-turbo, the largest that stays realtime
+          on this CPU.
         '';
       };
       language = lib.mkOption {
         type = lib.types.str;
         default = "de";
         description = ''
-          PINNED, unlike roles.speech's "auto", and the difference is the
-          workload rather than an inconsistency.  roles.speech transcribes
-          dictated prose where a mispinned language mangles English package
-          names.  Assist transcribes short commands, where "auto" spends its
-          detection budget on two seconds of audio and mis-detects often
-          enough to matter.  Home Assistant's pipeline also carries its own
-          language, and the two disagreeing is a confusing failure.
+          Language for Assist. Pinned: on two-second commands "auto" mis-detects, and it must
+          agree with the language of Home Assistant's pipeline.
         '';
       };
       beamSize = lib.mkOption {
         type = lib.types.ints.unsigned;
         default = 1;
         description = ''
-          1, not the module's default of 5.  A voice command is short and
-          latency is the whole experience; beam search buys accuracy on long
-          prose, which is not what this endpoint transcribes.
+          Beam size. 1: latency matters more than accuracy on short commands.
         '';
       };
     };
@@ -67,9 +59,7 @@
         type = lib.types.str;
         default = "de_DE-thorsten-medium";
         description = ''
-          Piper voice.  `-medium` rather than `-high`: on a CPU the high
-          variant is several times slower to synthesise and the difference is
-          inaudible through a phone speaker, which is what will play it.
+          Piper voice. `-medium`: `-high` is several times slower on a CPU.
         '';
       };
     };
@@ -77,12 +67,8 @@
     exposeOn = lib.mkOption {
       default = [];
       description = ''
-        Containers that may reach the voice servers.  Same shape and same
-        three-part hazard as everywhere else in this module; see the header.
-
-        Each entry opens BOTH ports on its address — a pipeline needs STT and
-        TTS together, and splitting them would be two lists that can
-        disagree.
+        Containers that may reach the voice servers (same shape as roles.inference.exposeOn).
+        Each entry opens both the STT and the TTS port.
       '';
       type = lib.types.listOf (lib.types.submodule {
         options = {

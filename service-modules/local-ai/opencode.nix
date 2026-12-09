@@ -22,40 +22,24 @@
           port = lib.mkOption {
             type = lib.types.port;
             description = ''
-              Loopback port this endpoint's OpenAI-compatible surface answers
-              on — `tunnel.localPort` for the remote one, the backend's own
-              port for a local one.
-
-              Per provider rather than derived: the local branch used to
-              hardcode 11434 and so could not follow `roles.inference.port`.
+              Loopback port of this endpoint's OpenAI-compatible surface: `tunnel.localPort` for the
+              remote one, the backend's own port for a local one.
             '';
           };
           models = lib.mkOption {
             type = lib.types.listOf lib.types.str;
             description = ''
-              Models this endpoint serves, under the names it serves them by.
-
-              Not optional: the OpenAI-compatible driver has no catalogue for
-              OpenCode to discover, so an undeclared name is unselectable even
-              when the server has it.  A name here must be a key in the
-              endpoint's `roles.models` (or an ollama tag, for an ollama
-              backend) — it is no longer required to be an ollama registry
-              TAG, which is the class of mistake that put `qwen3-coder:8b` —
-              a tag that has never existed — into a restart loop for months.
-
-                curl -s localhost:<port>/v1/models | jq -r '.data[].id'
+              Models this endpoint serves, by the names it serves them under. Required: the driver has
+              no catalogue, so an undeclared name is unselectable.
+              Check: curl -s localhost:<port>/v1/models | jq -r '.data[].id'
             '';
           };
         };
       });
       default = [];
       description = ''
-        Endpoints OpenCode can reach, in preference order.
-
-        A SECOND ENTRY IS THE FALLBACK, AND IT IS A MANUAL ONE.  OpenCode
-        reads one `model` at startup and has no automatic failover, so what a
-        second provider buys is that `/models` in the TUI is a recovery step
-        rather than a dead end.  `ai-status` says which endpoints answer.
+        Endpoints OpenCode can reach, in preference order. There is no automatic failover: a
+        second entry is picked by hand with `/models`; `ai-status` shows which answer.
       '';
     };
 
@@ -63,9 +47,7 @@
       type = lib.types.str;
       example = "ernst/qwen3.6-35b-a3b";
       description = ''
-        Model OpenCode starts on, as `<provider id>/<model>`.  Must name a
-        `providers` entry and one of its `models`; asserted, because the
-        symptom otherwise is a 404 from a server three layers away.
+        Model OpenCode starts on, as `<provider id>/<model>`. Asserted against `providers`.
       '';
     };
 
@@ -73,36 +55,16 @@
       type = lib.types.ints.positive;
       default = 1000;
       description = ''
-        Ceiling, in tokens, on the context govim's opencode.nvim integration
-        will inject into a prompt (`vim.g.opencode_context_budget_tokens`).
-        Over budget it REFUSES to send, which is the point: this is SN1's
-        fail-closed guard.
-
-        IT IS PER MACHINE, NOT PER PROVIDER, and there is only one of it.  So
-        on a machine with both a 32768 endpoint and a 4096 fallback, a budget
-        sized for the former will be silently truncated by the latter —
-        ollama answers an over-long prompt HTTP 200 with the HEAD discarded
-        (system prompt and tool definitions first) and then fabricates
-        plausibly.  llama.cpp answers 400 instead, so the hazard is the
-        fallback's alone.
-
-        Set it against the endpoint you actually work on, and re-check it
-        when `contextLength` or `roles.models` moves.  Reference points:
-        govim's default is 1000, sized for a 4096 window; its own working
-        diff measures ~2521 estimated tokens.
+        Token ceiling on the context govim's opencode.nvim integration injects; over budget it
+        refuses to send. One value per machine: size it for the endpoint you work on, and note
+        that an Ollama fallback with a smaller window truncates silently.
       '';
     };
 
     tunnel = {
       enable = lib.mkEnableOption ''
-        reaching a REMOTE inference server over an SSH port-forward instead of
-        a local one. For machines with no GPU worth the name, or none ROCm can
-        use
-
-        The far end is not, and should not be, exposed on the network:
-        llama-swap binds 127.0.0.1 and machines/ernst/networking.nix records
-        that deliberately. A forward keeps that true — the listener stays
-        loopback-only on both ends
+        reaching a remote inference server over an ssh port-forward (machines without a usable
+        GPU). The far end stays bound to loopback
       '';
 
       remoteHost = lib.mkOption {
@@ -115,9 +77,8 @@
         type = lib.types.str;
         default = "root";
         description = ''
-          User to authenticate as on the far end. root, because that is whose
-          `authorized_keys` the inference role writes the tunnel key into —
-          and the key is restricted to one forward, so it grants no shell.
+          User on the far end. root: that is whose authorized_keys the inference role writes the
+          forward-only key into.
         '';
       };
 
@@ -125,16 +86,8 @@
         type = lib.types.port;
         default = 11435;
         description = ''
-          Local port the forward listens on, loopback only.
-
-          11435 rather than the obvious 11434 because miralda runs its OWN
-          ollama on 11434 — machines/ernst/networking.nix records that as a
-          fleet fact precisely so nobody copies `ssh -L 11434:...` and either
-          gets a bind failure or, worse, silently talks to a local 7B at 4096
-          context and believes the answer.
-
-          Sanity check what you reached:
-            curl -s localhost:11435/v1/models | jq -r '.data[].id'
+          Local loopback port of the forward. 11435, because miralda's own Ollama holds 11434.
+          Check what you reached: curl -s localhost:11435/v1/models | jq -r '.data[].id'
         '';
       };
 
@@ -142,9 +95,8 @@
         type = lib.types.port;
         default = 11434;
         description = ''
-          Port the inference server listens on (loopback) at the far end.
-          Must match the inference role's `port`, which is also what its
-          `permitopen` restriction names.
+          Loopback port of the inference server at the far end; must match the inference role's
+          `port`, which its `permitopen` names.
         '';
       };
 
@@ -158,10 +110,8 @@
         type = lib.types.str;
         default = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILd954KHVjUAOX06pHP/+ou78tpo6OYKMQL2ew3eUqEt";
         description = ''
-          The far end's SSH host public key, pinned so the tunnel never has to
-          TOFU. Mirrors `vars/per-machine/ernst/openssh/ssh.id_ed25519.pub/value`
-          — the same value `clanarchy.remoteBuilder.hostPublicKey` pins, and it
-          has to be updated in both places if ernst's host key is regenerated.
+          The far end's ssh host key, pinned. Mirrors
+          vars/per-machine/ernst/openssh/ssh.id_ed25519.pub/value and remoteBuilder.hostPublicKey.
         '';
       };
     };
