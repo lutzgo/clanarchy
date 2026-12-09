@@ -176,8 +176,12 @@ import os
 import subprocess
 import tempfile
 
+import asyncio
+
+import mcp_endpoint
 import memory as memmod
 import tools as toolsmod
+from tools import Toolbox
 
 
 def _wiki():
@@ -446,6 +450,60 @@ def test_thinking_is_still_available_on_request() -> None:
     assert out["chat_template_kwargs"] == {"enable_thinking": True}
     out = mneme.ollama_to_openai({"messages": [], "think": False}, "m", "RULES")
     assert out["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def _rpc(tools, method, params=None, mid=1):
+    msg = {"jsonrpc": "2.0", "method": method, "params": params or {}}
+    if mid is not None:
+        msg["id"] = mid
+    return asyncio.run(mcp_endpoint.handle(tools, msg))
+
+
+def test_mcp_negotiates_a_version_it_knows() -> None:
+    tools = Toolbox(_wiki())
+    _, known = _rpc(tools, "initialize", {"protocolVersion": "2025-03-26"})
+    assert known["result"]["protocolVersion"] == "2025-03-26"
+    _, newer = _rpc(tools, "initialize", {"protocolVersion": "2099-01-01"})
+    assert newer["result"]["protocolVersion"] == mcp_endpoint.VERSIONS[0]
+    assert "tools" in newer["result"]["capabilities"]
+
+
+def test_mcp_lists_exactly_the_toolbox_with_input_schemas() -> None:
+    tools = Toolbox(_wiki(), search_url="http://x")
+    _, body = _rpc(tools, "tools/list")
+    listed = {t["name"]: t for t in body["result"]["tools"]}
+    assert set(listed) == {s["function"]["name"] for s in tools.schemas()}
+    assert listed["memory_write"]["inputSchema"]["required"]
+    assert "generate_image" not in listed
+
+
+def test_mcp_call_writes_memory_and_records_the_source() -> None:
+    wiki = _wiki()
+    tools = Toolbox(wiki)
+    args = {"path": "04-facts/bins.md", "content": "Bins go out on Tuesday.", "reason": "told"}
+    status, body = _rpc(tools, "tools/call", {"name": "memory_write", "arguments": args})
+    assert status == 200 and body["result"]["isError"] is False
+    assert "Tuesday" in wiki.read("04-facts/bins.md")
+    assert "source: mcp" in wiki.read("04-facts/bins.md")
+
+
+def test_mcp_refusals_are_tool_errors_not_protocol_errors() -> None:
+    tools = Toolbox(_wiki())
+    args = {"path": "00-core/x.md", "content": "x", "reason": "x"}
+    _, body = _rpc(tools, "tools/call", {"name": "memory_write", "arguments": args})
+    assert body["result"]["isError"] is True
+    assert body["result"]["content"][0]["text"].startswith("Refused")
+
+
+def test_mcp_rejects_what_it_does_not_serve() -> None:
+    tools = Toolbox(_wiki())
+    _, unknown = _rpc(tools, "tools/call", {"name": "rm_rf", "arguments": {}})
+    assert unknown["error"]["code"] == -32602
+    _, method = _rpc(tools, "resources/list")
+    assert method["error"]["code"] == -32601
+    assert _rpc(tools, "notifications/initialized", mid=None) == (202, None)
+    status, batch = asyncio.run(mcp_endpoint.handle(tools, [{"jsonrpc": "2.0"}]))
+    assert status == 400 and batch["error"]["code"] == -32600
 
 
 def main() -> int:

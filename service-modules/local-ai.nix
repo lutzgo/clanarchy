@@ -156,4 +156,5 @@ in {
   roles.webui = role "webui" {};
   roles.ollama = role "ollama" {};
   roles.opencode = role "opencode" {};
+  roles.hermes = role "hermes" {};
 }

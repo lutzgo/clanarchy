@@ -196,6 +196,19 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Hermes Agent, imported only inside the `hermes` container (roles.hermes of local-ai).
+    # Pinned to a commit: upstream main moves daily. Bump deliberately, then re-run
+    # scripts/ai-bench.py and a chat through the agent.
+    # Its nixpkgs does NOT follow ours: its Node toolchain overlay only builds against the
+    # nixpkgs its own flake.lock names. That revision is pinned here so the weekly update
+    # cannot move it; bump both lines together.
+    hermes-agent = {
+      url = "github:NousResearch/hermes-agent/8adc0f910ce59d013ed651faa2daca717e0fa1ff";
+      inputs.nixpkgs.url = "github:NixOS/nixpkgs/02c087f3fe673c9e317f206a627cb6b910336dbe";
+      inputs.flake-parts.follows = "flake-parts";
+      inputs.home-manager.follows = "home-manager";
+    };
+
     # Jovian-NixOS — Steam Deck (birte) support.
     # Jovian officially supports only nixos-unstable.  That used to make it
     # the reason a whole second nixpkgs existed; now `nixpkgs` IS unstable,

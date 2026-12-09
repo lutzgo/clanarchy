@@ -543,6 +543,12 @@
               address = "fdca:fe92::1";
               allowedSource = "fdca:fe92::2";
             }
+            # The Hermes agent's container.
+            {
+              name = "hermes";
+              address = "fdca:fe97::1";
+              allowedSource = "fdca:fe97::2";
+            }
           ];
         };
 
@@ -793,7 +799,14 @@
               address = "fdca:fe93::1";
               allowedSource = "fdca:fe93::2";
             }
+            # Hermes reaches mneme's tools (/mcp) over its own leg.
+            {
+              name = "hermes";
+              address = "fdca:fe97::1";
+              allowedSource = "fdca:fe97::2";
+            }
           ];
+          mcp.enable = true;
 
           # ── M29b: it remembers, it can look things up, it can draw ──────
           #
@@ -1053,6 +1066,21 @@
           # loud so a future model bump cannot move it silently.
           contextLength = 4096;
         };
+
+        # Hermes: the chat agent, on the 64K entry. MAC, address, leg and uid are rows in
+        # machines/ernst/allocations.nix; the DHCP reservation 02:00:00:90:00:1a -> 10.0.90.34
+        # must exist on the UDM before deploy.
+        roles.hermes.machines.ernst.settings = {
+          mac = "02:00:00:90:00:1a";
+          uid = 3045;
+          model = "qwen3.6-35b-a3b-64k";
+          leg = {
+            veth = "ai4";
+            hostAddress6 = "fdca:fe97::1";
+            localAddress6 = "fdca:fe97::2";
+          };
+        };
+
         # ── BOTH LAPTOPS DEFAULT TO ernst, AND ONLY miralda HAS A FALLBACK ──
         #
         # The fallback is manual: opencode reads one `model` at startup and has

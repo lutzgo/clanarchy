@@ -136,6 +136,15 @@
       });
     };
 
+    mcp.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Serve mneme's own tools (memory, document and web search, images) over MCP at
+        `/mcp` on the same port, for another agent on this host or behind `exposeOn`.
+      '';
+    };
+
     logLevel = lib.mkOption {
       type = lib.types.enum ["DEBUG" "INFO" "WARNING" "ERROR"];
       default = "INFO";
@@ -469,6 +478,7 @@
                   "--read-timeout ${toString settings.readTimeout}"
                   "--log-level ${settings.logLevel}"
                 ]
+                ++ lib.optional settings.mcp.enable "--mcp"
                 ++ lib.optionals mem.enable [
                   "--wiki ${wikiDir}"
                   "--context-budget ${toString mem.contextBudget}"
