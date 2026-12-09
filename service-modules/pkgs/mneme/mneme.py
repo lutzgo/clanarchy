@@ -50,6 +50,7 @@ from typing import Any
 import aiohttp
 from aiohttp import web
 
+import mcp_endpoint
 from memory import Wiki
 from tools import Toolbox
 
@@ -868,6 +869,18 @@ class Mneme:
     # Same daemon, same preamble, no translation: this is what nvf, opencode
     # and Open WebUI will use, and what Home Assistant itself will use once its
     # native llama.cpp integration is available here.
+    async def mcp(self, request: web.Request) -> web.Response:
+        # A browser on this host must not reach the tools (DNS rebinding); MCP
+        # clients send no Origin.
+        if request.headers.get("Origin"):
+            return web.json_response({"error": "browser origins are refused"}, status=403)
+        try:
+            msg = await request.json()
+        except ValueError:
+            return web.json_response(mcp_endpoint._error(None, -32700, "not JSON"), status=400)
+        status, body = await mcp_endpoint.handle(self.tools, msg)
+        return web.Response(status=status) if body is None else web.json_response(body, status=status)
+
     async def v1_models(self, request: web.Request) -> web.Response:
         return web.json_response(
             {
@@ -955,6 +968,8 @@ def build_app(cfg: argparse.Namespace) -> web.Application:
             web.post("/v1/chat/completions", mneme.v1_chat),
         ]
     )
+    if cfg.mcp:
+        app.add_routes([web.post("/mcp", mneme.mcp)])
     return app
 
 
@@ -972,6 +987,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--soul-dir", required=True, help="Directory holding SOUL.md and IRON_RULES.md.")
     parser.add_argument("--read-timeout", type=float, default=600.0)
     parser.add_argument("--log-level", default="INFO")
+    parser.add_argument("--mcp", action="store_true", help="Serve the tools over MCP at /mcp.")
 
     # ── M29b: memory, web search, images ────────────────────────────────────
     #
@@ -1049,6 +1065,7 @@ def main(argv: list[str] | None = None) -> None:
                 ("web-search", bool(cfg.search_url)),
                 ("documents", bool(cfg.documents_url)),
                 ("image-gen", bool(cfg.image_url)),
+                ("mcp", cfg.mcp),
             )
             if on
         ]
