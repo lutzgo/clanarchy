@@ -1,14 +1,15 @@
-"""mneme's tools over MCP (Streamable HTTP, stateless, JSON responses).
+"""A tool set over MCP: stateless JSON-RPC, one message in, one answer out.
 
-One POST carries one JSON-RPC message and gets one JSON answer; there is no
-session and no event stream. `handle` is transport-free so the tests can drive it.
+`handle` is transport-free (the daemon mounts it at POST /mcp; the tests drive it);
+`serve_stdio` runs it over stdin/stdout. A tool set is anything with `schemas`, `owns`, `call`.
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
+import sys
 from typing import Any
-
-from tools import Toolbox
 
 # Newest first. A client asking for one we do not know gets the newest we do.
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -23,7 +24,7 @@ def _error(mid: Any, code: int, message: str) -> dict:
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}
 
 
-def tool_list(tools: Toolbox) -> list[dict]:
+def tool_list(tools: Any) -> list[dict]:
     return [
         {
             "name": s["function"]["name"],
@@ -34,7 +35,7 @@ def tool_list(tools: Toolbox) -> list[dict]:
     ]
 
 
-async def handle(tools: Toolbox, msg: Any) -> tuple[int, dict | None]:
+async def handle(tools: Any, msg: Any, *, name: str = "mneme") -> tuple[int, dict | None]:
     """Answer one JSON-RPC message: (HTTP status, body or None)."""
     if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or "method" not in msg:
         return 400, _error(None, -32600, "expected one JSON-RPC 2.0 request")
@@ -47,7 +48,7 @@ async def handle(tools: Toolbox, msg: Any) -> tuple[int, dict | None]:
         result: dict = {
             "protocolVersion": want if want in VERSIONS else VERSIONS[0],
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "mneme", "version": "0.1.0"},
+            "serverInfo": {"name": name, "version": "0.1.0"},
             "instructions": INSTRUCTIONS,
         }
     elif method == "ping":
@@ -63,3 +64,19 @@ async def handle(tools: Toolbox, msg: Any) -> tuple[int, dict | None]:
     else:
         return 200, _error(mid, -32601, f"method {method!r} is not supported")
     return 200, {"jsonrpc": "2.0", "id": mid, "result": result}
+
+
+async def serve_stdio(tools: Any, *, name: str = "mneme") -> None:
+    """MCP over stdio: one JSON-RPC message per line in, one per line out."""
+    while line := await asyncio.to_thread(sys.stdin.readline):
+        if not line.strip():
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            body: dict | None = _error(None, -32700, "not JSON")
+        else:
+            _, body = await handle(tools, msg, name=name)
+        if body is not None:
+            sys.stdout.write(json.dumps(body, ensure_ascii=False) + "\n")
+            sys.stdout.flush()

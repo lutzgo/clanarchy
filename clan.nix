@@ -1074,6 +1074,9 @@
           mac = "02:00:00:90:00:1a";
           uid = 3045;
           model = "qwen3.6-35b-a3b-64k";
+          # Through Traefik like any client; both hosts take API keys, not forward-auth.
+          media.jellyfinUrl = "https://jellyfin.goclan.org";
+          media.immichUrl = "https://photos.goclan.org";
           leg = {
             veth = "ai4";
             hostAddress6 = "fdca:fe97::1";
