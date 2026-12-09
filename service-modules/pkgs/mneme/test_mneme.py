@@ -179,6 +179,7 @@ import tempfile
 import asyncio
 
 import mcp_endpoint
+import media as mediamod
 import memory as memmod
 import tools as toolsmod
 from tools import Toolbox
@@ -504,6 +505,92 @@ def test_mcp_rejects_what_it_does_not_serve() -> None:
     assert _rpc(tools, "notifications/initialized", mid=None) == (202, None)
     status, batch = asyncio.run(mcp_endpoint.handle(tools, [{"jsonrpc": "2.0"}]))
     assert status == 400 and batch["error"]["code"] == -32600
+
+
+class _FakeResponse:
+    def __init__(self, status, data):
+        self.status, self._data = status, data
+
+    async def json(self, content_type=None):
+        return self._data
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _FakeMedia:
+    """Stands in for aiohttp: records each request, answers by URL suffix."""
+
+    def __init__(self, status=200):
+        self.status, self.calls = status, []
+
+    def get(self, url, headers=None, params=None, timeout=None):
+        self.calls.append(("GET", url, params, headers))
+        if url.endswith("/Sessions"):
+            playing = {"Type": "Episode", "Name": "Pilot", "SeriesName": "Show", "ParentIndexNumber": 1, "IndexNumber": 2}
+            return _FakeResponse(self.status, [{"DeviceName": "TV", "PlayState": {"IsPaused": True}, "NowPlayingItem": playing}, {"DeviceName": "idle"}])
+        if url.endswith("/api/albums"):
+            return _FakeResponse(self.status, [{"albumName": "Urlaub", "assetCount": 12, "startDate": "2026-07-01", "endDate": "2026-07-14"}])
+        return _FakeResponse(self.status, {"Items": [{"Type": "Movie", "Name": "Film", "ProductionYear": 1999}]})
+
+    def post(self, url, headers=None, json=None, timeout=None):
+        self.calls.append(("POST", url, json, headers))
+        asset = {"id": "abc", "localDateTime": "2026-07-03T10:00:00", "exifInfo": {"city": "Kiel"}, "people": [{"name": "A"}, {"name": ""}]}
+        return _FakeResponse(self.status, {"assets": {"items": [asset]}})
+
+
+def _media(session, **over):
+    cfg = {"jellyfin_url": "http://j/", "jellyfin_key": "jk", "immich_url": "https://p", "immich_key": "ik"}
+    return mediamod.MediaTools(session_factory=lambda: session, **{**cfg, **over})
+
+
+def test_media_offers_only_what_has_a_url_and_a_key() -> None:
+    names = lambda t: {s["function"]["name"] for s in t.schemas()}
+    assert names(_media(None)) == {"media_search", "media_latest", "media_now_playing", "photo_search", "photo_albums"}
+    assert names(_media(None, immich_key="")) == {"media_search", "media_latest", "media_now_playing"}
+    assert names(_media(None, jellyfin_key="", immich_url="")) == set()
+
+
+def test_media_search_sends_the_key_in_a_header_and_clamps_the_limit() -> None:
+    s = _FakeMedia()
+    out = asyncio.run(_media(s).call("media_search", {"query": "film", "kind": "movie", "limit": 99}))
+    method, url, params, headers = s.calls[-1]
+    assert (method, url) == ("GET", "http://j/Items")
+    assert params["searchTerm"] == "film" and params["IncludeItemTypes"] == "Movie" and params["Limit"] == "20"
+    assert headers == {"X-Emby-Token": "jk"} and "jk" not in url
+    assert out == "- Movie: Film (1999)"
+
+
+def test_media_now_playing_names_the_episode_and_skips_idle_devices() -> None:
+    out = asyncio.run(_media(_FakeMedia()).call("media_now_playing", {}))
+    assert out == "- Episode: Show S01E02: Pilot · TV (paused)"
+
+
+def test_photo_search_builds_a_date_window_and_returns_links_not_images() -> None:
+    s = _FakeMedia()
+    out = asyncio.run(_media(s).call("photo_search", {"query": "beach", "after": "2026-07-01", "before": "2026-07-31"}))
+    _, url, body, headers = s.calls[-1]
+    assert url == "https://p/api/search/smart" and headers == {"x-api-key": "ik"}
+    assert body == {"query": "beach", "size": 8, "takenAfter": "2026-07-01T00:00:00.000Z", "takenBefore": "2026-07-31T23:59:59.999Z"}
+    assert out == "- 2026-07-03 · Kiel · A · https://p/photos/abc"
+
+
+def test_media_only_ever_reads() -> None:
+    s = _FakeMedia()
+    tools = _media(s)
+    for name in ("media_search", "media_latest", "media_now_playing", "photo_search", "photo_albums"):
+        asyncio.run(tools.call(name, {"query": "x"}))
+    posts = [c[1] for c in s.calls if c[0] == "POST"]
+    assert posts == ["https://p/api/search/smart"], posts
+
+
+def test_a_refused_media_key_is_a_tool_error_through_mcp() -> None:
+    tools = _media(_FakeMedia(status=401))
+    _, body = _rpc(tools, "tools/call", {"name": "media_latest", "arguments": {}})
+    assert body["result"]["isError"] is True and "API key" in body["result"]["content"][0]["text"]
 
 
 def main() -> int:

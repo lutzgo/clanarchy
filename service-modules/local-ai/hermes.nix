@@ -48,6 +48,18 @@
         description = "VLAN addresses that may reach the API server (Open WebUI). Empty: nobody.";
       };
     };
+    media = {
+      jellyfinUrl = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Jellyfin base URL as the container reaches it. Empty: no media tools. Prompts for an API key.";
+      };
+      immichUrl = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Immich base URL (also the prefix of photo links). Empty: no photo tools. Prompts for an API key.";
+      };
+    };
     denyCommands = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [
@@ -81,6 +93,25 @@
       secretsDir = "${config.clanarchy.containerDefaults.secretsRoot}/hermes-secrets";
       keyGen = config.clan.core.vars.generators.hermes-api;
       host = "[${settings.leg.hostAddress6}]";
+      jellyfin = settings.media.jellyfinUrl != "";
+      immich = settings.media.immichUrl != "";
+      mneme = pkgs.callPackage ../pkgs/mneme {};
+      # A blank answer would stage an empty key and re-prompt on every deploy.
+      keyPrompt = what: where: {
+        files."key".secret = true;
+        files."key".restartUnits = ["hermes-secrets.service" "container@hermes.service"];
+        prompts."key" = {
+          description = "${what} API key for the Hermes agent (${where})";
+          type = "hidden";
+        };
+        runtimeInputs = [pkgs.coreutils];
+        script = ''
+          set -euo pipefail
+          key=$(tr -d '\n' < "$prompts/key")
+          [ -n "$key" ] || { echo "empty key" >&2; exit 1; }
+          printf '%s' "$key" > "$out/key"
+        '';
+      };
       soul = pkgs.writeText "hermes-soul.md" ''
         # Who you are
 
@@ -94,101 +125,145 @@
 
         ${builtins.readFile ../pkgs/mneme/soul/IRON_RULES.md}
       '';
-    in {
-      assertions = [
+    in
+      lib.mkMerge [
+        (lib.mkIf jellyfin {
+          clan.core.vars.generators.hermes-jellyfin =
+            keyPrompt "Jellyfin" "Dashboard -> API Keys; the tools only send read requests";
+        })
+        (lib.mkIf immich {
+          clan.core.vars.generators.hermes-immich =
+            keyPrompt "Immich" "Account Settings -> API Keys; grant read permissions only";
+        })
         {
-          assertion = declared ? ${settings.model} && declared.${settings.model}.contextLength >= 64000;
-          message = "roles.hermes: model \"${settings.model}\" must be a roles.models entry with contextLength >= 64000 (Hermes refuses less at startup).";
-        }
-        {
-          assertion = agentSettings != null && agentSettings.mcp.enable;
-          message = "roles.hermes needs roles.agent with mcp.enable = true on ${machine.name}: its memory and document tools come from there.";
-        }
-      ];
+          assertions = [
+            {
+              assertion = declared ? ${settings.model} && declared.${settings.model}.contextLength >= 64000;
+              message = "roles.hermes: model \"${settings.model}\" must be a roles.models entry with contextLength >= 64000 (Hermes refuses less at startup).";
+            }
+            {
+              assertion = agentSettings != null && agentSettings.mcp.enable;
+              message = "roles.hermes needs roles.agent with mcp.enable = true on ${machine.name}: its memory and document tools come from there.";
+            }
+          ];
 
-      # Generated, never typed. Its own generator, so adding it rotates nothing else.
-      clan.core.vars.generators.hermes-api = {
-        files."key".secret = true;
-        files."key".restartUnits = ["hermes-secrets.service" "container@hermes.service"];
-        runtimeInputs = [pkgs.openssl pkgs.coreutils];
-        script = ''
-          set -euo pipefail
-          openssl rand -hex 32 | tr -d '\n' > "$out/key"
-        '';
-      };
+          # Generated, never typed. Its own generator, so adding it rotates nothing else.
+          clan.core.vars.generators.hermes-api = {
+            files."key".secret = true;
+            files."key".restartUnits = ["hermes-secrets.service" "container@hermes.service"];
+            runtimeInputs = [pkgs.openssl pkgs.coreutils];
+            script = ''
+              set -euo pipefail
+              openssl rand -hex 32 | tr -d '\n' > "$out/key"
+            '';
+          };
 
-      clanarchy.containers.hermes = {
-        enable = true;
-        mac = settings.mac;
-        stateDirs = [
-          {
-            path = settings.stateDir;
-            owner = settings.uid;
-            group = settings.uid;
-            mode = "2770";
-          }
-        ];
-        secrets."hermes.env".API_SERVER_KEY = {
-          file = keyGen.files."key".path;
-          required = true;
-        };
-        ula = [
-          {
-            veth = settings.leg.veth;
-            inherit (settings.leg) hostAddress6 localAddress6;
-          }
-        ];
-        bindMounts."/var/lib/hermes" = {
-          hostPath = settings.stateDir;
-          isReadOnly = false;
-        };
-        allowFrom =
-          map (peer: {
-            inherit peer;
-            inherit (settings.api) port;
-          })
-          settings.api.allowFrom;
-
-        config = {lib, ...}: {
-          imports = [inputs.hermes-agent.nixosModules.default];
-          time.timeZone = "Europe/Berlin";
-
-          # The module creates the user; the ids must be the ones that own the state on zdata.
-          users.users.hermes.uid = settings.uid;
-          users.groups.hermes.gid = settings.uid;
-
-          services.hermes-agent = {
+          clanarchy.containers.hermes = {
             enable = true;
-            stateDir = "/var/lib/hermes";
-            workingDirectory = "/var/lib/hermes/workspace";
-            environmentFiles = ["${secretsDir}/hermes.env"];
-            environment = {
-              API_SERVER_ENABLED = "true";
-              API_SERVER_HOST = "0.0.0.0";
-              API_SERVER_PORT = toString settings.api.port;
+            mac = settings.mac;
+            stateDirs = [
+              {
+                path = settings.stateDir;
+                owner = settings.uid;
+                group = settings.uid;
+                mode = "2770";
+              }
+            ];
+            secrets."hermes.env" =
+              {
+                API_SERVER_KEY = {
+                  file = keyGen.files."key".path;
+                  required = true;
+                };
+              }
+              // lib.optionalAttrs jellyfin {
+                MEDIA_JELLYFIN_KEY = {
+                  file = config.clan.core.vars.generators.hermes-jellyfin.files."key".path;
+                  required = true;
+                };
+              }
+              // lib.optionalAttrs immich {
+                MEDIA_IMMICH_KEY = {
+                  file = config.clan.core.vars.generators.hermes-immich.files."key".path;
+                  required = true;
+                };
+              };
+            ula = [
+              {
+                veth = settings.leg.veth;
+                inherit (settings.leg) hostAddress6 localAddress6;
+              }
+            ];
+            bindMounts."/var/lib/hermes" = {
+              hostPath = settings.stateDir;
+              isReadOnly = false;
             };
-            hermesHomeFiles."SOUL.md" = soul;
-            mcpServers.house.url = "http://${host}:${toString agentSettings.port}/mcp";
-            settings = {
-              model = {
-                default = settings.model;
-                provider = "custom";
-                base_url = "http://${host}:${toString inferencePort}/v1";
-                api_key = "sk-no-key-required";
-                context_length = declared.${settings.model}.contextLength;
+            allowFrom =
+              map (peer: {
+                inherit peer;
+                inherit (settings.api) port;
+              })
+              settings.api.allowFrom;
+
+            config = {lib, ...}: {
+              imports = [inputs.hermes-agent.nixosModules.default];
+              time.timeZone = "Europe/Berlin";
+
+              # The module creates the user; the ids must be the ones that own the state on zdata.
+              users.users.hermes.uid = settings.uid;
+              users.groups.hermes.gid = settings.uid;
+
+              services.hermes-agent = {
+                enable = true;
+                stateDir = "/var/lib/hermes";
+                workingDirectory = "/var/lib/hermes/workspace";
+                environmentFiles = ["${secretsDir}/hermes.env"];
+                environment = {
+                  API_SERVER_ENABLED = "true";
+                  API_SERVER_HOST = "0.0.0.0";
+                  API_SERVER_PORT = toString settings.api.port;
+                };
+                hermesHomeFiles."SOUL.md" = soul;
+                mcpServers =
+                  {
+                    house.url = "http://${host}:${toString agentSettings.port}/mcp";
+                  }
+                  // lib.optionalAttrs (jellyfin || immich) {
+                    # Read-only Jellyfin and Immich tools. Hermes fills the key references from its .env.
+                    media = {
+                      command = "${mneme}/bin/mneme-media-mcp";
+                      env =
+                        lib.optionalAttrs jellyfin {
+                          MEDIA_JELLYFIN_URL = settings.media.jellyfinUrl;
+                          MEDIA_JELLYFIN_KEY = "\${MEDIA_JELLYFIN_KEY}";
+                        }
+                        // lib.optionalAttrs immich {
+                          MEDIA_IMMICH_URL = settings.media.immichUrl;
+                          MEDIA_IMMICH_KEY = "\${MEDIA_IMMICH_KEY}";
+                        };
+                    };
+                  };
+                settings = {
+                  model = {
+                    default = settings.model;
+                    provider = "custom";
+                    base_url = "http://${host}:${toString inferencePort}/v1";
+                    api_key = "sk-no-key-required";
+                    context_length = declared.${settings.model}.contextLength;
+                  };
+                  # The container is the sandbox.
+                  terminal.backend = "local";
+                  approvals = {
+                    mode = "manual";
+                    cron_mode = "deny";
+                    deny = settings.denyCommands;
+                  };
+                  skills.write_approval = true;
+                };
               };
-              # The container is the sandbox.
-              terminal.backend = "local";
-              approvals = {
-                mode = "manual";
-                cron_mode = "deny";
-                deny = settings.denyCommands;
-              };
-              skills.write_approval = true;
             };
           };
-        };
-      };
-    };
+        }
+      ];
   };
 }
