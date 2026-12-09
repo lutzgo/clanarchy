@@ -1,18 +1,9 @@
 {lib, ...}:
-#
-# @clanarchy/machine-type — assign each machine to a hardware/role archetype.
-#
-# Replaces the previous pattern of importing all modules/roles/*.nix into every
-# machine in flake.nix and toggling them with clanarchy.roles.*.enable options.
-# Now the inventory declares which machines belong to which role and the service
-# applies only the relevant module.
-#
-# Roles:
-#   laptop  — GPU drivers, power management, lid-switch, optional Framework hw
-#   server  — SSH hardening, nix GC, store optimisation
-#   vm      — QEMU/KVM guest tools on top of the server baseline
-#   rpi     — Raspberry Pi redistributable firmware
-#
+# @clanarchy/machine-type: assign each machine a hardware archetype.
+#   laptop  GPU drivers, power management, lid switch, optional Framework hardware
+#   server  ssh hardening, nix GC, store optimisation
+#   vm      QEMU/KVM guest tools on top of server
+#   rpi     Raspberry Pi firmware
 {
   _class = "clan.service";
   manifest.name = "@clanarchy/machine-type";

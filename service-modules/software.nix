@@ -1,16 +1,7 @@
 {lib, ...}:
-#
-# @clanarchy/software — browser and email application profiles for machines.
-#
-# Multiple roles can be combined: a machine can be assigned to any subset of
-# browser and email roles simultaneously (e.g. librewolf + thunderbird + geary).
-#
-# Each role has a `user` setting controlling which Home Manager user receives
-# the browser/email configuration (overrides, native-messaging manifests, etc.).
-#
-# Browser roles: librewolf  firefox  chromium  chrome  edge
-# Email roles:   thunderbird  geary
-#
+# @clanarchy/software: browser and email application profiles. Roles can be combined;
+# each has a `user` setting for the Home Manager user that gets the configuration.
+# Browsers: librewolf firefox chromium chrome edge. Email: thunderbird geary.
 {
   _class = "clan.service";
   manifest.name = "@clanarchy/software";
@@ -21,29 +12,9 @@
   # BROWSER ROLES
   # ═══════════════════════════════════════════════════════════════════════════
 
-  # ── LibreWolf ──────────────────────────────────────────────────────────────
-  # System package + privacy overrides + KeePassXC native-messaging manifest,
-  # plus (since M27) declaratively installed extensions.
-  #
-  # ── A CORRECTION THIS BLOCK USED TO CARRY ─────────────────────────────────
-  #
-  # It said "No HM module exists for LibreWolf; configuration is via
-  # home.file."  The first half is FALSE at this pin — home-manager 26.05 ships
-  # `programs.librewolf`, built from the same `mkFirefoxModule` as Firefox, with
-  # `profiles.<n>.extensions.packages` and `policies` both available.
-  #
-  # THE SECOND HALF IS KEPT ANYWAY, and deliberately.  Adopting the HM module
-  # would mean:
-  #
-  #   * `programs.librewolf.settings` generates
-  #     ~/.librewolf/librewolf.overrides.cfg — EXACTLY the file the home.file
-  #     below writes.  The two cannot both own it.
-  #   * `programs.librewolf.enable` puts a second, separately-wrapped LibreWolf
-  #     in `home.packages` beside the systemPackages one here.
-  #
-  # That is a migration of working configuration for no gain, on two users'
-  # daily browser.  Extensions get a mechanism that does not touch any of it —
-  # see `extensions` below.
+  # LibreWolf: system package, privacy overrides, KeePassXC manifest, extensions by policy.
+  # Configured through home.file, not `programs.librewolf`: the HM module would own the same
+  # overrides file and install a second wrapped LibreWolf.
   roles.librewolf = {
     description = "LibreWolf browser: system package, privacy overrides, KeePassXC native messaging, policy-installed extensions.";
     interface.options.user = lib.mkOption {
@@ -52,14 +23,8 @@
       description = "Home Manager user to configure LibreWolf for.";
     };
 
-    # ── Extensions, as an ExtensionSettings policy (M27) ─────────────────────
-    #
-    # MACHINE-WIDE, NOT PER-USER, which is why this is a sibling of `user`
-    # rather than something under it.  A Firefox-family policy lives in the
-    # wrapped PACKAGE, and `environment.systemPackages` installs one package
-    # for the whole machine.  That matches how the `chromium` role's managed
-    # policies already work here, and it is fine because the machines this is
-    # set on have one LibreWolf user each.
+    # Extensions as an ExtensionSettings policy. Machine-wide: a policy lives in the wrapped
+    # package.
     interface.options.extensions = lib.mkOption {
       default = [];
       description = ''
@@ -125,14 +90,10 @@
         lib,
         ...
       }: let
-        # Capture the NixOS-level keepassxc path for the native-messaging manifest.
-        # Using a let-binding so the HM module can reference it via closure without
-        # receiving a separate pkgs argument.
+        # The NixOS-level keepassxc path, captured for the HM module.
         keepassxcProxy = "${pkgs.keepassxc}/bin/keepassxc-proxy";
 
-        # `.override` on the WRAPPER, which is what `pkgs.librewolf` is
-        # (`wrapFirefox librewolf-unwrapped`).  Overriding the unwrapped
-        # package would do nothing — policies are a property of the wrapper.
+        # `.override` on the wrapper: policies are a property of the wrapper.
         librewolfPackage =
           if settings.extensions == []
           then pkgs.librewolf
@@ -192,12 +153,8 @@
     };
   };
 
-  # ── Firefox ───────────────────────────────────────────────────────────────
-  # Enables Firefox and wires the HM module.  Profile creation and Stylix
-  # theming (stylix.targets.firefox.profileNames) are intentionally left to the
-  # per-machine config (browsers.nix / users/sabine.nix) so that this role can
-  # be added without conflicting with an existing profile setup (e.g. lgo's
-  # "hardened" arkenfox profile on miralda).
+  # Firefox: enables it and wires the HM module. Profiles and Stylix targets stay in the
+  # per-machine config.
   roles.firefox = {
     description = "Firefox browser; profile setup and Stylix theming left to per-machine config.";
     interface.options.user = lib.mkOption {
@@ -219,12 +176,7 @@
     };
   };
 
-  # ── ungoogled-chromium ────────────────────────────────────────────────────
-  # Installs the privacy-hardened Chromium fork.  Privacy flags are baked into
-  # the binary by lib/overlays.nix (applied in modules/base.nix); managed policies and
-  # extensions should be configured per-machine in environment.etc and/or a
-  # dedicated home-module (see modules/users/lgo/browsers.nix for
-  # the full miralda setup).
+  # ungoogled-chromium. Privacy flags are baked in by lib/overlays.nix.
   roles.chromium = {
     description = "ungoogled-chromium (privacy-hardened Chromium; flags via clan.nix overlay).";
     interface.options.user = lib.mkOption {
@@ -264,14 +216,8 @@
           NetworkPredictionOptions = 2; # 2 = disabled
           SearchSuggestEnabled = false;
 
-          # ── Encrypted DNS (system-resolver mode) ─────────────────────
-          # "automatic" = Chrome's "With your current service provider":
-          # queries go through the OS resolver (systemd-resolved), which
-          # Chrome opportunistically upgrades to DoH if the configured DNS
-          # server is a known DoH endpoint.  Required so internal names
-          # served by our LAN resolver (e.g. *.skynet.lan via Technitium)
-          # resolve — "secure" mode with a public DoH template bypasses
-          # systemd-resolved entirely and NXDOMAINs on private zones.
+          # "automatic": DNS goes through systemd-resolved, so internal names (*.skynet.lan)
+          # resolve. "secure" with a public DoH template bypasses it.
           DnsOverHttpsMode = "automatic";
 
           # ── Permission defaults (2 = block) ─────────────────────────

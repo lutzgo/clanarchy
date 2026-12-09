@@ -1,150 +1,20 @@
-# service-modules/monitoring.nix
+# @clanarchy/monitoring: node_exporter on every machine (roles.client); Prometheus,
+# Alertmanager, alertmanager-ntfy and Grafana in one nspawn container on ernst (roles.server).
+# Scrape targets are derived from role membership, which is why this is a clan service.
 #
-# @clanarchy/monitoring — Prometheus + Alertmanager + Grafana on ernst, and a
-# node_exporter on every machine in the clan.
+# The container has two legs. eth0 (VLAN 90) is how Traefik reaches Grafana. mon0 is a
+# point-to-point ULA veth to the host: it reaches ernst's own exporters, and the host
+# forwards and SNATs it onto ZeroTier (zt+) to reach the laptops, so scrapes arrive from
+# ernst's ZeroTier address.
 #
-# ── Why this lives in service-modules/ and not machines/ernst/containers/ ────
+# Exporters listen on [::] and are restricted by ip6tables to the server's ZeroTier address
+# and the container's mon0 address (not `openFirewall`: it renders through iptables too,
+# where an IPv6 source fails).
 #
-#   Every other container on ernst (jellyfin, arr, traefik) lives in
-#   machines/ernst/containers/, and M2b's "the units live with the service, not
-#   with the topology" note says to keep it that way.  This one does not, for a
-#   reason that is specific to it:
-#
-#     THE SCRAPE TARGETS ARE DERIVED FROM CLAN ROLE MEMBERSHIP.  M6's whole
-#     point is that adding a machine to `roles.client` is the ONLY step needed
-#     to monitor it — no hand-maintained target list anywhere.  The role
-#     membership is visible only inside a clan.service module's `perInstance`
-#     (as the `roles` argument), so the thing that generates the scrape config
-#     has to live here.  Splitting the container away from the config it is
-#     built from would mean plumbing a derived list through a NixOS option and
-#     hoping the two halves stay in step.
-#
-#   Everything ernst-specific about the container — bridge, VLAN, MAC, state
-#   path, domain — is a ROLE SETTING with its value in clan.nix's inventory,
-#   which is where per-machine facts belong in this repo.  The file itself
-#   names no machine.
-#
-# ── Two roles ───────────────────────────────────────────────────────────────
-#
-#   roles.client  every machine.  node_exporter, listening on IPv6, reachable
-#                 ONLY from the monitoring stack (see FIREWALL below).
-#                 Optionally the zfs and smartctl exporters and node_exporter's
-#                 systemd collector — ernst takes all three, the laptops take
-#                 none of them.
-#   roles.server  ernst.  ONE systemd-nspawn container holding Prometheus,
-#                 Alertmanager, alertmanager-ntfy and Grafana.  nspawn because
-#                 architecture invariant #1 puts trusted, storage-heavy
-#                 workloads there: this one talks to the internet on nobody's
-#                 behalf and its TSDB is the only thing here that grows.
-#
-# ── HOW THE CONTAINER REACHES ANYTHING: two legs, and both are load-bearing ──
-#
-#   This container is the first on ernst that must reach things which are NOT
-#   on VLAN 90, and that is the one genuinely new piece of engineering in M6.
-#
-#   LEG 1 — eth0: veth on br0, Services VLAN 90, exactly like jellyfin/arr/
-#   traefik.  DHCP against a UDM-Pro reservation keyed on the pinned MAC.  This
-#   is how TRAEFIK REACHES GRAFANA, and it is the only leg any consumer VLAN
-#   ever sees.  Nothing else uses it.
-#
-#   LEG 2 — mon0: a point-to-point veth to the HOST, on a link-local ULA that
-#   never leaves ernst.  It exists because the two things Prometheus must
-#   scrape are both unreachable from VLAN 90:
-#
-#     (a) ernst's OWN exporters.  The host is on VLAN 50 and br0 is a member of
-#         VLAN 50 only, so a packet from .14 to 10.0.50.10 hairpins out to the
-#         UDM-Pro and back and is subject to the Services→Servers zone pair.
-#         M5 lost a round to exactly this shape (its `curl` from ernst timed out
-#         after 136 s while a LAN browser worked).  mon0 makes the host one hop
-#         away with no gateway, no ZBF rule, and no UniFi round.
-#
-#     (b) THE REST OF THE FLEET.  miralda, biene and birte are laptops.  They
-#         are not on any VLAN ernst can reach; they are on ZeroTier, whose
-#         rfc4193 addresses live on the HOST's zt* interface, inside the host's
-#         netns.  A container on VLAN 90 has no path to them at all.
-#
-#         So the host forwards for it: a /128 route per client via mon0, IPv6
-#         forwarding on, and SNAT out zt+ (networking.nat, below).  The routes
-#         are PER TARGET rather than a prefix — they are derived from the same
-#         clan vars the targets are, so the container can reach exactly the
-#         machines it is supposed to scrape and nothing else on the mesh.
-#
-#         The SNAT has a second effect that is not incidental: scrapes arrive at
-#         a laptop FROM ERNST'S OWN ZEROTIER ADDRESS, which is precisely the
-#         source the client role's firewall rule allows.  One address to
-#         permit, fleet-wide, and it is the address clan itself deploys from.
-#
-#   WHY NOT host networking (privateNetwork = false).  It would make both of
-#   these free, and it is what Jellyfin did before M2b.  It would also re-open
-#   three host ports on ernst — Grafana, Prometheus, Alertmanager — four PRs
-#   after #82 deleted the last one (ledger row L3), and it would put Grafana on
-#   VLAN 50 where Traefik cannot reach it without a ZBF rule.  Trading two
-#   in-repo routing lines for a UniFi rule and a re-opened host port is the
-#   wrong direction.
-#
-# ── FIREWALL: who may scrape ────────────────────────────────────────────────
-#
-#   Exporters listen on [::] and are then source-restricted in the client's own
-#   firewall to exactly two addresses:
-#
-#     the server machine's ZeroTier address   (laptops: the SNAT'd source)
-#     the monitoring container's mon0 address (ernst: the direct source)
-#
-#   Both are permitted on every client, uniformly.  The mon0 address is
-#   unroutable off ernst, so the rule permitting it on a laptop can never
-#   match — it is there so the rule set reads the same everywhere rather than
-#   branching on which machine holds the server role.
-#
-#   ip6tables and NOT the exporters' own `openFirewall`.  That option renders
-#   its filter through `ip46tables`, i.e. through the IPv4 binary too, and an
-#   IPv6 source address in an iptables rule fails.  extraCommands with an
-#   explicit ip6tables is the same escape hatch containers/arr/ uses, for
-#   the same reason: it fails loudly if a rule will not insert.
-#
-# ── ALERTING: ZED AND PROMETHEUS BOTH, WITH A HARD BOUNDARY ─────────────────
-#
-#   M6's prompt required a choice: (a) absorb ZFS alerting into Prometheus and
-#   retire modules/observability/zfs-ntfy.nix's zedlet, or (b) keep both — and
-#   whichever is chosen, two systems must NOT alert on the same pool event.
-#
-#   THIS IS (b), and the boundary is drawn so the overlap is empty:
-#
-#     ZED owns POOL AND VDEV STATE.  It is edge-triggered by the kernel, it
-#     fires in the same second the transition happens, it runs on every machine
-#     in the fleet (commonBase imports it), and — the part that decides this —
-#     IT KEEPS WORKING WHEN THE MONITORING CONTAINER IS DOWN.  Prometheus
-#     cannot alert on ernst's pool while the thing that would alert is on
-#     ernst's pool.
-#
-#     PROMETHEUS OWNS EVERYTHING ZED CANNOT SEE: capacity, SMART predictions,
-#     unreachable hosts, failed units, certificate expiry.  There is
-#     DELIBERATELY NO zfs_pool_health ALERT RULE.  The metric is scraped and
-#     shown on the dashboard — that is a panel, not a notification.
-#
-#     THE TWO INTERLOCK, which is what makes (b) better than (a) rather than
-#     merely more:  the one thing ZED cannot report is its own death, and
-#     `ZedNotRunning` below is a Prometheus rule that fires when zfs-zed is not
-#     active.  Prometheus watches the watcher; ZED covers the window in which
-#     Prometheus is what has failed.
-#
-#   BOTH PATHS END AT THE SAME ntfy TOPIC — the clan var
-#   `zfs-ntfy.files.url`, generated per machine and already deployed on ernst.
-#   No second topic, no second secret, no second thing to mute on a phone.  The
-#   staging unit below splits that URL into the baseurl/topic pair
-#   alertmanager-ntfy wants; see it for why the URL is not simply passed on.
-#
-# ── WHAT IS DELIBERATELY NOT HERE ───────────────────────────────────────────
-#
-#   - No Prometheus web UI route.  Its listener is bound inside the container
-#     and never opened; `nixos-container run monitoring -- curl -s
-#     localhost:9090/api/v1/...` is the debugging path.  An unauthenticated
-#     read of every metric in the house is not a management-network problem,
-#     and the same argument containers/traefik.nix makes for the Traefik
-#     dashboard applies unchanged.
-#   - No blackbox exporter, no rule library.  Six alerts.  Dashboards were
-#     held to one as well (M6: "the restraint is the feature") until 2026-12,
-#     when per-service ones were asked for: monitoring-dashboards.nix.
-#   - No Loki.  Logs are a different milestone and a much larger disk question.
+# Alerting: ZED owns pool and vdev state (it works when this container is down), so there
+# is no zfs_pool_health rule; Prometheus owns everything else, including ZedNotRunning.
+# Both publish to the same ntfy topic. Prometheus has no route; debug with
+#   nixos-container run monitoring -- curl -s localhost:9090/api/v1/...
 {
   config,
   lib,
@@ -152,11 +22,7 @@
   directory,
   ...
 }: let
-  ############################################################################
-  # Ports.  Upstream defaults throughout — restated once so the firewall
-  # rules, the scrape config and the Traefik backend in
-  # machines/ernst/containers/traefik.nix can all be read against one list.
-  ############################################################################
+  # Upstream default ports, in one place for the firewall, the scrape config and Traefik.
   ports = {
     node = 9100; # prometheus-node-exporter
     zfs = 9134; # prometheus-zfs-exporter
@@ -171,38 +37,14 @@
     unpoller = 9130; # UniFi (unpoller), loopback inside the container
   };
 
-  ############################################################################
-  # The host↔container point-to-point link (leg 2 in the header).
-  #
-  # A locally-chosen ULA out of fd00::/8.  It is NOT routed, NOT advertised and
-  # NOT reachable from anywhere but ernst: the only two addresses on it are the
-  # two ends of one veth pair.  /128s on both sides, which is what
-  # containers.<n>.extraVeths produces — nixos-containers adds a host route to
-  # the far side on each end, so there is no on-link prefix to get wrong.
-  #
-  # The name mon0 is the veth's name on BOTH sides (nspawn's
-  # --network-veth-extra=NAME with a single name), so it appears as mon0 on the
-  # host and as mon0 in the container.
-  ############################################################################
+  # The host-container point-to-point link: an unrouted ULA, /128 on both ends.
+  # The veth is named mon0 on both sides.
   monVeth = "mon0";
   monHostAddr = "fdca:fe90::1"; # ernst
   monContainerAddr = "fdca:fe90::2"; # the monitoring container
 
-  ############################################################################
-  # Reading a peer machine's ZeroTier address out of clan vars.
-  #
-  # clan-core's zerotier service generates `zerotier-ip-<machine>-<instance>`
-  # as a SHARED, NON-SECRET var, so the value is a plain file in the repo at
-  # vars/shared/... and any machine's evaluation can read any other machine's.
-  # That is what makes "targets are generated, not listed" possible at all:
-  # the address is a fact clan already owns, not one this module invents.
-  #
-  # `default = null` rather than the throw getPublicValue defaults to.  A
-  # machine added to roles.client before `clan vars generate` has run for it
-  # would otherwise fail EVERY machine's evaluation, including CI's, with an
-  # error about a file nobody has heard of.  Null is filtered out below and
-  # reported as a warning instead.
-  ############################################################################
+  # A peer's ZeroTier address from clan vars (shared, non-secret). null instead of a throw:
+  # a client added before `clan vars generate` must not fail every machine's evaluation.
   ztIpOf = instance: machineName:
     clanLib.getPublicValue {
       generator = "zerotier-ip-${machineName}-${instance}";
@@ -216,9 +58,7 @@ in {
   manifest.description = "Prometheus, Alertmanager and Grafana on one machine; node_exporter on all of them.";
   manifest.readme = builtins.readFile ./monitoring.md;
 
-  ##############################################################################
-  # roles.client — every machine in the clan.
-  ##############################################################################
+  # roles.client: every machine.
   roles.client = {
     description = "Exports host metrics for the monitoring server to scrape.";
 
@@ -515,52 +355,28 @@ in {
         pkgs,
         ...
       }: let
-        # Every address permitted to scrape this machine.  See FIREWALL in
-        # the file header for why both entries are present on every machine.
-        #
-        # The zerotier instance name is read per SERVER MACHINE rather than
-        # off `roles.server.settings`: clan-core deprecated role-level
-        # settings access in perInstance (it warns at eval and says the
-        # attribute goes away next release), and the per-machine path is
-        # both supported and more correct — nothing stops two servers being
-        # on two different meshes.
+        # Every address permitted to scrape this machine. The zerotier instance is read per
+        # server machine (role-level settings access is deprecated in perInstance).
         serverMachines = roles.server.machines or {};
         serverZtIps = lib.filter (v: v != null) (lib.mapAttrsToList
           (name: m: ztIpOf m.settings.zerotierInstance name)
           serverMachines);
         scrapeSources = serverZtIps ++ [monContainerAddr];
 
-        # Where the container-unit collector drops its .prom file.
-        #
-        # Under /var/lib and not /run: node_exporter reads whatever is in
-        # here at scrape time, and a tmpfs would mean every reboot has a
-        # window in which the file is absent and the metric silently missing
-        # rather than zero.
+        # Under /var/lib, not /run: on a tmpfs the file is absent after boot and the metric
+        # silently missing.
         textfileDir = "/var/lib/prometheus-node-exporter-textfile";
 
-        # ── M31's deliverability facts, as data ──────────────────────────
-        #
-        # Not options, deliberately. Every one of these is a property of
-        # THIS deployment that already appears verbatim in
-        # machines/ernst/containers/mail.nix and docs/guides/mail.md, and a
-        # third configurable copy is a third thing to leave stale. A fleet
-        # that grows a second mail server can promote them then.
-        #
-        # `reversedIp` is precomputed rather than reversed in shell, so a
-        # typo is an evaluation error here instead of a query against the
-        # wrong address that comes back clean and reassuring.
+        # Deliverability facts of this deployment (also in containers/mail.nix).
+        # `reversedIp` is precomputed so a typo fails evaluation.
         mailRep = rec {
           container = "mail";
           publicIp = "78.94.91.74";
           reversedIp = "74.91.94.78";
           expectedPtr = "mail.goclan.org";
 
-          # Only lists that publish the 127.0.0.2 / 127.0.0.1 test points,
-          # because the positive control is what makes an answer
-          # trustworthy. A list without one cannot be distinguished from a
-          # list that has stopped answering, so it would be monitoring
-          # theatre. UCEPROTECT is excluded on different grounds: it lists
-          # entire ranges as policy and would be permanently red.
+          # Only lists that publish the 127.0.0.2 test point: without a positive control a silent
+          # list looks clean. UCEPROTECT lists whole ranges and would be permanently red.
           blocklists = [
             "zen.spamhaus.org"
             "b.barracudacentral.org"
@@ -568,16 +384,8 @@ in {
           ];
         };
 
-        # Failed units inside the nspawn containers, as Prometheus metrics.
-        #
-        # `systemctl -M <name>` talks to the container's init through
-        # machined — no exporter inside each container, no extra port, no
-        # per-container firewall rule. Measured at 2 ms per container on
-        # ernst, against seven of them.
-        #
-        # ONLY FAILED UNITS ARE EMITTED. The steady state is an empty file,
-        # so this costs nothing in cardinality, and an alert on
-        # `== 1` needs no `state=` matcher.
+        # Failed units inside the nspawn containers, via `systemctl -M` (no exporter per container).
+        # Only failed units are emitted; the steady state is an empty file.
         containerUnitsCollector = pkgs.writeShellApplication {
           name = "clanarchy-container-units-collector";
           runtimeInputs = [pkgs.systemd pkgs.jq pkgs.gawk pkgs.coreutils];
@@ -626,28 +434,10 @@ in {
           '';
         };
 
-        # Coredumps in the last hour, per executable, as Prometheus metrics.
-        #
-        # Read from the journal rather than from /var/lib/systemd/coredump,
-        # because the directory is vacuumed under storage pressure — which is
-        # exactly what a crash loop causes — so counting files there
-        # UNDERCOUNTS precisely when the number matters most. The journal
-        # entry survives the core file it describes.
-        #
-        # No collector-success metric here, unlike the container collector
-        # next door. That one deliberately swallows a per-container failure
-        # so one wedged container cannot hide the other six, which means its
-        # unit exits 0 and something else has to notice. This script has no
-        # such case: writeShellApplication sets -euo pipefail, so any failure
-        # fails the UNIT, and a failed host unit already trips
-        # SystemdUnitFailed.
-        # Unhealthy podman containers, by name.
-        #
-        # No collector-success metric, the coredump collector's argument:
-        # writeShellApplication sets -euo pipefail, so a podman that cannot
-        # answer fails the UNIT, and a failed host unit trips
-        # SystemdUnitFailed. That unit has a readable name, unlike the
-        # healthcheck units this replaces.
+        # Coredumps in the last hour per executable, from the journal (the coredump directory is
+        # vacuumed during a crash loop).
+        # Unhealthy podman containers by name. Both scripts fail the unit on error, which
+        # SystemdUnitFailed reports.
         podmanHealthCollector = pkgs.writeShellApplication {
           name = "clanarchy-podman-health-collector";
           runtimeInputs = [config.virtualisation.podman.package pkgs.coreutils];
@@ -703,11 +493,8 @@ in {
           '';
         };
 
-        # SAS HBA temperature and fault resets, as Prometheus metrics.
-        #
-        # `clanarchy_hba_collector_success` is 0 unless storcli answered for at
-        # least one controller and every controller it listed returned a
-        # temperature, so a broken storcli cannot pass for a cool card.
+        # SAS HBA temperature and fault resets. `clanarchy_hba_collector_success` is 0 unless
+        # storcli answered for every controller.
         hbaCollector = pkgs.writeShellApplication {
           name = "clanarchy-hba-collector";
           runtimeInputs = [pkgs.storcli pkgs.jq pkgs.coreutils pkgs.gnugrep];
@@ -757,25 +544,8 @@ in {
           '';
         };
 
-        # IPv6 global-scope addresses, as a Prometheus metric.
-        #
-        # SN2's safe state, made observable. See the option description for
-        # why this is worth a timer: the property was previously established
-        # by a human typing `ip -6 addr` and reading it, twice, three weeks
-        # apart.
-        #
-        # `scope global` is doing the filtering. It excludes link-local
-        # (fe80::/10) by definition, which is what every container has. ULA
-        # IS scope global to the kernel, so M6's own fdca:fe90::/64
-        # monitoring network and ZeroTier's fd00::/8 rfc4193 addresses have
-        # to be dropped by prefix or the steady state would never be zero —
-        # and a metric whose steady state is "some" is one nobody alerts on.
-        #
-        # Emitted unconditionally, including the zero. Unlike the container
-        # and coredump collectors, whose steady state is an ABSENT series,
-        # this one's whole job is to assert a negative: an absent series here
-        # would be indistinguishable from the collector having died, and the
-        # alert would then be silent in exactly the case it exists for.
+        # IPv6 global-scope addresses, ULA prefixes (monitoring, ZeroTier) excluded.
+        # Emitted unconditionally, zero included: an absent series would hide a dead collector.
         ipv6GuardCollector = pkgs.writeShellApplication {
           name = "clanarchy-ipv6-guard-collector";
           runtimeInputs = [pkgs.iproute2 pkgs.gnugrep pkgs.coreutils];
@@ -813,24 +583,10 @@ in {
           '';
         };
 
-        # ── M31's deliverability tripwire ───────────────────────────────
-        #
-        # Emits three families, all unconditionally including their zeros —
-        # ipv6Guard's reasoning: this collector asserts negatives, and an
-        # absent series would be indistinguishable from the collector having
-        # died, which is the one case the alerts exist for.
-        #
-        # EVERY QUERY GOES THROUGH THE MAIL CONTAINER, not the host. The
-        # option's description carries the measurement; the short version is
-        # that Technitium forwards, Spamhaus refuses forwarded queries with
-        # 127.255.255.254, and a host-side check would therefore read
-        # "refused" as "clean" forever.
-        #
-        # `nixos-container run` and not `systemd-run --machine`: the latter
-        # leaves a failed transient unit behind on any error, which trips
-        # `ContainerSystemdUnitFailed` and pages about the monitoring rather
-        # than the thing monitored. That cost four false alerts on
-        # 2026-09-27 and is written down in the runbooks.
+        # Mail reputation checks; zeros are emitted too. Every query goes through the mail
+        # container's resolver (Spamhaus refuses forwarded queries, which would read as clean).
+        # `nixos-container run`, not `systemd-run --machine`: the latter leaves failed transient
+        # units behind and trips ContainerSystemdUnitFailed.
         mailReputationCollector = pkgs.writeShellApplication {
           name = "clanarchy-mail-reputation-collector";
           runtimeInputs = [pkgs.coreutils pkgs.gnused pkgs.gnugrep];
@@ -924,68 +680,18 @@ in {
           ++ lib.optional settings.exporters.zfs ports.zfs
           ++ lib.optional settings.exporters.smartctl ports.smartctl;
       in {
-        ####################################################################
-        # node_exporter.
-        #
-        # LISTENING ON [::] AND NOT 0.0.0.0, which is the module default.
-        # Every scrape of a laptop arrives over ZeroTier, and clan's ZeroTier
-        # is rfc4193 IPv6 ONLY — there is no v4 address on that mesh to bind.
-        # Linux's default bindv6only=0 means the [::] socket still accepts
-        # v4-mapped connections, so ernst's own loopback-ish scrape over mon0
-        # and any future v4 path both keep working.
-        ####################################################################
+        # node_exporter on [::]: ZeroTier is IPv6 only; v4-mapped connections still work.
         services.prometheus.exporters.node = {
           enable = true;
           listenAddress = "[::]";
           port = ports.node;
 
-          # Restriction is done below with an explicit ip6tables rule; see
-          # FIREWALL in the file header for why openFirewall cannot be used.
+          # Restricted below with ip6tables.
           openFirewall = false;
 
           enabledCollectors = lib.optional settings.exporters.systemd "systemd";
 
-          # TRIMMED DEFAULTS.  node_exporter is idle between scrapes — it does
-          # no background work — so the cost of running it is the cost of one
-          # scrape per interval, and these are the default collectors whose
-          # per-scrape cost is real and whose output nothing here reads:
-          #
-          #   arp, btrfs, dmi, edac, entropy, fibrechannel, infiniband,
-          #   ipvs, mdadm, nfs, nfsd, nvme, rapl, selinux, softnet,
-          #   tapestats, thermal_zone, xfs, zfs
-          #
-          # (powersupplyclass was on this list until the Machines dashboard
-          # gained a Battery panel, 2026-12; it reads one small sysfs dir.)
-          #
-          # `hwmon` and `thermal_zone` walk sysfs trees that are large on a
-          # laptop; `nvme` and `mdadm` and `fibrechannel` are hardware nobody
-          # in this fleet has in the shape those collectors expect; `zfs` is
-          # ARC statistics, which the dedicated exporter's pool metrics
-          # supersede for every question asked here.
-          #
-          # `netdev`, `filesystem`, `cpu`, `meminfo`, `loadavg`, `diskstats`,
-          # `stat`, `time`, `uname`, `os` are all KEPT — they are what the
-          # dashboard and every alert are built from.
-          #
-          # ── M13 CORRECTS THE `zfs` LINE ABOVE ───────────────────────────
-          #
-          # It said the dedicated exporter's pool metrics "supersede" this
-          # collector for every question asked here.  That was true of the
-          # questions M6 asked and is NOT true in general: the two answer
-          # different things and neither can stand in for the other.
-          #
-          #   zfs_exporter          POOL — health, capacity, fragmentation.
-          #   node_exporter `zfs`   ARC — hit ratio, size, evictions, read
-          #                         from /proc/spl/kstat/zfs.
-          #
-          # M13 asks for ARC specifically, and on ernst it is worth having:
-          # it is the machine with 47 TB behind it, and ARC hit ratio is what
-          # explains "why did the library get slow" when the pool is healthy
-          # and the disks are not busy.
-          #
-          # It stays OFF everywhere else.  On a laptop ARC behaviour is
-          # decided by whether the lid was shut, which is not a series
-          # anybody reads.
+          # Collectors nothing here reads are off. `zfs` (ARC statistics) is on for ernst only.
           disabledCollectors =
             [
               "arp"
@@ -1009,15 +715,7 @@ in {
             ]
             ++ lib.optional (!settings.exporters.arc) "zfs";
 
-          # The textfile collector is on by default in node_exporter, but it
-          # reads nothing until it is told where to look. One flag serves
-          # every feeder, so it is set if any of them is enabled.
-          #
-          # ALL of them. This listed only `containers` and `coredumps`, so
-          # `ipv6Guard` or `mailReputation` enabled on their own would have
-          # written .prom files that nothing read. Their alerts would then sit
-          # silent, never firing, which is the failure both were written to
-          # catch. It worked on ernst only because ernst enables all of them.
+          # One flag serves every textfile feeder; set if any of them is enabled.
           extraFlags =
             lib.optional
             (settings.exporters.containers
@@ -1029,20 +727,8 @@ in {
             "--collector.textfile.directory=${textfileDir}";
         };
 
-        ####################################################################
-        # Failed units inside the nspawn containers.
-        #
-        # A HOST timer, not an exporter per container. The alternative —
-        # node_exporter inside each of ernst's seven containers — is seven
-        # processes, seven ports and seven firewall rules to answer one
-        # question, and each one would then need its own scrape config that
-        # nobody would remember to add for container number eight.
-        #
-        # Every minute rather than on demand, because the textfile collector
-        # is a file read: node_exporter has no way to trigger this, so the
-        # file has to already be current when a scrape lands. A minute is
-        # well inside the 15m `for` on the alert.
-        ####################################################################
+        # A host timer, not an exporter per container. Every minute, because the textfile
+        # collector only reads what is already there.
         systemd.tmpfiles.rules =
           lib.optional
           (settings.exporters.containers
@@ -1075,8 +761,7 @@ in {
           timerConfig = {
             OnBootSec = "2m";
             OnUnitActiveSec = "1m";
-            # No Persistent: a missed run is worthless, the next one in
-            # sixty seconds supersedes it entirely.
+            # No Persistent: the next run supersedes a missed one.
           };
         };
 
@@ -1085,11 +770,7 @@ in {
           serviceConfig = {
             Type = "oneshot";
             ExecStart = lib.getExe podmanHealthCollector;
-            # Even a read-only `podman ps` takes podman's storage and libpod
-            # locks, so those trees have to stay writable under
-            # ProtectSystem=strict. /run/lock too: without it this exited 125
-            # with `open /run/lock/netavark.lock: read-only file system`,
-            # measured on ernst 2026-11-17 under exactly these settings.
+            # `podman ps` takes storage and libpod locks: those trees and /run/lock stay writable.
             PrivateNetwork = true;
             ProtectHome = true;
             ProtectSystem = "strict";
@@ -1169,11 +850,7 @@ in {
           serviceConfig = {
             Type = "oneshot";
             ExecStart = lib.getExe ipv6GuardCollector;
-            # NOT PrivateNetwork, unlike its two neighbours above. This one
-            # reads the network configuration, and a private netns would
-            # give it an empty one — it would report zero addresses
-            # forever, which is the answer the alert is looking for. A
-            # collector that cannot fail is not a collector.
+            # Not PrivateNetwork: it reads the network configuration and would report zero forever.
             PrivateDevices = true;
             ProtectHome = true;
             ProtectSystem = "strict";
@@ -1187,32 +864,20 @@ in {
           wantedBy = ["timers.target"];
           timerConfig = {
             OnBootSec = "2m";
-            # Five minutes, not one: a delegated prefix arriving is a
-            # change measured in ISP outages and router reboots, and the
-            # alert waits 15m anyway. There is nothing to gain from
-            # polling this at the rate of a crash loop.
+            # Five minutes: a delegated prefix changes rarely and the alert waits 15m anyway.
             OnUnitActiveSec = "5m";
           };
         };
 
         systemd.services.clanarchy-mail-reputation = lib.mkIf settings.exporters.mailReputation {
           description = "Collect mail FCrDNS and DNSBL status for node_exporter";
-          # The container has to be up to answer: every query goes through
-          # its resolver. Without this the collector reports an outage of
-          # the mail server as a reputation failure, which is true but
-          # names the wrong thing.
+          # Queries go through the container's resolver, so it must be up.
           after = ["container@${mailRep.container}.service"];
           serviceConfig = {
             Type = "oneshot";
             ExecStart = lib.getExe mailReputationCollector;
-            # NOT PrivateNetwork — this one is entirely network. Same
-            # exception ipv6-guard takes above, for the mirror-image
-            # reason: there it would see no addresses, here it would
-            # resolve nothing, and in both cases the collector would
-            # cheerfully report the healthy answer forever.
-            #
-            # NOT PrivateDevices either: `nixos-container run` needs
-            # /dev/ptmx to allocate the pty it runs the command on.
+            # Not PrivateNetwork (it is all network) and not PrivateDevices (`nixos-container run`
+            # needs /dev/ptmx).
             ProtectHome = true;
             ProtectSystem = "strict";
             ReadWritePaths = [textfileDir];
@@ -1224,26 +889,14 @@ in {
           description = "Check mail reverse DNS and blocklist status twice daily";
           wantedBy = ["timers.target"];
           timerConfig = {
-            # Twice a day, against a guide that said QUARTERLY and meant
-            # "when somebody remembers". Both facts change on somebody
-            # else's schedule — an ISP renumbering, a listing by a
-            # neighbour's infected host — so the useful question is how
-            # long we are willing to be silently undeliverable, not how
-            # fast the value moves. Half a day, against the alert's own
-            # 6h `for`, puts the worst case under a day.
-            #
-            # Not faster: these are third-party nameservers answering
-            # queries we are a guest of, and the `usable` control doubles
-            # the query count already.
+            # Twice a day: these are third-party nameservers, and the alert has a 6h `for`.
             OnBootSec = "10m";
             OnUnitActiveSec = "12h";
             RandomizedDelaySec = "30m";
           };
         };
 
-        ####################################################################
-        # zfs_exporter — pool health, capacity, fragmentation.
-        ####################################################################
+        # zfs_exporter: pool health, capacity, fragmentation.
         services.prometheus.exporters.zfs = lib.mkIf settings.exporters.zfs {
           enable = true;
           listenAddress = "[::]";
@@ -1251,39 +904,20 @@ in {
           openFirewall = false;
         };
 
-        ####################################################################
-        # smartctl_exporter — per-device SMART.
-        #
-        # `devices` left empty so it autodiscovers.  ernst's disks sit behind
-        # an HBA and their /dev/sd* names are not stable across a reboot (see
-        # docs/incidents/ernst-slot12-drop-2026-08-11.md); a hand-listed
-        # device path would monitor whatever landed on that letter this boot,
-        # which is worse than useless because it would look like it worked.
-        ####################################################################
+        # smartctl_exporter. `devices` empty so it autodiscovers: /dev/sd* names behind the HBA
+        # are not stable across reboots.
         services.prometheus.exporters.smartctl = lib.mkIf settings.exporters.smartctl {
           enable = true;
           listenAddress = "[::]";
           port = ports.smartctl;
           openFirewall = false;
 
-          # 0.15.0 collects five SCSI metrics it never declares in Describe()
-          # (scsi_percentage_used_endurance_indicator and the four verify
-          # error counters).  client_golang refuses a page holding a metric
-          # with an unregistered descriptor, so ONE SAS disk turns every
-          # scrape into a 500 — ernst's HBA disks are SAS, and from the
-          # 2026-11-02 deploy on the job read `up == 0` and InstanceDown went
-          # to ntfy as "ernst is not answering scrapes".  The exporter itself
-          # was running and logging normally the whole time.
-          #
-          # Upstream issue #406, fix in PR #397 (open as of 2026-11-04,
-          # main.go hunk only) — applied by the overlay just below.
+          # 0.15.0 emits SCSI metrics it never declares, so one SAS disk turns every scrape into a
+          # 500 (upstream #406, fix in PR #397), applied by the overlay below.
         };
 
-        # An overlay because the exporter module has no `package` option; its
-        # unit names pkgs.prometheus-smartctl-exporter directly.  Scoped by the
-        # same flag, so only a machine running this exporter gets a patched
-        # build.  Drop it when nixpkgs ships a release containing the fix —
-        # the build fails loudly once the patch no longer applies.
+        # An overlay because the exporter module has no `package` option. Drop it when nixpkgs
+        # ships the fix; the build fails once the patch no longer applies.
         nixpkgs.overlays = lib.mkIf settings.exporters.smartctl [
           (_final: prev: {
             prometheus-smartctl-exporter = prev.prometheus-smartctl-exporter.overrideAttrs (old: {
@@ -1292,21 +926,8 @@ in {
           })
         ];
 
-        ####################################################################
-        # The scrape ACL.
-        #
-        # One accept per (source, port) pair, appended to nixos-fw.  The
-        # firewall's start script emits allowedTCPPorts first, then
-        # extraCommands, then the catch-all -j nixos-fw-log-refuse — so these
-        # land before the refuse and after everything else, and nothing needs
-        # to go in extraStopCommands because the chain is flushed and rebuilt
-        # on every start and reload.  Same placement argument as
-        # machines/ernst/containers/arr/.
-        #
-        # If `up` is 0 for a machine that is demonstrably awake, this is the
-        # first thing to check:
-        #   ip6tables -L nixos-fw -n --line-numbers | grep 9100
-        ####################################################################
+        # The scrape ACL: one accept per (source, port), appended to nixos-fw before the refuse.
+        # If `up` is 0 for an awake machine: ip6tables -L nixos-fw -n --line-numbers | grep 9100
         networking.firewall.extraCommands =
           lib.concatMapStrings (
             src:
@@ -1326,9 +947,7 @@ in {
     };
   };
 
-  ##############################################################################
-  # roles.server — the machine that runs the stack.
-  ##############################################################################
+  # roles.server: the machine that runs the stack.
   roles.server = {
     description = "Runs Prometheus, Alertmanager and Grafana in one nspawn container.";
 
@@ -1370,24 +989,9 @@ in {
         '';
       };
 
-      # ── M13: the media-stack targets ──────────────────────────────────────
-      #
-      # FOUR MORE SCRAPE TARGETS, and they share one shape deliberately: an
-      # `address` that defaults to "" and disables the job when left empty.
-      # That is the authelia option's pattern below, and it is what keeps this
-      # a clan-service module that HAPPENS to be pointed at a media stack on
-      # ernst rather than one that requires one — the laptops hold this role's
-      # `client` side and must never need to know these exist.
-      #
-      # Each of them is a plain HTTP endpoint on a VLAN-90 address reached by a
-      # single layer-2 hop inside br0 on this host, exactly like the traefik
-      # and authelia jobs.  None of them gets an alert rule, for the reason
-      # those two do not either: `InstanceDown` keys on always_on="true", which
-      # is a label only the MACHINE targets carry.  What these buy is the
-      # dashboard and the history.
-      # The UniFi controller on the UDM Pro, through unpoller in the container
-      # (which reaches the UDM on the Services VLAN gateway; the host need
-      # not). Dashboards: service-modules/monitoring-unifi/.
+      # Optional scrape targets: each has an address that defaults to "" and disables its job.
+      # None carries an alert (InstanceDown keys on always_on, a machine-only label).
+      # UniFi goes through unpoller in the container.
       unifi = {
         url = lib.mkOption {
           type = lib.types.str;
@@ -1734,53 +1338,9 @@ in {
           default = 8000;
           description = "prometheus-qbittorrent-exporter's listener (its own default).";
         };
-
-        # ── THERE IS NO OLLAMA OPTION HERE, AND IT IS NOT AN OVERSIGHT ──────
-        #
-        # M13's brief says "ADD AN OLLAMA TARGET", so that it appears `up` and
-        # reports VRAM before M15's GPU arbitration needs the history.  The
-        # premise does not hold, and it was checked on the running machine
-        # rather than reasoned about:
-        #
-        #   ernst, 2026-08-26, ollama 0.32.3
-        #     GET http://127.0.0.1:11434/metrics    404
-        #     GET http://127.0.0.1:11434/api/tags   200
-        #
-        # OLLAMA SERVES NO PROMETHEUS ENDPOINT.  A scrape job pointed at it
-        # would report up=0 forever, which is worse than no job: it is an
-        # alert-shaped object that can never go green, on a dashboard that is
-        # supposed to make red mean something.
-        #
-        # TWO FURTHER REASONS NOT TO PAPER OVER IT WITH AN EXPORTER HERE:
-        #
-        #   1. THE WANTED SERIES IS THE GPU'S, NOT OLLAMA'S.  M15 has to
-        #      arbitrate between Ollama, the gamescope HTPC session and Tdarr
-        #      over ONE 24 GiB card.  Ollama's own view of its allocation
-        #      cannot see the other two, so even a working Ollama exporter
-        #      would answer a narrower question than the one being asked.
-        #   2. NOTHING IS PACKAGED.  ernst's pin has
-        #      prometheus-nvidia-gpu-exporter and no AMD equivalent — no
-        #      amd-smi-exporter, no rocm-smi-exporter — and the card is a
-        #      Navi 31.  So this is a hand-rolled derivation, i.e. a third one
-        #      in a milestone that already has two.
-        #
-        # HANDED TO M15 WITH THE MEASUREMENT ATTACHED, rather than dropped.
-        # M11's numbers are what make the history worth having at all: 22482
-        # MiB at 64k with q8_0 against a 24560 MiB card, i.e. 2078 MiB of
-        # headroom.  M15 should start by packaging an AMD SMI exporter and
-        # scraping the CARD, and it will then cover all three claimants at
-        # once.
       };
 
-      # ── M7: the identity provider ─────────────────────────────────────────
-      #
-      # Two INDEPENDENT things behind one attribute, because they are one box:
-      # a scrape target, and Grafana's OIDC issuer.  Either can be left off.
-      #
-      # The module knows nothing about Authelia beyond these values — no
-      # generator name is hard-wired, no address is assumed — so this stays a
-      # clan service module that happens to be pointed at one on ernst rather
-      # than one that requires it.
+      # Authelia: a scrape target and Grafana's OIDC issuer; either can be left off.
       authelia = {
         address = lib.mkOption {
           type = lib.types.str;
@@ -1860,18 +1420,7 @@ in {
         };
       };
 
-      # ── M18: CrowdSec, and the one alert that matters ─────────────────────
-      #
-      # Same shape as `authelia` above — an address that defaults to "" and
-      # disables the job — so this stays a clan-service module that HAPPENS to
-      # be pointed at an ingress boundary on ernst rather than one that
-      # requires one.
-      #
-      # THE ADDRESS IS TRAEFIK'S, and that is not a copy-paste.  CrowdSec runs
-      # INSIDE the Traefik container's network namespace, because that is the
-      # only namespace that sees the pre-DNAT source address of a WAN request —
-      # see machines/ernst/containers/crowdsec.nix.  So it shares 10.0.90.12
-      # and answers on a port of its own.
+      # CrowdSec runs inside the Traefik container's netns, so the address is Traefik's.
       crowdsec = {
         address = lib.mkOption {
           type = lib.types.str;
@@ -1897,36 +1446,12 @@ in {
           description = "CrowdSec's Prometheus listener (its own upstream default).";
         };
 
-        # THERE IS NO `wanEntryPoint` OPTION, and its absence is deliberate.
-        #
-        # The obvious way to write "the wan entrypoint is up" is to match
-        # Traefik's `traefik_entrypoint_*{entrypoint="wan"}` series.  Those are
-        # per-listener COUNTERS: they do not exist until that listener has
-        # served a request, so an idle wan entrypoint has no series at all and
-        # an alert keyed on it would be quietly unable to fire — precisely the
-        # failure the alert exists to catch, reintroduced inside the alert.
-        #
-        # `up{job="traefik"} == 1` is the signal used instead, and it is sound
-        # rather than a fallback: the wan entryPoint is declared in Traefik's
-        # STATIC config, and Traefik exits if it cannot bind a declared
-        # entryPoint.  A Traefik that is answering scrapes is a Traefik whose
-        # wan listener is bound.
+        # No `wanEntryPoint` option: Traefik's per-entrypoint counters do not exist until a
+        # request was served. `up{job="traefik"}` is the signal; Traefik exits if it cannot bind.
       };
 
-      ##########################################################################
-      # M19 — llama-server.  THE TARGET M13 COULD NOT ADD.
-      #
-      # M13 wanted four media-stack targets and shipped three, because ollama
-      # 0.32.3 answers 404 on /metrics (measured on ernst, 2026-08-26) and a job
-      # for it could only ever be `up == 0`.  llama-server serves real metrics,
-      # so the gap closes here.
-      #
-      # NO ADDRESS OPTION, and that is the point: llama-server runs on ernst
-      # ITSELF, so the address this container reaches it on is already known to
-      # this module as `monHostAddr`.  A hand-typed address would be a second
-      # source of truth for a number the module already computes — which is the
-      # specific bug M6's prompt forbids.
-      ##########################################################################
+      # llama-swap's /metrics, reached on the host end of mon0. No address option: the module
+      # already knows it.
       localAi = {
         enable = lib.mkEnableOption ''
           scraping llama-server's metrics over mon0
@@ -1945,22 +1470,8 @@ in {
           healthy; machines/ernst/networking.nix asserts uniqueness now
         '';
 
-        # THERE IS NO `model` OPTION, and its absence is the point.
-        #
-        # There was one: the scrape used to target llama-server's ROUTER, whose
-        # /metrics answers HTTP 400 "model name is missing from the request"
-        # unless `?model=<name>` is given.  That made a model name mandatory
-        # here — and made the job report `up == 0` whenever that one model's
-        # file was absent, which reads as an outage rather than as "no model is
-        # loaded".  It was observed doing exactly that while the coder model
-        # was still downloading.
-        #
-        # M19 dropped the router (llama-swap has no externally-managed-backend
-        # mode, so it spawns llama-server itself).  llama-swap's own /metrics is
-        # a plain scrape: HTTP 200, `llamaswap_*` series, no parameter, up
-        # whether or not a model is resident.  Nothing per-model belongs here.
-        #
-        #   curl -s 'http://[fdca:fe90::1]:11434/metrics' | head
+        # No `model` option: llama-swap's /metrics needs no parameter and is up without a
+        # resident model.  curl -s 'http://[fdca:fe90::1]:11434/metrics' | head
       };
 
       zerotierInstance = lib.mkOption {
@@ -2020,40 +1531,27 @@ in {
         pkgs,
         ...
       }: let
-        ##################################################################
         # Identity on the Services VLAN.
-        ##################################################################
         vethName = "vb-monitoring";
 
-        # Numeric ids, continuing the 3000-range family established by
-        # containers/arr/ (3002–3004) and containers/traefik.nix (3005).
-        # nspawn passes uids and gids through unmapped, so an id chosen in
-        # here is an id on zdata — and stateDir is on zdata.  Add a row to
-        # machines/ernst/allocations.nix for any new one.
-        #
-        # NOT in group media, either of them.  Neither service has any
-        # business holding a handle to the library.
+        # Numeric ids from machines/ernst/allocations.nix: nspawn passes them through unmapped
+        # onto zdata. Not in group media.
         prometheusUid = 3006;
         prometheusGid = 3006;
         grafanaUid = 3007;
         grafanaGid = 3007;
 
-        ##################################################################
         # Targets, generated from clan role membership.
-        ##################################################################
         clientRole = roles.client or {machines = {};};
         clientNames = lib.attrNames clientRole.machines;
 
-        # The machine holding this role scrapes ITSELF over mon0, and every
-        # other client over ZeroTier.  Two different addresses, one rule:
-        # "how do I get to that machine from inside this container".
+        # The server scrapes itself over mon0 and every other client over ZeroTier.
         addrOf = name:
           if name == machine.name
           then monHostAddr
           else ztIpOf settings.zerotierInstance name;
 
-        # Machines whose address could not be resolved are dropped rather
-        # than throwing — see ztIpOf.  They are reported in `warnings`.
+        # Unresolvable machines are dropped and reported in `warnings`.
         resolvable = lib.filter (n: addrOf n != null) clientNames;
         unresolvable = lib.filter (n: addrOf n == null) clientNames;
 
@@ -2062,11 +1560,7 @@ in {
         # An IPv6 literal has to be bracketed in a Prometheus target.
         targetFor = name: port: let a = addrOf name; in "[${a}]:${toString port}";
 
-        # One static_config per machine so each carries its own labels.
-        # `instance` is set explicitly: Prometheus would otherwise derive it
-        # from __address__, and a dashboard legend full of
-        # [fdda:106a:...:711f]:9100 is unreadable and changes if a machine's
-        # ZeroTier identity is ever regenerated.
+        # One static_config per machine; `instance` is set explicitly so legends are readable.
         staticFor = name: port: {
           targets = [(targetFor name port)];
           labels = {
@@ -2081,51 +1575,22 @@ in {
         # Machines that run a given optional exporter.
         withExporter = which: lib.filter (n: (settingsOf n).exporters.${which}) resolvable;
 
-        ##################################################################
-        # Secrets staging (host side).
-        #
-        # Same shape and the same reasoning as containers/traefik.nix: a
-        # directory WE own, rewritten in place, rather than a bind of
-        # /run/secrets — which is a symlink to a per-generation directory
-        # that is REPLACED on every deploy, so an nspawn bind established at
-        # container start would keep exposing a deleted generation.
-        #
-        # The directory is 0711 root:root: traversable by anyone, listable by
-        # nobody.  It holds two files with DIFFERENT consumers and therefore
-        # different owners, which is the thing to get right here:
-        #
-        #   ntfy.yml              0400 root:root  — read by PID 1 as a
-        #                         systemd credential, before it drops to the
-        #                         alertmanager-ntfy dynamic user.
-        #   grafana-password      0400 uid 3007   — read by GRAFANA ITSELF,
-        #                         unprivileged, via $__file{}.
-        #
-        # PR #84 shipped the second shape broken once: a file the
-        # unprivileged consumer could read, inside a directory it could not
-        # traverse.  0711 on the directory is what prevents the repeat.
-        ##################################################################
+        # Secrets staging on the host: a directory we own, not a bind of /run/secrets (which is
+        # replaced on every deploy). 0711 so each consumer can traverse to its own file.
         secretsDir = "/run/monitoring-secrets";
         ntfyConfFile = "${secretsDir}/ntfy.yml";
         grafanaPwFile = "${secretsDir}/grafana-admin-password";
         grafanaKeyFile = "${secretsDir}/grafana-secret-key";
 
-        # Navidrome's metrics password, staged for Prometheus' basic_auth.
-        #
-        # THE BARE-VALUE FILE, not the KEY=value one the same generator
-        # emits for Navidrome's own EnvironmentFile.  Prometheus reads the
-        # whole file as the password.
+        # The bare-value file: Prometheus reads the whole file as the password.
         navidromePwFile = "${secretsDir}/navidrome-metrics-password";
 
-        # The UniFi account's password, for unpoller. Prompted below, staged
-        # like everything else here.
         unifiPwFile = "${secretsDir}/unifi-password";
         unifiPwGen =
           if config.clan.core.vars.generators ? unifi-unpoller
           then config.clan.core.vars.generators.unifi-unpoller
           else {files."password".path = "/no-such-path";};
 
-        # Jellyfin's API key, for the exporter inside the container. Same
-        # staging and tolerance as the Home Assistant token below.
         jellyfinKeyFile = "${secretsDir}/jellyfin-api-key";
         jellyfinKeyGen = let
           g = settings.mediaStack.jellyfinApiKeyGenerator;
@@ -2134,7 +1599,6 @@ in {
           then config.clan.core.vars.generators.${g}
           else {files."api-key".path = "/no-such-path";};
 
-        # Home Assistant's bearer token, same staging and same tolerance.
         hassTokenFile = "${secretsDir}/homeassistant-token";
         hassTokenGen = let
           g = settings.mediaStack.homeAssistantTokenGenerator;
@@ -2143,22 +1607,13 @@ in {
           then config.clan.core.vars.generators.${g}
           else {files."token".path = "/no-such-path";};
 
-        # Guarded the same way grafanaGen and the ntfy generator are: naming
-        # a generator that does not exist yet is an EVALUATION error, and an
-        # evaluation error names an attribute rather than the command a
-        # human forgot to run.  This one lives in
-        # machines/ernst/containers/arr/, so a fleet without a media
-        # stack never defines it at all.
+        # Guarded: naming a generator that does not exist is an evaluation error.
         navidromeMetricsGen =
           if config.clan.core.vars.generators ? navidrome-metrics
           then config.clan.core.vars.generators.navidrome-metrics
           else {files."password".path = "/no-such-path";};
 
-        # Guarded rather than selected directly.  Without the guard, a
-        # machine holding this role with `clanarchy.zfs.ntfy.enable = false`
-        # fails evaluation on a missing attribute, and the error names a
-        # generator rather than the option that was never turned on — so the
-        # assertion below would never get the chance to say the useful thing.
+        # Guarded, so the assertion below can name the option that is off.
         ntfyUrlFile =
           if config.clan.core.vars.generators ? zfs-ntfy
           then config.clan.core.vars.generators.zfs-ntfy.files."url".path
@@ -2166,12 +1621,7 @@ in {
 
         grafanaGen = config.clan.core.vars.generators.monitoring-grafana;
 
-        # ── M7: Grafana's OIDC client secret ────────────────────────────
-        #
-        # Guarded the same way ntfyUrlFile is, and for the same reason: a
-        # machine that has not enabled OIDC must not fail evaluation on a
-        # generator that legitimately does not exist there.  The `enable`
-        # flag is the thing that decides, not the presence of an attribute.
+        # Guarded on `enable`, like ntfyUrlFile.
         oidc = settings.authelia.oidc;
         grafanaOidcFile = "${secretsDir}/grafana-oidc-client-secret";
         oidcSecretPath =
@@ -2179,26 +1629,15 @@ in {
           then config.clan.core.vars.generators.${oidc.secretGenerator}.files.${oidc.secretFile}.path
           else "/no-such-path";
 
-        # Optional ntfy bearer token, from the same module and the same
-        # opt-in that gates the zedlet's — one switch, both publishers, so
-        # they cannot end up disagreeing about whether the topic is
-        # authenticated.
+        # Optional ntfy bearer token, on the same switch as the zedlet's.
         ntfyAuth = config.clanarchy.zfs.ntfy.auth.enable;
         ntfyTokenFile =
           if ntfyAuth
           then config.clan.core.vars.generators.zfs-ntfy-token.files."token".path
           else "/no-such-path";
 
-        ##################################################################
-        # The dashboards, as code — a directory tree whose folders become
-        # Grafana folders (foldersFromFilesStructure below).
-        #
-        # Fleet/clanarchy-fleet.json is the original overview, kept as JSON.
-        # Everything else is ./monitoring-dashboards.nix: written in Nix
-        # against the metric names this Prometheus holds. Until 2026-12 the
-        # fleet overview was the only dashboard, on purpose (M6: "the
-        # restraint is the feature"); the service dashboards were asked for.
-        ##################################################################
+        # Dashboards as code; folders become Grafana folders. The fleet overview is JSON, the
+        # rest is ./monitoring-dashboards.nix.
         serviceDashboards = import ./monitoring-dashboards.nix {inherit lib;};
         dashboardDir = pkgs.runCommand "clanarchy-grafana-dashboards" {} (''
             mkdir -p $out/Fleet
@@ -2215,10 +1654,8 @@ in {
             serviceDashboards));
       in
         lib.mkMerge [
-          # The UniFi account's password. PROMPTED: the account is made in
-          # UniFi OS by hand (see settings.unifi.user), so it exists before the
-          # deploy that asks for it. Only declared when a controller is set,
-          # so a fleet without one is never prompted.
+          # Prompted: the account is created in UniFi OS by hand. Only declared when a controller
+          # is set.
           (lib.mkIf (settings.unifi.url != "") {
             clan.core.vars.generators.unifi-unpoller = {
               files."password".secret = true;
@@ -2233,15 +1670,8 @@ in {
             };
           })
           {
-            ####################################################################
-            # It is an error to hold this role without the ntfy var.
-            #
-            # Without it the staging unit below evaluates
-            # `files."url".path` to the literal "/no-such-path" and the failure
-            # surfaces at deploy time as a container that will not start, with
-            # nothing in the message about zfs-ntfy.  Say it at eval time
-            # instead.
-            ####################################################################
+            # Holding this role without the ntfy var would bake "/no-such-path" into the staging
+            # unit; fail at evaluation instead.
             assertions = [
               {
                 assertion = config.clanarchy.zfs.ntfy.enable;
@@ -2253,10 +1683,7 @@ in {
                 '';
               }
               {
-                # A target without its credential is WORSE than no target: the
-                # job reports up=0 with a 401, which is indistinguishable from
-                # Navidrome being down and will be investigated as an outage.
-                # Fail the build instead.
+                # A target without its credential reads as an outage (401); fail the build instead.
                 assertion =
                   settings.mediaStack.navidromeAddress
                   == ""
@@ -2273,8 +1700,6 @@ in {
                 '';
               }
               {
-                # Same reasoning as Navidrome's: a job with no token is a
-                # permanent 401 that reads as an outage.
                 assertion =
                   settings.mediaStack.homeAssistantAddress
                   == ""
@@ -2296,23 +1721,7 @@ in {
               each, commit vars/shared/, and re-deploy this machine.
             '';
 
-            ####################################################################
-            # Stage both secrets.
-            #
-            # GENERATE BEFORE YOU DEPLOY, for the reason containers/traefik.nix
-            # spells out: clan-core cannot know a sops secret's path until the
-            # secret exists, so a deploy that runs before `clan vars generate`
-            # bakes "/no-such-path" into this script and produces a system whose
-            # staging unit can never succeed however often it is restarted.  The
-            # failure is at least fail-closed — this unit fails, the container
-            # never starts, and there is no monitoring rather than monitoring
-            # that silently never alerts.
-            #
-            # ROTATING EITHER SECRET needs a restart, not just a deploy: if this
-            # unit's text is unchanged systemd will not re-run it when the
-            # underlying sops file changes.  After `clan vars generate`:
-            #     systemctl restart monitoring-secrets container@monitoring
-            ####################################################################
+            # Run `clan vars generate` before deploying, or "/no-such-path" is baked in.
             systemd.services.monitoring-secrets = {
               description = "Stage the ntfy topic and Grafana admin password for container@monitoring";
               after = ["local-fs.target"];
@@ -2474,32 +1883,10 @@ in {
               '';
             };
 
-            ####################################################################
-            # Leg 2's host half: forward and SNAT the container onto ZeroTier.
-            #
-            # WHAT THIS DOES:  a packet from ${monContainerAddr} to a client's
-            # ZeroTier address arrives on mon0, is forwarded (hence the sysctl
-            # networking.nat sets), leaves on zt*, and has its source rewritten
-            # to ernst's own ZeroTier address.  Without the rewrite the reply
-            # would be addressed to a ULA the laptop has never heard of and would
-            # be routed out of its default interface into nothing.
-            #
-            # externalInterface = "zt+", a WILDCARD, because ZeroTier names its
-            # interface after the network id (ztXXXXXXXX) and that name is not
-            # known here.  iptables accepts the "+" suffix; nothing else on this
-            # host is named zt*.
-            #
-            # SCOPE:  internalIPv6s is a single /128 and there are no
-            # internalInterfaces, so this NATs exactly one address and nothing
-            # else.  IPv4 NAT is inert — no internalIPs, no forwardPorts.
-            #
-            # SIDE EFFECT WORTH KNOWING: net.ipv6.conf.all.forwarding = 1 makes
-            # the kernel stop accepting router advertisements by default.  That
-            # is a no-op on ernst, which already sets IPv6AcceptRA = false on br0
-            # and on the trunk (machines/ernst/networking.nix) and holds no
-            # RA-derived address anywhere.  It would NOT be a no-op on a machine
-            # that gets its IPv6 from RA — do not copy this block to one.
-            ####################################################################
+            # Leg 2's host half: forward and SNAT the container's one /128 onto ZeroTier (zt+ is a
+            # wildcard; the interface is named after the network id).
+            # IPv6 forwarding stops the kernel accepting RAs: do not copy this to a machine that gets
+            # its IPv6 from RA.
             networking.nat = {
               enable = true;
               enableIPv6 = true;
@@ -2507,94 +1894,21 @@ in {
               internalIPv6s = ["${monContainerAddr}/128"];
             };
 
-            # KEEP NetworkManager OFF mon0, and this one is easy to miss.
-            #
-            # nixpkgs ships a udev rule marking `v[eb]-*` as NM_UNMANAGED
-            # whenever NetworkManager is enabled, which is why no container veth
-            # in this repo has ever needed listing (see the note in
-            # machines/ernst/networking.nix).  `mon0` does NOT match that glob.
-            #
-            # On a host running BOTH networkd and NetworkManager — which ernst
-            # does, via the couch stack's desktop modules — an unlisted,
-            # unmatched link is exactly what NM auto-connects to: it would create
-            # a profile, start DHCP on a point-to-point ULA link with no server
-            # on it, and can strip the address the container's start script put
-            # there.  The symptom would be every scrape failing at once, some
-            # minutes after boot, with the config unchanged.
-            #
-            # This appends to the list in machines/ernst/networking.nix rather
-            # than replacing it.
+            # Keep NetworkManager off mon0: it does not match nixpkgs' `v[eb]-*` unmanaged rule, and
+            # NM would start DHCP on it and can strip its address.
             networking.networkmanager.unmanaged = ["interface-name:${monVeth}"];
 
-            ####################################################################
-            # Vars generator: Grafana's admin password.
-            #
-            # PROMPTED, like go-password and traefik-acme, rather than generated:
-            # a human types this into a login form, so a value nobody chose and
-            # nobody can remember has to be looked up out of sops every time.
-            #
-            # It stays relevant after M7.  Authelia will front the ROUTE, but
-            # Grafana's local admin is the account that still works when the
-            # identity provider is the thing that is broken — which is exactly
-            # when someone needs to look at a dashboard.
-            ####################################################################
-            # ── Make a rotated ntfy secret re-stage itself ──────────────────
-            #
-            # The 2026-08-24 rotation needed a manual
-            # `systemctl restart monitoring-secrets container@monitoring`,
-            # and the reason it is easy to forget is that nothing looks wrong
-            # without it: the staging unit's SCRIPT is unchanged (it embeds the
-            # sops PATH, not the contents), so systemd sees an unchanged unit,
-            # does not re-run it, and the previous topic stays staged in /run
-            # while the deploy reports success.  Alerts then keep going to the
-            # topic that was just rotated away from.
-            #
-            # BOTH units are listed and both are needed.  Restarting
-            # container@monitoring alone would not re-run the staging oneshot
-            # (RemainAfterExit=true, already active); restarting the staging
-            # oneshot alone would rewrite /run while alertmanager-ntfy keeps the
-            # copy it loaded as a systemd credential at start.  systemd orders
-            # them correctly on its own through the existing Before=.
-            #
-            # Declared HERE and not in modules/observability/zfs-ntfy.nix
-            # because monitoring-secrets exists only on the machine holding this
-            # role — naming it fleet-wide would point sops-nix at a unit that is
-            # absent on three machines out of four.
-            #
-            # NOTE THE SHAPE of the token half: `mkIf` wraps a CONFIG BLOCK, not
-            # a value.  Written the obvious way —
-            #
-            #   generators.zfs-ntfy-token.files."token".restartUnits =
-            #     lib.mkIf ntfyAuth [ … ];
-            #
-            # — the *value* is conditional but the *attribute path* is not, so
-            # the module system materialises `generators.zfs-ntfy-token` with its
-            # defaults even when auth is off.  That is enough to make clan
-            # believe the generator exists, and `clan vars check` then reports
-            #
-            #   Secret var 'token' for service 'zfs-ntfy-token' … is missing
-            #
-            # on a machine that has deliberately not enabled auth.  Measured
-            # 2026-08-24.  Guard the definition, not the value.
+            # Grafana's admin password is prompted: it is the break-glass login.
+            # A rotated ntfy secret must restart both the staging unit and the container.
+            # Guard the definition, not the value: `restartUnits = mkIf …` still materialises the
+            # generator, and `clan vars check` then reports its secret missing.
             clan.core.vars.generators.zfs-ntfy.files."url".restartUnits = [
               "monitoring-secrets.service"
               "container@monitoring.service"
             ];
 
-            # ── AND Grafana's secret_key, which is NOT prompted ─────────────
-            #
-            # nixpkgs 26.05 removed the compiled-in default for
-            # `security.secret_key` and asserts on a config that does not set
-            # one, which is the right call: it is the key grafana.db's stored
-            # datasource credentials and API tokens are encrypted with.
-            #
-            # GENERATED, not prompted, because nobody ever types it — and
-            # GENERATED ONCE, because changing it makes every secret already in
-            # the database undecryptable.  There is no supported rotation; the
-            # upstream assertion message points at a third-party re-encryption
-            # tool.  clan vars only runs a generator when its output is missing,
-            # so this is stable for the life of the machine unless someone
-            # deletes it deliberately.
+            # Grafana's secret_key: generated once and never rotated; changing it makes stored
+            # datasource credentials undecryptable.
             clan.core.vars.generators.monitoring-grafana = {
               files."admin-password".secret = true;
               files."secret-key".secret = true;
@@ -2622,39 +1936,16 @@ in {
               '';
             };
 
-            ##################################################################
-            # The container.
-            ##################################################################
-            #
-            # Declared through modules/containers/nspawn.nix, which generates
-            # the dirs unit, the host-side veth network, the VLAN backstop, the
-            # `mon0` leg, the container preamble, the in-container networking
-            # and the firewall — taking bridge, VLAN, resolver and search
-            # domain from the HOST's `clanarchy.containerDefaults`.
-            #
-            # `monitoring-secrets` STAYS HAND-WRITTEN: it renders a YAML
-            # fragment for the ntfy bridge and installs five separate files
-            # with per-service ownership (grafana 3007, prometheus 3006), which
-            # is not the single env file the module's `secrets` option writes.
-            #
-            # The ZeroTier NAT above also stays. Forwarding and SNATting a
-            # container onto `zt+` is a fact about this host's topology.
+            # The container. `monitoring-secrets` stays hand-written: five files with per-service
+            # ownership.
             clanarchy.containers.monitoring = {
               enable = true;
               mac = settings.mac;
 
-              # NO uid/gid PIN: both upstream modules set uid AND gid from
-              # config.ids.*, so the in-container block below uses mkForce —
-              # see its own note.
+              # No uid/gid pin here; the in-container block uses mkForce.
 
-              # AN ORDERED UNIT RATHER THAN tmpfiles RULES: all three of these
-              # are bound into the container, and a tmpfiles rule for a bound
-              # path races the container's start (immich measured it). This
-              # also adds the /srv/state guard, so the TSDB and Grafana's
-              # database cannot land on a filesystem that rolls back.
-              #
-              # NUMERIC ids on purpose: prometheus and grafana are CONTAINER
-              # users and the host has no matching passwd entry.
+              # An ordered unit, not tmpfiles: a tmpfiles rule for a bound path races the container
+              # start. Numeric ids: the host has no passwd entry for them.
               stateDirs = [
                 {
                   path = settings.stateDir;
@@ -2674,10 +1965,7 @@ in {
                 }
               ];
 
-              # Leg 2 — the ZeroTier-facing point-to-point leg. Its host half is
-              # the forward-and-SNAT block above; these routes are the other
-              # half, one per clan machine via the host end, and they are what
-              # makes Prometheus able to scrape anything off this bridge at all.
+              # Leg 2: one route per clan machine via the host end.
               ula = [
                 {
                   veth = monVeth;
@@ -2705,16 +1993,8 @@ in {
                 };
               };
 
-              # NOTHING is unconditionally open, and Grafana's 3000 is the only
-              # port here. Prometheus (9090), Alertmanager (9093) and the ntfy
-              # bridge (8000) are absent on purpose and must stay absent: each
-              # reaches the next on 127.0.0.1 and there was never a second
-              # inbound client.
-              #
-              # The second source is the BREAK-GLASS path. After M7 the Grafana
-              # route is behind Authelia forward-auth, so "keep the local admin
-              # as break-glass" is only true if there is a way in that does not
-              # pass through it — that is the ULA leg, over v6.
+              # Only Grafana's port is open. The second source is the break-glass path over the ULA
+              # leg, which does not pass through Authelia.
               allowFrom = [
                 {
                   peer = settings.proxyAddress;
@@ -2732,32 +2012,10 @@ in {
                 lib,
                 ...
               }: {
-                # Matches the host.  Every alert timestamp, every "when did this
-                # start firing", and every dashboard axis is rendered in local
-                # time; a container that silently defaults to UTC makes all of
-                # them a two-hour question.  Same call as containers/arr/.
                 time.timeZone = "Europe/Berlin";
 
-                ################################################################
-                # Networking.
-                ################################################################
-
-                ################################################################
-                # Users.  Numeric ids are the interface across the nspawn
-                # boundary — see the allocation table in
-                # machines/ernst/networking.nix.
-                #
-                # Both upstream modules set uid AND gid from config.ids.*, as
-                # plain definitions, so both need mkForce — unlike
-                # containers/traefik.nix, where the module allocates
-                # dynamically and a plain merge sufficed.
-                #
-                # isSystemUser must be restated with the uid: NixOS infers
-                # "effectively a system user" from uid < 1000, and 3006 is not,
-                # so the inference stops working the moment the uid is pinned.
-                # containers/arr/ hit exactly this and the error names
-                # neither the uid nor the cause.
-                ################################################################
+                # Both upstream modules set uid and gid from config.ids, so mkForce is needed.
+                # isSystemUser must be restated once the uid is pinned above 1000.
                 users.users.prometheus = {
                   isSystemUser = true;
                   uid = lib.mkForce prometheusUid;
@@ -2770,20 +2028,9 @@ in {
                 };
                 users.groups.grafana.gid = lib.mkForce grafanaGid;
 
-                ################################################################
-                # Jellyfin's API, as metrics (monitoring-jellyfin-exporter.py).
-                # Here because this container is the one place on ernst that
-                # reaches Jellyfin on the Services VLAN — the host does not.
-                # Loopback only; the key is the staged file, read per scrape,
-                # so a rotated key needs no restart.
-                ################################################################
-                ################################################################
-                # UniFi (unpoller). As `prometheus`, which owns the staged
-                # password. The UDM's certificate is self-signed and the path
-                # is the Services VLAN to its own gateway address, hence no
-                # verification. DPI off: per-app traffic is a lot of series
-                # for a question nobody has asked yet.
-                ################################################################
+                # Jellyfin's API as metrics (monitoring-jellyfin-exporter.py); this container reaches
+                # Jellyfin, the host does not. The key file is read per scrape.
+                # UniFi (unpoller): the UDM's certificate is self-signed; DPI is off.
                 services.prometheus.exporters.unpoller = lib.mkIf (settings.unifi.url != "") {
                   enable = true;
                   listenAddress = "127.0.0.1";
@@ -2821,52 +2068,10 @@ in {
                   };
                 };
 
-                ################################################################
-                # Prometheus.
-                #
-                # ── RETENTION, WITH THE ARITHMETIC ─────────────────────────────
-                #
-                # series, estimated per scrape target:
-                #   node_exporter, laptop  (trimmed collectors)          ~700
-                #   node_exporter, ernst   (+systemd, ~250 units)       ~2500
-                #   zfs_exporter    (2 pools, ~12 datasets)               ~90
-                #   smartctl_exporter (8 SAS/NVMe devices)               ~280
-                #   prometheus self                                     ~1100
-                #   alertmanager                                         ~400
-                #   grafana                                              ~400
-                #   traefik (M5, metrics entryPoint)                     ~200
-                #                                                      -------
-                #   3 laptops + ernst + the four local jobs             ~7100
-                #                                            round up:  8000
-                #
-                #   samples/second = 8000 / 60s scrape interval        =  133
-                #   bytes/sample, after Prometheus' delta-of-delta +
-                #     XOR compression (upstream quotes 1–2)            =  1.8
-                #
-                #   per day  = 133 x 86400 x 1.8                       = 21 MB
-                #   per year =                                          7.6 GB
-                #
-                # zdata has ~47 TB free.  DISK IS NOT THE BINDING CONSTRAINT — it
-                # is off by four orders of magnitude, and a retention chosen to
-                # "fit the disk" here would be a decade, which is not a decision,
-                # it is an absence of one.
-                #
-                # So retention is chosen from USEFULNESS: 400 days, i.e. thirteen
-                # months, so that a year-over-year comparison always has last
-                # year's same month still in the window.  ~8.3 GB.
-                #
-                # And it is backstopped by a SIZE CAP at 64 GB, ~8x the estimate.
-                # That cap is not capacity planning; it is what stops a
-                # cardinality explosion — a new exporter with a per-request label,
-                # the classic — from filling the dataset that also holds every
-                # *arr database.  Prometheus enforces whichever limit is hit
-                # first.
-                #
-                # CHECK THE ESTIMATE ONCE IT IS RUNNING, because the series count
-                # is the only guessed number above:
-                #   nixos-container run monitoring -- curl -s \
-                #     'localhost:9090/api/v1/query?query=prometheus_tsdb_head_series'
-                ################################################################
+                # Retention 400 days so a year-over-year comparison is always in the window (about 8 GB).
+                # The 64 GB size cap is a guard against a cardinality explosion.
+                # Check: nixos-container run monitoring -- curl -s \
+                #   'localhost:9090/api/v1/query?query=prometheus_tsdb_head_series'
                 services.prometheus = {
                   enable = true;
                   listenAddress = "127.0.0.1";
@@ -2874,18 +2079,8 @@ in {
                   retentionTime = settings.retentionTime;
                   extraFlags = ["--storage.tsdb.retention.size=${settings.retentionSize}"];
 
-                  # SYNTAX-ONLY, because the default check fails the build.
-                  # `promtool check config` stats every
-                  # `authorization.credentials_file` while it builds, in the
-                  # Nix sandbox.  The Home Assistant token is staged into
-                  # /run/monitoring-secrets at RUNTIME, so the build failed
-                  # with "stat /run/monitoring-secrets/homeassistant-token: no
-                  # such file or directory".  That was the first deploy of the
-                  # homeassistant job, 2026-11-05.  Navidrome's
-                  # `basic_auth.password_file` never tripped it: promtool does
-                  # not check that kind of file.  Syntax-only still parses and
-                  # validates the whole file; it only skips existence checks on
-                  # referenced files, and monitoring-secrets owns those.
+                  # Syntax-only: the full check stats credential files that are staged at runtime and
+                  # fails the build.
                   checkConfig = "syntax-only";
 
                   globalConfig = {
@@ -2894,17 +2089,7 @@ in {
                     external_labels.clan = "clanarchy";
                   };
 
-                  ##############################################################
-                  # SCRAPE TARGETS — GENERATED, NEVER LISTED.
-                  #
-                  # Every entry below is derived from `roles.client.machines`.
-                  # Adding a machine to that role in clan.nix is the only step
-                  # needed to monitor it: its address comes from the ZeroTier
-                  # var clan already generated for it, and its labels come from
-                  # its own role settings.  There is no list in this file to
-                  # forget to update, which is the specific bug M6's prompt
-                  # forbids.
-                  ##############################################################
+                  # Scrape targets are generated from `roles.client.machines`; nothing is listed by hand.
                   scrapeConfigs =
                     [
                       {
@@ -2919,10 +2104,7 @@ in {
                         job_name = "smartctl";
                         static_configs = map (n: staticFor n ports.smartctl) (withExporter "smartctl");
                       }
-                      # Traefik's metrics entryPoint (M5).  Same VLAN, same
-                      # bridge, so this is a layer-2 hop that never reaches the
-                      # UDM-Pro.  It is the ONLY source of certificate expiry
-                      # data — it is the process that owns acme.json.
+                      # Traefik's metrics entryPoint: the only source of certificate expiry data.
                       {
                         job_name = "traefik";
                         static_configs = [
@@ -2932,19 +2114,7 @@ in {
                           }
                         ];
                       }
-                      # Authelia's telemetry listener (M7).  Same VLAN, same
-                      # bridge, same layer-2 hop as Traefik's — and the same
-                      # source restriction on the other end, keyed on this
-                      # container's address.
-                      #
-                      # Conditional on an address being configured, because the
-                      # module must stay usable on a fleet that has no identity
-                      # provider.  There is no alert on it: `InstanceDown` keys on
-                      # always_on="true", which is a label only the machine
-                      # targets carry, and the same is true of the traefik job
-                      # above.  What this buys is the dashboard and the history —
-                      # authentication_attempts, request latency, and the `up`
-                      # series to look at after an outage.
+                      # Authelia's telemetry listener; no alert, dashboard and history only.
                     ]
                     ++ lib.optional (settings.authelia.address != "") {
                       job_name = "authelia";
@@ -2955,14 +2125,7 @@ in {
                         }
                       ];
                     }
-                    # ── M18: CrowdSec ─────────────────────────────────────────
-                    #
-                    # Unlike the traefik and authelia jobs, this target DOES carry
-                    # an alert — see ExposedAndUnprotected below.  The reason is
-                    # the asymmetry M18 introduced: those two failing is an
-                    # OUTAGE, which the household reports within minutes.
-                    # CrowdSec failing is SILENT, and silent in the direction that
-                    # matters — everything keeps working, including from outside.
+                    # CrowdSec carries an alert (ExposedAndUnprotected): its failure is silent.
                     ++ lib.optional (settings.crowdsec.address != "") {
                       job_name = "crowdsec";
                       static_configs = [
@@ -2972,14 +2135,7 @@ in {
                         }
                       ];
                     }
-                    # ── M13's media-stack targets ──────────────────────────────
-                    #
-                    # Each conditional on its own address, so a fleet without a
-                    # media stack — or an ernst part-way through M13 — evaluates
-                    # and runs with whichever subset is configured.
-                    #
-                    # NO TDARR JOB.  That arrives with M15, which owns it: queue
-                    # depth is only a meaningful series once there is a queue.
+                    # Media-stack targets, each conditional on its own address.
                     ++ lib.optional (settings.mediaStack.arrAddress != "") {
                       job_name = "scraparr";
                       static_configs = [
@@ -3016,9 +2172,7 @@ in {
                         }
                       ];
                     }
-                    # Immich (M22).  See the option's description: this target is
-                    # UNVERIFIED at write time and the test plan's job is to
-                    # confirm `immich_*` series exist or delete it.
+                    # Immich.
                     ++ lib.optional (settings.mediaStack.immichAddress != "") {
                       job_name = "immich";
                       static_configs = [
@@ -3028,17 +2182,8 @@ in {
                         }
                       ];
                     }
-                    # M27 — Miniflux.  A real OpenMetrics endpoint, unlike the two
-                    # services this milestone's neighbours declined to scrape.
-                    #
-                    # NO JOB FOR KARAKEEP, and it is written here rather than left
-                    # as an absence: Karakeep exposes no metrics endpoint at all,
-                    # so a target pointed at it could only ever read `up == 0`.
-                    # That is M13's Ollama lesson and standing note SN3 — a broken
-                    # instrument is indistinguishable from a bad result.  Failed
-                    # units inside that container are still seen, through
-                    # `machinectl` and the container-units collector below, which
-                    # is the same alerting story Nextcloud and Home Assistant have.
+                    # Miniflux. Karakeep has no metrics endpoint; its failed units are seen by the
+                    # container-units collector.
                     ++ lib.optional (settings.mediaStack.minifluxAddress != "") {
                       job_name = "miniflux";
                       static_configs = [
@@ -3048,11 +2193,7 @@ in {
                         }
                       ];
                     }
-                    # Mail (M31).  The one target here whose interesting signal is
-                    # not "is it up" — see the option's description for why this
-                    # clears SN3 where Nextcloud, Home Assistant and Karakeep did
-                    # not.  Watch `postfix_showq_message_age_seconds` and the
-                    # queue-size series; `up` going to 0 is the boring case.
+                    # Mail: watch the queue-age and queue-size series, not only `up`.
                     ++ lib.optional (settings.mediaStack.mailAddress != "") {
                       job_name = "mail";
                       static_configs = [
@@ -3062,16 +2203,7 @@ in {
                         }
                       ];
                     }
-                    # Navidrome, and the only authenticated scrape in this file.
-                    #
-                    # `basic_auth.password_file` reads the file's CONTENTS as the
-                    # password, which is why the generator emits a bare-value file
-                    # alongside the KEY=value one Navidrome's EnvironmentFile
-                    # wants.  Getting that backwards authenticates as the literal
-                    # string `ND_PROMETHEUS_PASSWORD=…` and 401s.
-                    #
-                    # The username is not configurable in Navidrome — it checks
-                    # for `navidrome` and any password matching the setting.
+                    # Navidrome, the only authenticated scrape. The username is fixed to `navidrome`.
                     ++ lib.optional (settings.mediaStack.navidromeAddress != "") {
                       job_name = "navidrome";
                       basic_auth = {
@@ -3105,30 +2237,7 @@ in {
                         }
                       ];
                     }
-                    # M19 — the inference stack, replacing the ollama job that never
-                    # existed.  Ollama 0.32.3 answered 404 on /metrics, so M13
-                    # deliberately shipped three media-stack targets rather than
-                    # four; this closes it.
-                    #
-                    # THE TARGET IS llama-swap, NOT llama-server, and that changed
-                    # late.  The first cut scraped llama-server's router, whose
-                    # /metrics answers HTTP 400 "model name is missing from the
-                    # request" unless `params.model` names a model — and then
-                    # reports `up == 0` whenever that model's file is absent, which
-                    # reads as an outage rather than as "nothing is loaded".  It was
-                    # measured at exactly that: up == 0 while the coder model was
-                    # still downloading.
-                    #
-                    # llama-swap serves a plain /metrics with `llamaswap_*` series,
-                    # no parameter, up whether or not a model is resident.  That is
-                    # the right semantics for "is the inference stack alive", and it
-                    # needs no per-model configuration here at all.
-                    #
-                    # The address is monHostAddr, not a configured one: the stack is
-                    # on ernst itself and binds loopback, so the mon0 proxy on the
-                    # host end of this container's own veth is how it is reached.
-                    # See `exposeOn` in service-modules/local-ai.nix (the option was
-                    # called metricsProxy when this comment was written).
+                    # llama-swap's /metrics (not llama-server's), reached over mon0 on the host end.
                     ++ lib.optional settings.localAi.enable {
                       job_name = "llama";
                       static_configs = [
@@ -3139,8 +2248,7 @@ in {
                       ];
                     }
                     ++ [
-                      # The stack watching itself.  All on loopback inside this
-                      # netns, so none of these needs a port opened.
+                      # The stack watching itself, on loopback.
                       {
                         job_name = "prometheus";
                         static_configs = [
@@ -3174,15 +2282,7 @@ in {
                     {static_configs = [{targets = ["127.0.0.1:${toString ports.alertmanager}"];}];}
                   ];
 
-                  ##############################################################
-                  # RULES.  Six, plus the interlock.  Written as JSON because
-                  # YAML is a superset of it — which removes indentation from
-                  # the list of things that can be wrong in a file nothing
-                  # validates until Prometheus refuses to start.
-                  #
-                  # There is deliberately NO rule on zfs_pool_health.  ZED owns
-                  # pool state; see ALERTING in the file header.
-                  ##############################################################
+                  # Rules, written as JSON. No rule on zfs_pool_health: ZED owns pool state.
                   rules = [
                     (builtins.toJSON {
                       groups = [
@@ -3192,60 +2292,9 @@ in {
                             [
                             ]
                             ++ lib.optional (settings.crowdsec.address != "") (
-                              # ── M18: EXPOSED AND UNPROTECTED ──────────────────
-                              #
-                              # THE ONLY ALERT M18 ADDS, and deliberately not "many
-                              # bans".  A busy ban list is the system working; the
-                              # thing nobody would ever notice is the opposite —
-                              # the house open to the internet with nothing
-                              # watching it.  Every other failure in this milestone
-                              # announces itself: Traefik down is an outage,
-                              # Authelia down is every admin UI down, a bad DNAT is
-                              # "Jellyseerr does not work from my phone".  CrowdSec
-                              # down changes NOTHING observable, from inside or
-                              # out.
-                              #
-                              # TWO DISJUNCTS, because there are two ways to be
-                              # unprotected and only one of them is obvious:
-                              #
-                              #   up{job="crowdsec"} == 0
-                              #     the agent or its whole netns is gone.
-                              #
-                              #   the bouncer has stopped pulling decisions
-                              #     the agent is alive, healthy, detecting and
-                              #     recording — and NOTHING IS BEING DROPPED.
-                              #     This is the one worth building the alert for.
-                              #     It is also a measured failure and not a
-                              #     hypothetical: in the probe VM the bouncer
-                              #     started before the local API was listening,
-                              #     died on "connection refused", and — with
-                              #     upstream's Restart=no — stayed dead while
-                              #     `systemctl list-units --failed` was empty.
-                              #
-                              # THE BOUNCER IS INVISIBLE TO node_exporter, which is
-                              # why this is not a SystemdUnitFailed rule: it is a
-                              # unit inside an nspawn container, and the systemd
-                              # collector runs on the host and sees the host's
-                              # units only.  The LAPI's own view is the only view
-                              # there is.
-                              #
-                              # `cs_lapi_bouncer_requests_total` VERIFIED BY
-                              # READING /metrics IN THE PROBE VM, not inferred:
-                              #   cs_lapi_bouncer_requests_total{
-                              #     bouncer="crowdsec-firewall-bouncer",
-                              #     method="GET", route="/v1/decisions/stream"}
-                              # The bouncer polls it every 10 s by default, so a
-                              # flat 10-minute rate means it is not pulling.
-                              #
-                              # `or vector(0)` MATTERS: if the bouncer never
-                              # registered at all the series does not exist, and a
-                              # bare rate() would return an empty vector that
-                              # cannot compare to 0 — the alert would be silent for
-                              # the worst case of all.  vector(0) makes "absent"
-                              # and "stopped" both fire.
-                              #
-                              # 15m so a deploy, a container restart or the
-                              # bouncer's own retry backoff does not page anyone.
+                              # ExposedAndUnprotected: CrowdSec down, or the bouncer no longer pulling decisions
+                              # (agent healthy, nothing dropped). The bouncer is invisible to node_exporter.
+                              # `or vector(0)` makes a never-registered bouncer fire too.
                               {
                                 alert = "ExposedAndUnprotected";
                                 expr = ''
@@ -3268,37 +2317,8 @@ in {
                               }
                             )
                             ++ [
-                              # ── SN2's tripwire ───────────────────────────────
-                              #
-                              # SN2 decided the fleet is IPv4-only.  M18 enforces
-                              # that inside the Traefik netns with
-                              # `disable_ipv6 = 1`; this fires if the assumption
-                              # underneath the decision stops being true anywhere.
-                              #
-                              # ERNST ONLY, via `exporters.ipv6Guard` in clan.nix.
-                              # The tempting generalisation is that a delegated
-                              # prefix arrives on the LINE and therefore reaches
-                              # every machine at once, so every machine should watch
-                              # for it.  That is wrong for the four laptops: they
-                              # roam, and a café or a phone hotspot hands out a real
-                              # IPv6 GUA as a matter of course.  On those machines
-                              # this would fire constantly and correctly, and be
-                              # ignored within a week — which would also teach
-                              # everyone to ignore it on ernst.
-                              #
-                              # ernst never leaves VLAN 90, so on ernst a global
-                              # address means the LINE changed.  That is the event.
-                              #
-                              # `> 0` and not `>= 1` for readability only; the
-                              # metric is a count and the expected value is 0.
-                              # `absent()` is folded in because a collector that
-                              # stopped writing the file would otherwise leave this
-                              # silently unable to fire — the same failure mode the
-                              # ExposedAndUnprotected note above is about.
-                              #
-                              # 15m: a prefix that shows up and vanishes inside one
-                              # DHCPv6 lease is still worth knowing about, but not
-                              # worth paging for at 03:00 during an ISP flap.
+                              # A global IPv6 address on ernst means the line changed (the fleet is IPv4-only).
+                              # ernst only: laptops roam and get GUAs legitimately. `absent()` covers a dead collector.
                               {
                                 alert = "UnexpectedIPv6GlobalAddress";
                                 expr = ''
@@ -3314,14 +2334,7 @@ in {
                                 };
                               }
 
-                              # ── M31 deliverability ───────────────────────────
-                              #
-                              # Three rules and not one, because they are three
-                              # different jobs for the person woken by them: fix
-                              # the PTR, request a delisting, or fix the check.
-                              # Collapsing them would produce an alert whose
-                              # runbook starts "first work out which of these it
-                              # is", which is the alert doing none of its work.
+                              # Mail deliverability: three rules, one per remedy (PTR, delisting, broken check).
                               {
                                 alert = "MailReverseDnsBroken";
                                 expr = ''
@@ -3359,12 +2372,7 @@ in {
                                 };
                               }
 
-                              # ── host down ────────────────────────────────────
-                              #
-                              # always_on only.  A laptop with the lid shut is not
-                              # an incident; see the alwaysOn option's description.
-                              # 10m so a reboot or a `clan machines update` does not
-                              # page anyone.
+                              # Host down: always_on machines only. 10m so a reboot or deploy does not page.
                               {
                                 alert = "InstanceDown";
                                 expr = ''up{always_on="true"} == 0'';
@@ -3376,12 +2384,7 @@ in {
                                 };
                               }
 
-                              # ── SMART failure predicted ──────────────────────
-                              #
-                              # smartctl_device_smart_status is the drive's own
-                              # self-assessment: 1 = passed, 0 = FAILING.  A drive
-                              # that says this about itself is a drive to replace,
-                              # not one to investigate.
+                              # SMART status 0 is the drive's own verdict: replace it.
                               {
                                 alert = "SmartFailurePredicted";
                                 expr = "smartctl_device_smart_status == 0";
@@ -3393,17 +2396,8 @@ in {
                                 };
                               }
 
-                              # ── filesystem filling up ────────────────────────
-                              #
-                              # The pseudo-filesystem exclusion list is the whole
-                              # difficulty here: without it this fires permanently
-                              # on /nix/store (a read-only bind at 100%), on every
-                              # tmpfs, and on the impermanence overlays.
-                              #
-                              # 1h, because filling a filesystem is a slope and not
-                              # an event — and because an *arr import can push a
-                              # dataset past a threshold for minutes and then hard-
-                              # link the file away again.
+                              # Filesystem filling up. The exclusion list keeps /nix/store, tmpfs and the impermanence
+                              # overlays out. 1h: an import can cross the threshold briefly.
                               {
                                 alert = "FilesystemFillingUp";
                                 expr = ''
@@ -3421,22 +2415,8 @@ in {
                                 };
                               }
 
-                              # ── any failed systemd unit ──────────────────────
-                              #
-                              # Only fires where the systemd collector is enabled,
-                              # which today is ernst alone.  That is where it earns
-                              # its keep: clanarchy-impermanence-check, the
-                              # container units, the secret-staging oneshots and the
-                              # zdata import all fail loudly and then sit there
-                              # failed with nobody looking.
-                              #
-                              # PODMAN'S HEALTHCHECK UNITS ARE EXCLUDED. They are
-                              # transient `<64-hex container id>-<hex>.service`
-                              # units, one run per check, and a run "fails"
-                              # whenever the container is unhealthy. As a page
-                              # that names nothing anyone recognises (CWA,
-                              # 2026-11-17). PodmanContainerUnhealthy below
-                              # carries the same fact with the container's name.
+                              # Any failed systemd unit (where the systemd collector is on: ernst).
+                              # Podman's transient healthcheck units are excluded; PodmanContainerUnhealthy names them.
                               {
                                 alert = "SystemdUnitFailed";
                                 expr = ''node_systemd_unit_state{state="failed",name!~"[0-9a-f]{64}-[0-9a-f]+\\.(service|timer)"} == 1'';
@@ -3448,19 +2428,7 @@ in {
                                 };
                               }
 
-                              # ── any failed unit INSIDE an nspawn container ───
-                              #
-                              # SystemdUnitFailed above cannot see these. It is fed
-                              # by node_exporter's systemd collector, which reads
-                              # the HOST's systemd; every container runs its own
-                              # init with its own unit namespace.
-                              #
-                              # The gap was not hypothetical. soularr.service in
-                              # ernst's `arr` container failed 1412 times across
-                              # nine days, never once completing a pass, and
-                              # nothing alerted — a failed oneshot on a timer is
-                              # invisible unless something is watching for exactly
-                              # this.
+                              # Any failed unit inside an nspawn container; the host's collector cannot see those.
                               {
                                 alert = "ContainerSystemdUnitFailed";
                                 expr = ''clanarchy_container_systemd_unit_failed == 1'';
@@ -3472,14 +2440,7 @@ in {
                                 };
                               }
 
-                              # ── a podman container reports unhealthy ─────────
-                              #
-                              # 10m, not 15m. A container set to
-                              # `--health-on-failure=kill` (CWA) is restarted
-                              # after its own retry budget (~5 min there). That
-                              # restart resets the unhealthy state, so this
-                              # fires only when the restart did not help, or for
-                              # a container with no on-failure action at all.
+                              # Podman container unhealthy. 10m: a container with on-failure=kill restarts first.
                               {
                                 alert = "PodmanContainerUnhealthy";
                                 expr = ''clanarchy_podman_container_unhealthy == 1'';
@@ -3491,23 +2452,8 @@ in {
                                 };
                               }
 
-                              # ── a process is crash-looping ───────────────────
-                              #
-                              # A crashing PROCESS is not a failed UNIT, so neither
-                              # SystemdUnitFailed nor its container sibling can see
-                              # this at all.
-                              #
-                              # Threshold 3, chosen against the four crash loops
-                              # this machine has actually had rather than picked
-                              # round: DrKonqi 180363, tvheadend 237, the two arr
-                              # downloaders 71 — and Kodi FOUR, in six minutes, in
-                              # the couch session. Kodi is the one that sets the
-                              # bar: at 5 it would not have alerted, and Kodi is
-                              # the case where nothing else would ever have told
-                              # anyone, because the role's relaunch loop restarts
-                              # it and no unit changes state.
-                              #
-                              # A one-off segfault stays quiet, which is the point.
+                              # A crash-looping process is not a failed unit. Threshold 3 per hour (Kodi crashed 4
+                              # times in six minutes and nothing else would have reported it).
                               {
                                 alert = "ProcessCrashLooping";
                                 expr = ''clanarchy_coredumps_recent >= 3'';
@@ -3519,11 +2465,7 @@ in {
                                 };
                               }
 
-                              # ── SAS HBA running hot ──────────────────────────
-                              #
-                              # 95 °C: the 9305-16i faulted at 106–112 °C on
-                              # 2026-12-04, so this leaves room to act before
-                              # the card starts resetting under the pool.
+                              # HBA hot: 95 °C leaves room before the card faults (it did at 106-112 °C).
                               {
                                 alert = "HbaTemperatureHigh";
                                 expr = ''clanarchy_hba_temperature_celsius > 95'';
@@ -3535,11 +2477,7 @@ in {
                                 };
                               }
 
-                              # ── SAS HBA resetting itself ─────────────────────
-                              #
-                              # Any IOC reset is a firmware fault recovery with
-                              # every disk behind the card stalled while it
-                              # runs. The healthy count is zero.
+                              # Any IOC reset stalls every disk behind the card.
                               {
                                 alert = "HbaResetting";
                                 expr = ''increase(clanarchy_hba_ioc_resets_total[30m]) > 0'';
@@ -3550,12 +2488,7 @@ in {
                                 };
                               }
 
-                              # ── the HBA collector itself is broken ───────────
-                              #
-                              # Also fires when the file goes stale (the timer
-                              # stopped): node_exporter keeps serving the last
-                              # file it saw, so a dead timer would read as the
-                              # last temperature forever.
+                              # HBA collector broken or its file stale.
                               {
                                 alert = "HbaCollectorFailing";
                                 expr = ''
@@ -3570,14 +2503,7 @@ in {
                                 };
                               }
 
-                              # ── the container collector itself is broken ─────
-                              #
-                              # Its whole value is answering "is anything failing in
-                              # there", so a collector that silently answers "no"
-                              # because it could not reach machined is worse than
-                              # not having it. It publishes its own success and this
-                              # is what reads it — the same interlock argument as
-                              # ZedNotRunning immediately below.
+                              # Container collector broken: it must not answer "nothing failed" when it cannot ask.
                               {
                                 alert = "ContainerUnitCollectorFailing";
                                 expr = ''clanarchy_container_units_collector_success == 0'';
@@ -3589,15 +2515,7 @@ in {
                                 };
                               }
 
-                              # ── THE INTERLOCK: ZED is not running ────────────
-                              #
-                              # This is the rule that makes "keep both alerting
-                              # systems" a design rather than an omission.  ZED is
-                              # the only thing that reports a pool going degraded,
-                              # and the only thing it cannot report is its own
-                              # death.  A unit that is stopped rather than failed
-                              # does not trip SystemdUnitFailed above, so this asks
-                              # the opposite question.
+                              # ZED not running: a stopped unit does not trip SystemdUnitFailed.
                               {
                                 alert = "ZedNotRunning";
                                 expr = ''node_systemd_unit_state{name="zfs-zed.service",state="active"} == 0'';
@@ -3609,14 +2527,7 @@ in {
                                 };
                               }
 
-                              # ── TLS certificate expiring ─────────────────────
-                              #
-                              # traefik_tls_certs_not_after is a unix timestamp, so
-                              # the expression is "days remaining".  M5's wildcard
-                              # renews at 30 days left; 14 means two renewal
-                              # attempts have already failed silently, which is
-                              # exactly the failure that file's header says has no
-                              # monitoring "until M6".
+                              # Certificate expiring: at 14 days two renewals have already failed.
                               {
                                 alert = "CertificateExpiringSoon";
                                 expr = "(traefik_tls_certs_not_after - time()) / 86400 < 14";
@@ -3629,15 +2540,7 @@ in {
                               }
                             ]
                             ++ lib.optional (settings.mediaStack.minifluxAddress != "") (
-                              # ── a Miniflux feed that stays broken ────────────
-                              #
-                              # miniflux_broken_feeds counts feeds whose last
-                              # fetch failed (with POLLING_PARSING_ERROR_LIMIT = 0,
-                              # see containers/miniflux.nix, any feed with an
-                              # error).  One success resets the count, so a DNS
-                              # wobble clears itself within the hour; 12h is the
-                              # feed that is actually gone (moved, blocked us, died).
-                              # Hacker News sat like that for five weeks unnoticed.
+                              # A Miniflux feed broken for 12h is gone, not a DNS wobble.
                               {
                                 alert = "MinifluxFeedBroken";
                                 expr = "max(miniflux_broken_feeds) > 0";
@@ -3655,17 +2558,7 @@ in {
                   ];
                 };
 
-                ################################################################
-                # Alertmanager.
-                #
-                # ONE receiver, because there is one destination.  Everything is
-                # grouped by alertname and instance so a machine that comes back
-                # with four failed units produces one notification, not four.
-                #
-                # repeat_interval is 24h and not the 4h default: these are phone
-                # notifications for a household, and a still-degraded pool does
-                # not become more actionable by being announced six times a day.
-                ################################################################
+                # One receiver. Grouped by alertname and instance; repeat every 24h.
                 services.prometheus.alertmanager = {
                   enable = true;
                   listenAddress = "127.0.0.1";
@@ -3692,45 +2585,19 @@ in {
                   };
                 };
 
-                ################################################################
-                # alertmanager-ntfy — the bridge to the SAME topic the ZFS
-                # zedlet already publishes to.
-                #
-                # Alertmanager's own webhook receiver cannot do this on its own:
-                # it POSTs a fixed JSON envelope, and ntfy renders the request
-                # BODY as the message, so a direct webhook to the topic URL
-                # produces a phone notification containing raw Alertmanager JSON.
-                # ntfy's title/priority/tags live in HTTP HEADERS, which
-                # Alertmanager cannot template.  This bridge exists to do exactly
-                # that translation and nothing else.
-                #
-                # The topic is a PASSWORD on a public ntfy instance — anyone who
-                # knows it can both read and publish — so it never appears in the
-                # Nix store.  `settings` here carries only the shape; the two
-                # values that matter arrive through extraConfigFiles as a
-                # systemd credential, and the module merges the files in order
-                # with later ones winning.
-                ################################################################
+                # alertmanager-ntfy translates Alertmanager's webhook into ntfy headers.
+                # The topic is a password: it arrives as a systemd credential, never in the store.
                 services.prometheus.alertmanager-ntfy = {
                   enable = true;
                   settings = {
                     http.addr = "127.0.0.1:${toString ports.ntfyBridge}";
                     ntfy = {
-                      # Both overridden by the staged credential below.  The
-                      # placeholders are here because the options are required
-                      # and because a config that failed to merge should look
-                      # obviously wrong on the phone rather than subtly right.
+                      # Placeholders, overridden by the staged credential.
                       baseurl = "https://ntfy.invalid";
                       notification = {
                         topic = "";
                         priority = ''status == "firing" ? "high" : "default"'';
-                        # The module's own defaults, restated so the two
-                        # conditions are visible next to the priority they pair
-                        # with.  Nothing cleverer: the tag conditions are gval
-                        # expressions evaluated at notification time, and a
-                        # typo in one is a crash in the bridge rather than a
-                        # missing emoji — which would take the whole alerting
-                        # path down to make a notification prettier.
+                        # The module's defaults, restated. A typo in a tag condition crashes the bridge.
                         tags = [
                           {
                             tag = "red_circle";
@@ -3747,14 +2614,7 @@ in {
                   extraConfigFiles = [ntfyConfFile];
                 };
 
-                ################################################################
-                # Grafana.
-                #
-                # Behind Traefik, and since M7 behind Authelia forward-auth —
-                # ledger row L5's ipAllowList is gone, not stacked underneath.
-                # Its own login stays either way; see the break-glass block
-                # below and the vars generator above.
-                ################################################################
+                # Grafana, behind Traefik and Authelia forward-auth; its own login stays.
                 services.grafana = {
                   enable = true;
 
@@ -3762,12 +2622,7 @@ in {
                     server = {
                       http_addr = "0.0.0.0";
                       http_port = ports.grafana;
-                      # domain / root_url are what make Grafana emit correct
-                      # absolute URLs behind a proxy.  Without them every
-                      # redirect and every OAuth callback points at
-                      # http://10.0.90.14:3000/, which nothing on a client VLAN
-                      # can reach — the classic reverse-proxy failure where the
-                      # login page loads and the login itself does not.
+                      # domain/root_url make redirects and OAuth callbacks correct behind the proxy.
                       domain = "grafana.${settings.domain}";
                       root_url = "https://grafana.${settings.domain}/";
                       enforce_domain = false;
@@ -3776,51 +2631,19 @@ in {
                     security = {
                       admin_user = "admin";
                       admin_password = "$__file{${grafanaPwFile}}";
-                      # Encrypts stored datasource credentials and API tokens.
-                      # See the generator: created once, never rotated.
                       secret_key = "$__file{${grafanaKeyFile}}";
-                      # Nothing renders this in a frame, and saying so removes a
-                      # clickjacking surface for free.
                       disable_gravatar = true;
                       cookie_secure = true;
                     };
 
-                    # A household dashboard, not a SaaS.  Local sign-up off,
-                    # anonymous off.
-                    #
-                    # `users.allow_sign_up` governs the LOCAL form and stays
-                    # false; `auth.generic_oauth.allow_sign_up` below is a
-                    # different switch and has to be true, or an OIDC login
-                    # succeeds at the issuer and then fails at Grafana with
-                    # "signup is not allowed".  They look like the same setting
-                    # and are not.
+                    # Local sign-up off. `auth.generic_oauth.allow_sign_up` below is a different switch and
+                    # must be true.
                     users.allow_sign_up = false;
                     "auth.anonymous".enabled = false;
 
-                    ############################################################
-                    # M7 — BREAK-GLASS.  Read this before "tidying" it away.
-                    #
-                    # `disable_login_form` is NOT set, so the local admin form
-                    # stays.  That is deliberate and it is the entire reason the
-                    # monitoring-grafana generator still prompts for a password.
-                    #
-                    # The account that matters is the one that works when the
-                    # identity provider is broken — which is exactly when
-                    # somebody wants a dashboard.  After M7 the Grafana ROUTE is
-                    # behind Authelia forward-auth, so reaching that form when
-                    # Authelia is down means going around Traefik entirely:
-                    #
-                    #   ssh -N -L 3000:[${monContainerAddr}]:3000 root@ernst
-                    #   open http://localhost:3000, log in as `admin`
-                    #
-                    # The ip6tables rule that makes that work is in the firewall
-                    # block above; it is host-only and needs root on ernst.
-                    #
-                    # `signout_redirect_url` is deliberately NOT set either: a
-                    # Grafana logout should end the Grafana session and leave
-                    # the Authelia one alone, so that signing out of a dashboard
-                    # is not also signing out of the *arr.
-                    ############################################################
+                    # Break-glass: the local login form stays, for when Authelia is down:
+                    #   ssh -N -L 3000:[<container mon0 address>]:3000 root@ernst
+                    # No signout_redirect_url: a Grafana logout leaves the Authelia session alone.
                     "auth".disable_login_form = false;
 
                     "auth.generic_oauth" = lib.mkIf oidc.enable {
@@ -3828,43 +2651,30 @@ in {
                       name = "Authelia";
                       icon = "signin";
 
-                      # See the note on users.allow_sign_up above — this is the
-                      # OAuth-side switch and it must be on for a first login to
-                      # create the Grafana account.
+                      # Must be on for a first OIDC login to create the account.
                       allow_sign_up = true;
-                      # NOT auto_login: it would send anyone hitting /login
-                      # straight to the issuer, including the person trying to
-                      # reach the break-glass form on localhost.
+                      # Not auto_login: it would redirect the break-glass form to the issuer.
                       auto_login = false;
 
                       client_id = oidc.clientId;
                       client_secret = "$__file{${grafanaOidcFile}}";
 
-                      # `groups` is not a standard OIDC scope; Authelia serves it
-                      # and it is what role_attribute_path reads below.  Without
-                      # it every OIDC user silently lands on Viewer.
+                      # `groups` is what role_attribute_path reads; without it everyone is a Viewer.
                       scopes = "openid profile email groups";
 
                       auth_url = "${oidc.issuerUrl}/api/oidc/authorization";
                       token_url = "${oidc.issuerUrl}/api/oidc/token";
                       api_url = "${oidc.issuerUrl}/api/oidc/userinfo";
 
-                      # PKCE is REQUIRED by the client block on the issuer side,
-                      # so this is not optional hardening — without it the
-                      # authorization request is rejected before a password is
-                      # ever typed.
+                      # Required by the issuer's client block.
                       use_pkce = true;
 
                       login_attribute_path = "preferred_username";
                       name_attribute_path = "name";
                       groups_attribute_path = "groups";
 
-                      # JMESPath over the claims.  Membership of the admin group
-                      # is the only distinction drawn; everyone else who gets
-                      # this far is a Viewer.  `role_attribute_strict = false`
-                      # so a claim shape that does not match leaves the user on
-                      # the fallback rather than refusing the login outright —
-                      # a locked-out admin is worse here than a demoted one.
+                      # Admin group members are Admin, everyone else Viewer. Not strict: a claim mismatch
+                      # demotes instead of locking out.
                       role_attribute_path = "contains(groups[*], '${oidc.adminGroup}') && 'Admin' || 'Viewer'";
                       role_attribute_strict = false;
                     };
@@ -3875,15 +2685,7 @@ in {
                     };
                   };
 
-                  ##############################################################
-                  # Provisioning — datasource and dashboard as code.
-                  #
-                  # `uid` is pinned on the datasource because the dashboard JSON
-                  # references it by uid.  Left to Grafana it would be random,
-                  # and the dashboard would provision successfully with every
-                  # panel reporting "datasource not found" — which looks like a
-                  # Prometheus problem and is not.
-                  ##############################################################
+                  # `uid` is pinned on the datasource because the dashboards reference it.
                   provision = {
                     enable = true;
 
@@ -3907,9 +2709,7 @@ in {
                         {
                           name = "clanarchy";
                           type = "file";
-                          # The dashboard is code; editing it in the UI and not
-                          # here would be lost on the next deploy, so say so
-                          # rather than letting someone find out.
+                          # Dashboards are code; UI edits would be lost.
                           allowUiUpdates = false;
                           options = {
                             path = dashboardDir;
@@ -3921,12 +2721,7 @@ in {
                   };
                 };
 
-                ################################################################
-                # `curl` is the test plan's instrument — it is what proves each
-                # target is reachable from HERE and, run anywhere else, that the
-                # backends are not.  `dig` checks the container resolves through
-                # Technitium.  Nothing else is added.
-                ################################################################
+                # curl and dig for testing reachability and resolution from inside.
                 environment.systemPackages = with pkgs; [curl dnsutils];
                 documentation.enable = false;
                 documentation.nixos.enable = false;
@@ -3934,23 +2729,8 @@ in {
             };
           }
 
-          # The token's restart wiring, added ONLY when auth is on.
-          #
-          # `mkMerge` + `mkIf` on a WHOLE CONFIG BLOCK, and both halves of that
-          # are load-bearing:
-          #
-          #   - `mkIf` on the VALUE (`restartUnits = mkIf ntfyAuth [ … ]`) leaves
-          #     the attribute PATH defined, which materialises the
-          #     `zfs-ntfy-token` generator on machines that never enabled auth.
-          #     `clan vars check` then reports its token as missing. Measured
-          #     2026-08-24.
-          #   - `//  lib.optionalAttrs ntfyAuth { … }` fixes that and introduces
-          #     INFINITE RECURSION: it forces `config.clanarchy.zfs.ntfy.auth`
-          #     while the module's own attribute structure is still being
-          #     determined. Also measured, immediately after.
-          #
-          # `mkIf` defers the condition until after the structure is known,
-          # which is exactly the property needed here.
+          # mkIf on the whole block: on the value alone the generator is materialised anyway
+          # (`clan vars check` reports it missing); `optionalAttrs` instead is infinite recursion.
           (lib.mkIf ntfyAuth {
             clan.core.vars.generators.zfs-ntfy-token.files."token".restartUnits = [
               "monitoring-secrets.service"
@@ -3958,20 +2738,8 @@ in {
             ];
           })
 
-          # M7's OIDC wiring, added ONLY when it is switched on.
-          #
-          # Same `mkIf`-on-a-CONFIG-BLOCK shape as the token above, and for the
-          # identical reason: `restartUnits = mkIf oidc.enable [ … ]` would leave
-          # the attribute PATH defined, materialising a generator this module
-          # does not own on every machine that holds the server role without an
-          # identity provider — and `clan vars check` would then report its
-          # secret as missing.  Guard the definition, not the value.
-          #
-          # The generator is named by settings, so this is where the two halves
-          # of the client secret are tied to the units that consume the plaintext
-          # one.  The hashed half's restartUnits are declared beside the issuer,
-          # in machines/ernst/containers/authelia.nix, because those units exist
-          # only there.
+          # OIDC wiring, same mkIf-on-a-block shape. The hashed half's restartUnits live in
+          # containers/authelia.nix.
           (lib.mkIf oidc.enable {
             assertions = [
               {

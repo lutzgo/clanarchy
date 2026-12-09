@@ -1,28 +1,5 @@
-# service-modules/pkgs/comfyui/comfyui-workflow-templates-core.nix
-#
-# comfyui-workflow-templates-core — M21.  The manifest helpers
-# (`load_manifest`, `iter_templates`, `get_asset_path`, `resolve_all_assets`,
-# `get_template_entry`) that comfyui-workflow-templates re-exports.
-#
-# Not in nixpkgs (surveyed 2026-09-09).
-#
-# ── WHY THIS FILE EXISTS SEPARATELY: THE TEMPLATES PACKAGE IS A SHIM ───────
-#
-#   `comfyui-workflow-templates` used to be one wheel of JSON and media.  It is
-#   now a META-PACKAGE over seven distributions, and its whole __init__.py is
-#
-#     from comfyui_workflow_templates_core import (
-#         get_asset_path, get_template_entry, iter_templates,
-#         load_manifest, resolve_all_assets,
-#     )
-#
-#   at module scope.  So this is not an optional extra: without it the parent
-#   fails to import, and ComfyUI fails to start.  It was found exactly that
-#   way — pythonImportsCheck on the parent, ModuleNotFoundError — which is the
-#   argument for keeping that check on every package in this directory even
-#   where "it is just data".
-#
-#   74 KB, MIT, no dependencies of its own.
+# comfyui-workflow-templates-core: manifest helpers the templates meta-package re-exports
+# at module scope. Required: without it the parent fails to import and ComfyUI does not start.
 {
   lib,
   buildPythonPackage,

@@ -4,18 +4,9 @@
   lib,
   ...
 }:
-#
-# @clanarchy/atuin — shell history synced across the fleet through a server
-# on the ZeroTier overlay.
-#
-# Atuin encrypts every record on the client before it syncs, so the server
-# only ever stores ciphertext. All clients of one instance share one
-# encryption key (a shared clan var), so each machine needs one `atuin login`
-# and no key transfer.
-#
-# server: atuin-server on its ZeroTier address only, SQLite state, reachable
-#         only from the client machines' ZeroTier addresses.
-# client: home-manager's programs.atuin for one user, synced to the server.
+# @clanarchy/atuin: shell history synced through a server on the ZeroTier overlay.
+# Records are encrypted on the client; all clients share one key (a shared clan var).
+# server: atuin-server on its ZeroTier address, SQLite. client: programs.atuin for one user.
 let
   ztIpOf = machine:
     clanLib.getPublicValue {
@@ -71,11 +62,7 @@ in {
           database.createLocally = false;
           database.uri = "sqlite:///var/lib/atuin/atuin.db";
         };
-        # A static user, NOT the module's DynamicUser: on an impermanent
-        # machine every deploy recreates /var/lib/private as 0755 (the parent
-        # of a persist entry), and systemd then refuses every start
-        # (status=238/STATE_DIRECTORY). That crash-looped this server from a
-        # deploy on 2026-12-07 on. Same decision as roles.voice in local-ai.
+        # A static user, not DynamicUser: on an impermanent machine that fails 238/STATE_DIRECTORY.
         users.users.atuin = {
           isSystemUser = true;
           group = "atuin";
