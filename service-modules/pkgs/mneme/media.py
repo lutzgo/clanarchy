@@ -128,6 +128,10 @@ class MediaTools:
                 raise RuntimeError(f"HTTP {resp.status}")
             return await resp.json(content_type=None)
 
+    def _jellyfin_auth(self) -> dict:
+        # Jellyfin 12 answers 401 to the legacy X-Emby-Token header and to ?api_key=.
+        return {"Authorization": f'MediaBrowser Token="{self.jellyfin_key}"'}
+
     def jellyfin_params(self, kind: str | None, limit: int, **extra: str) -> dict:
         types = ",".join(_KINDS[k] for k in (kind or "").split(",") if k in _KINDS)
         params = {"Recursive": "true", "Limit": str(limit), "Fields": "ProductionYear", **extra}
@@ -135,7 +139,7 @@ class MediaTools:
         return params
 
     async def _jellyfin_items(self, kind: str | None, limit: int, **extra: str) -> str:
-        data = await self._get(f"{self.jellyfin_url}/Items", {"X-Emby-Token": self.jellyfin_key},
+        data = await self._get(f"{self.jellyfin_url}/Items", self._jellyfin_auth(),
                                params=self.jellyfin_params(kind, limit, **extra))
         items = data.get("Items") or []
         if not items:
@@ -143,7 +147,7 @@ class MediaTools:
         return _clip("\n".join(jellyfin_line(i) for i in items))
 
     async def _jellyfin_sessions(self) -> str:
-        sessions = await self._get(f"{self.jellyfin_url}/Sessions", {"X-Emby-Token": self.jellyfin_key})
+        sessions = await self._get(f"{self.jellyfin_url}/Sessions", self._jellyfin_auth())
         lines = [
             f"{jellyfin_line(s['NowPlayingItem'])} · {s.get('DeviceName', '?')}"
             + (" (paused)" if (s.get("PlayState") or {}).get("IsPaused") else "")

@@ -837,18 +837,9 @@
           # household's own paper back to the household.
           documents.enable = true;
           documents.url = "http://[fdca:fe95::2]:28981";
-          # LITERAL, not `config.clan.core.vars.generators.…files."token".path`,
-          # which is the obvious spelling and does not work here: these are
-          # inventory instance SETTINGS, a plain attrset with no module
-          # arguments, so `config` is simply not in scope and the error is a
-          # bare `undefined variable 'config'`.
-          #
-          # The path is clan's own stable layout, /run/secrets/vars/<generator>/<file>,
-          # and the generator is `paperless-mneme-token` in
-          # containers/paperless.nix.  Rename that generator and this string
-          # has to follow — which is why the generator carries `mneme.service`
-          # in its `restartUnits`, so at least the rotation half is wired.
-          documents.tokenFile = "/run/secrets/vars/paperless-mneme-token/token";
+          # By generator name: the module asks clan for the path. A literal path here went
+          # stale when clan's layout changed, and document search was off for five weeks.
+          documents.tokenGenerator = "paperless-mneme-token";
 
           # ── AND THIS ONE COSTS SOMETHING, EVERY TIME ────────────────────
           #

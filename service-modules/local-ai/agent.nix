@@ -259,10 +259,20 @@
           of it is what belongs here.
         '';
       };
+      tokenGenerator = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        example = "paperless-mneme-token";
+        description = ''
+          Clan vars generator whose `token` file holds the Paperless API token. The path is
+          resolved by clan, so a change of its secret layout cannot leave it stale. Takes
+          precedence over `tokenFile`.
+        '';
+      };
       tokenFile = lib.mkOption {
         type = lib.types.str;
         default = "";
-        example = "/run/secrets/vars/paperless-mneme-token/token";
+        example = "/run/secrets/vars/per-machine/ernst/paperless-mneme-token/token";
         description = ''
           File holding paperless's API token for the `mneme` account, read
           once at startup.
@@ -411,6 +421,11 @@
         then settings.upstream
         else "http://127.0.0.1:${toString inferencePort}/v1";
 
+      docTokenFile =
+        if settings.documents.tokenGenerator != ""
+        then config.clan.core.vars.generators.${settings.documents.tokenGenerator}.files."token".path
+        else settings.documents.tokenFile;
+
       declared =
         roles.models.machines.${machine.name}.settings.models or {};
 
@@ -488,7 +503,7 @@
                 ]
                 ++ lib.optionals settings.documents.enable [
                   "--documents-url ${settings.documents.url}"
-                  "--documents-token-file ${settings.documents.tokenFile}"
+                  "--documents-token-file ${docTokenFile}"
                 ]
                 ++ lib.optionals settings.imageGen.enable [
                   "--image-url ${settings.imageGen.url}"
