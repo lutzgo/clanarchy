@@ -1,0 +1,194 @@
+# roles.hermes: Hermes Agent (NousResearch) in an nspawn container. It talks to llama-swap
+# and to mneme's tools over one point-to-point leg; both bridges are `exposeOn` entries of
+# roles.inference and roles.agent in clan.nix.
+{lib, ...}: {
+  description = "Hermes Agent: the household's chat agent with memory, schedules and tools.";
+
+  interface.options = {
+    mac = lib.mkOption {
+      type = lib.types.str;
+      description = "Container eth0 MAC, from machines/ernst/allocations.nix. Needs a UDM DHCP reservation before deploy.";
+    };
+    uid = lib.mkOption {
+      type = lib.types.int;
+      description = "Static uid/gid, from machines/ernst/allocations.nix. Owns `stateDir` on zdata.";
+    };
+    stateDir = lib.mkOption {
+      type = lib.types.str;
+      default = "/srv/state/hermes";
+      description = "Hermes's home on the host: config, memories, skills, sessions, workspace.";
+    };
+    model = lib.mkOption {
+      type = lib.types.str;
+      description = "llama-swap model name. Must be a `roles.models` entry with at least 64K context (asserted).";
+    };
+    leg = {
+      veth = lib.mkOption {
+        type = lib.types.str;
+        description = "Host-global veth name of the point-to-point leg.";
+      };
+      hostAddress6 = lib.mkOption {
+        type = lib.types.str;
+        description = "Host end; llama-swap's and mneme's bridges listen here.";
+      };
+      localAddress6 = lib.mkOption {
+        type = lib.types.str;
+        description = "Container end; the bridges' `allowedSource`.";
+      };
+    };
+    api = {
+      port = lib.mkOption {
+        type = lib.types.port;
+        default = 8642;
+        description = "Hermes's OpenAI-compatible API server inside the container.";
+      };
+      allowFrom = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [];
+        description = "VLAN addresses that may reach the API server (Open WebUI). Empty: nobody.";
+      };
+    };
+    denyCommands = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [
+        "clan machines *"
+        "clan vars *"
+        "clan flash*"
+        "nixos-rebuild*"
+        "gh pr merge*"
+        "git push*"
+      ];
+      description = "`approvals.deny` globs: commands the agent may never run, whatever it is told.";
+    };
+  };
+
+  perInstance = {
+    settings,
+    roles,
+    machine,
+    ...
+  }: {
+    nixosModule = {
+      config,
+      pkgs,
+      lib,
+      inputs,
+      ...
+    }: let
+      inferencePort = roles.inference.machines.${machine.name}.settings.port or 11434;
+      agentSettings = roles.agent.machines.${machine.name}.settings or null;
+      declared = roles.models.machines.${machine.name}.settings.models or {};
+      secretsDir = "${config.clanarchy.containerDefaults.secretsRoot}/hermes-secrets";
+      keyGen = config.clan.core.vars.generators.hermes-api;
+      host = "[${settings.leg.hostAddress6}]";
+      soul = pkgs.writeText "hermes-soul.md" ''
+        # Who you are
+
+        You are the assistant of one private household and run entirely on a server in that
+        home. You answer in the language the person used; German and English are mixed here.
+        Be brief and concrete. When you do not know, say so.
+
+        The household's memory, its paper archive and web search are tools named `mcp_house_*`.
+        Reach for the memory first for anything about this house or its people.
+        You may draft and prepare; sending, deleting, merging and deploying are the person's.
+
+        ${builtins.readFile ../pkgs/mneme/soul/IRON_RULES.md}
+      '';
+    in {
+      assertions = [
+        {
+          assertion = declared ? ${settings.model} && declared.${settings.model}.contextLength >= 64000;
+          message = "roles.hermes: model \"${settings.model}\" must be a roles.models entry with contextLength >= 64000 (Hermes refuses less at startup).";
+        }
+        {
+          assertion = agentSettings != null && agentSettings.mcp.enable;
+          message = "roles.hermes needs roles.agent with mcp.enable = true on ${machine.name}: its memory and document tools come from there.";
+        }
+      ];
+
+      # Generated, never typed. Its own generator, so adding it rotates nothing else.
+      clan.core.vars.generators.hermes-api = {
+        files."key".secret = true;
+        files."key".restartUnits = ["hermes-secrets.service" "container@hermes.service"];
+        runtimeInputs = [pkgs.openssl pkgs.coreutils];
+        script = ''
+          set -euo pipefail
+          openssl rand -hex 32 | tr -d '\n' > "$out/key"
+        '';
+      };
+
+      clanarchy.containers.hermes = {
+        enable = true;
+        mac = settings.mac;
+        stateDirs = [
+          {
+            path = settings.stateDir;
+            owner = settings.uid;
+            group = settings.uid;
+            mode = "2770";
+          }
+        ];
+        secrets."hermes.env".API_SERVER_KEY = {
+          file = keyGen.files."key".path;
+          required = true;
+        };
+        ula = [
+          {
+            veth = settings.leg.veth;
+            inherit (settings.leg) hostAddress6 localAddress6;
+          }
+        ];
+        bindMounts."/var/lib/hermes" = {
+          hostPath = settings.stateDir;
+          isReadOnly = false;
+        };
+        allowFrom =
+          map (peer: {
+            inherit peer;
+            inherit (settings.api) port;
+          })
+          settings.api.allowFrom;
+
+        config = {lib, ...}: {
+          imports = [inputs.hermes-agent.nixosModules.default];
+          time.timeZone = "Europe/Berlin";
+
+          # The module creates the user; the ids must be the ones that own the state on zdata.
+          users.users.hermes.uid = settings.uid;
+          users.groups.hermes.gid = settings.uid;
+
+          services.hermes-agent = {
+            enable = true;
+            stateDir = "/var/lib/hermes";
+            workingDirectory = "/var/lib/hermes/workspace";
+            environmentFiles = ["${secretsDir}/hermes.env"];
+            environment = {
+              API_SERVER_ENABLED = "true";
+              API_SERVER_HOST = "0.0.0.0";
+              API_SERVER_PORT = toString settings.api.port;
+            };
+            hermesHomeFiles."SOUL.md" = soul;
+            mcpServers.house.url = "http://${host}:${toString agentSettings.port}/mcp";
+            settings = {
+              model = {
+                default = settings.model;
+                provider = "custom";
+                base_url = "http://${host}:${toString inferencePort}/v1";
+                api_key = "sk-no-key-required";
+                context_length = declared.${settings.model}.contextLength;
+              };
+              # The container is the sandbox.
+              terminal.backend = "local";
+              approvals = {
+                mode = "manual";
+                cron_mode = "deny";
+                deny = settings.denyCommands;
+              };
+              skills.write_approval = true;
+            };
+          };
+        };
+      };
+    };
+  };
+}

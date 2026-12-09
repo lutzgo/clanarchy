@@ -162,6 +162,11 @@
       kind = "podman";
       iface = "tc0";
     };
+    hermes = {
+      seq = 26;
+      ip = "10.0.90.34";
+      kind = "nspawn";
+    };
   };
 
   # 08 and 09 lapsed and were never reclaimed; 0d was taken back by CWA. 22
@@ -234,6 +239,12 @@
       prefix = "fdca:fe96::";
       consumer = "hass";
       purpose = "Home Assistant -> Kodi's HTTP control";
+    };
+    hermes = {
+      veth = "ai4";
+      prefix = "fdca:fe97::";
+      consumer = "hermes";
+      purpose = "llama-swap and mneme's MCP tools for the Hermes agent";
     };
   };
 
@@ -485,6 +496,11 @@
       uid = 3044;
       gid = 3044;
       where = "containers/teddycloud.nix";
+    };
+    hermes = {
+      uid = 3045;
+      gid = 3045;
+      where = "service-modules/local-ai/hermes.nix";
     };
 
     # Upstream-static, recorded so they are never renumbered into the block.
