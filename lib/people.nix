@@ -1,22 +1,9 @@
-# The household's people and their roles: the one place privilege is decided.
-#
-# A role decides what an account gets on every layer that reads this file:
-#   - wheel on the machines where the account exists (sudo, Nix daemon),
-#   - Authelia groups on ernst (forward-auth and OIDC access).
-# modules/users/rbac.nix asserts that nobody outside the `admin` role holds
-# wheel, so a hand-added "wheel" fails evaluation instead of drifting in.
-#
-# Roles:
-#   admin      runs the fleet: wheel, Authelia `admins`
-#   household  a family member: no wheel, Authelia group `go`
-#   kiosk      a shared session (TV, Deck): no wheel, no Authelia group
-#
-# `go` is both the household's group and a user (the shared couch account).
-# `login = true`: the person has a household login on ernst (Authelia user,
-# member of Nextcloud's "Go" group).
-#
-# The `admin` account and root are the break-glass path: always wheel/root,
-# keys from the sshd instance in clan.nix.
+# The household's people and roles: the one place privilege is decided.
+#   admin      wheel, Authelia `admins`
+#   household  no wheel, Authelia group `go`
+#   kiosk      shared session (TV, Deck): no wheel, no Authelia group
+# modules/users/rbac.nix asserts nobody outside `admin` holds wheel.
+# `login = true`: the person has a household login on ernst (Authelia, Nextcloud "Go").
 let
   roles = {
     admin = {
@@ -51,8 +38,7 @@ let
     go = {
       role = "kiosk"; # ernst's couch session, and the shared household login
       login = true;
-      # Household group, not admins (2026-12-07): admin UIs (homepage, RomM,
-      # tvheadend web, *arr, Grafana) are lgo's.
+      # Household group, not admins: the admin UIs are lgo's.
       authelia = ["go"];
     };
   };

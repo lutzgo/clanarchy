@@ -1,22 +1,13 @@
-# Commands for the devShell, as real executables on PATH.
-#
-# They used to be bash functions sourced from the shellHook. direnv exports
-# environment variables, not functions, so in nushell (lgo's login shell)
-# `check`, `fmt` and friends simply did not exist. Executables work from any
-# shell, with direnv or `nix develop`.
-#
-# Deployment is deliberately NOT here: it is `clan machines update <machine>`,
-# typed directly (AGENTS.md §2).
+# devShell commands as executables, so they work from nushell via direnv.
+# Deployment is not here: it is `clan machines update <machine>` (AGENTS.md §2).
 {pkgs}: let
-  # Run from the repo root, wherever in the tree the command was typed.
-  # jj keeps .git colocated, so git finds the root.
+  # Run from the repo root.
   inRoot = ''cd "$(git rev-parse --show-toplevel)"'';
 
   cmd = name: runtimeInputs: text:
     pkgs.writeShellApplication {inherit name runtimeInputs text;};
 in {
-  # The gate before a deploy; the same script CI runs.
-  # check [machine…]
+  # check [machine…]: the gate before a deploy; CI runs the same script.
   check = cmd "check" [pkgs.git] ''
     ${inRoot}
     exec bash scripts/check.sh "$@"
@@ -28,8 +19,7 @@ in {
     exec bash scripts/post-deploy-check.sh "$@"
   '';
 
-  # alejandra over the given paths. With no paths it refuses: the repo-wide
-  # pass is its own change (docs/guides/formatting.md).
+  # fmt <path…>: alejandra. Refuses without paths.
   fmt = cmd "fmt" [pkgs.alejandra] ''
     if [ "$#" -eq 0 ]; then
       echo "fmt: pass a path. The repo-wide pass is its own change (docs/guides/formatting.md)." >&2
@@ -51,31 +41,20 @@ in {
     exec python3 scripts/gen-options.py "$@"
   '';
 
-  # Local docs preview with mkdocs (CI publishes with properdocs, which is not
-  # in nixpkgs; treat CI's output as authoritative). docs serve | docs build
-  # mkdocs and its theme in one Python env: the theme alone ships no binary.
+  # docs serve | docs build: local preview with mkdocs. CI's output is authoritative.
   docs = cmd "docs" [pkgs.git (pkgs.python3.withPackages (ps: [ps.mkdocs-material]))] ''
     ${inRoot}
     exec mkdocs "$@"
   '';
 
-  # git push with gh's credential helper passed explicitly, so it works where
-  # the home-manager gh integration is not active. The token never appears in
-  # argv or a URL. jj needs no counterpart: `jj git push` spawns git, which
-  # picks up the same helper. push [remote] [branch]
+  # push [remote] [branch]: git push with gh's credential helper passed explicitly.
   push = cmd "push" [pkgs.git pkgs.gh] ''
     exec git -c "credential.https://github.com.helper=!gh auth git-credential" \
       push "''${1:-origin}" "''${2:-main}"
   '';
 
-  # Answer a LUKS prompt in a machine's initrd as soon as its sshd is up.
-  #   unlock              ernst
-  #   unlock <machine>    ssh alias <machine>-initrd (lgo's ssh config)
-  #   unlock <host>       anything with -initrd, @, : or . is used as given
-  #
-  # Use the alias, not a bare address: it carries Port 2222 and the initrd's
-  # HostKeyAlias. Port 22 has nothing listening in stage 1. A new machine
-  # needs an `<machine>-initrd` block in modules/users/lgo.nix.
+  # unlock [machine|host]: answer a LUKS prompt in the initrd. Uses the ssh alias
+  # <machine>-initrd (port 2222, own host key) from modules/users/lgo.nix; default ernst.
   unlock = cmd "unlock" [pkgs.openssh pkgs.coreutils] ''
     target="''${1:-ernst}"
     case "$target" in
