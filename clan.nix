@@ -667,6 +667,25 @@
             };
           };
 
+          # The resident weights at 64K, the window Hermes needs. Same GGUF and mmproj.
+          # q8_0 halves the KV cache; --n-cpu-moe 3 pays for the rest.
+          "qwen3.6-35b-a3b-64k" = {
+            url = "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf";
+            hash = "sha256-cHpVqKQ5fs3kTeDEmdPmjBrR0kDR2mWCa0lJ0QQ/RFA=";
+            filename = "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf";
+            description = "Qwen3.6 35B-A3B (UD-Q4_K_XL), 64K q8_0";
+            contextLength = 65536;
+            kvCacheType = "q8_0";
+            extraArgs = ["--n-cpu-moe 3"];
+            # Peak under scripts/ai-bench.py (55K-token prompt), display-manager stopped.
+            residentVramMiB = 22351;
+            mmproj = "mmproj-F16.gguf";
+            extraFiles."mmproj-F16.gguf" = {
+              url = "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf";
+              hash = "sha256-iXHuTzMf8KTGCTdPMphLPU5twIbAqjXx1jf60YKeiH8=";
+            };
+          };
+
           # THE VISION MODEL USED TO BE HERE (`qwen2.5-vl-7b`), AND M29c
           # DELETED IT.  The model above is multimodal, so the eviction it
           # caused is gone rather than mitigated: one resident model answers
