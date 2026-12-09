@@ -1,22 +1,5 @@
-##############################################################################
-# roles.ollama — MIRALDA ONLY, and deliberately kept
-#
-# ernst moved to llama.cpp in M19.  miralda did not, and this role exists so
-# that it does not have to as a side effect.
-#
-# WHY NOT MIGRATE IT TOO.  The case M19 measured is a 24 GiB discrete card
-# with a 30B model.  miralda is a Phoenix 780M iGPU (gfx1103) running a 7B out
-# of SHARED SYSTEM RAM, which is a different problem: the VRAM arbitration
-# that justifies llama-swap does not apply, the HSA override does, and M11
-# noted in passing that the override is not even working there — miralda's
-# ollama runs at 100% CPU.  Migrating it is a real question with its own
-# measurement and it is not this milestone's.
-#
-# NO ROCm/CONTEXT MEASUREMENTS FROM M19 APPLY HERE.  Everything below is the
-# ollama-era behaviour, unchanged, including the silent-truncation hazard that
-# llama.cpp removed on ernst.  SN1 is therefore still LIVE on miralda, which
-# is why `contextLength` remains required reading rather than a formality.
-##############################################################################
+# roles.ollama: miralda only (780M iGPU, shared RAM).
+# An over-long prompt is truncated silently here; pin contextLength.
 {lib, ...}: {
   description = "Ollama with ROCm acceleration. Legacy path — miralda only; ernst uses roles.inference.";
 
@@ -129,11 +112,7 @@
             OLLAMA_KV_CACHE_TYPE = settings.kvCacheType;
           };
 
-        # Static system user rather than nixpkgs' DynamicUser default.
-        # DynamicUser + impermanence is a permissions trap: impermanence
-        # creates /persist/var/lib/private/ollama as root:root 0700 and the
-        # per-boot dynamic uid cannot write there, so every pull returns
-        # `mkdir /var/lib/ollama/models: permission denied`.
+        # Static user: DynamicUser + impermanence cannot write /persist/var/lib/private.
         user = "ollama";
         group = "ollama";
       };
@@ -149,8 +128,7 @@
 
       systemd.services.ollama.serviceConfig.DynamicUser = lib.mkForce false;
 
-      # Upstream ships Restart=on-failure with a 1s→exponential ladder; a 1s
-      # retry buys nothing if the underlying failure is network or storage.
+      # Upstream's 1s retry buys nothing on a network or storage failure.
       systemd.services.ollama-model-loader.serviceConfig = {
         Restart = lib.mkForce "on-failure";
         RestartSec = lib.mkForce "30s";
@@ -158,10 +136,7 @@
 
       systemd.tmpfiles.rules = [
         "L+ /opt/rocm/hip - - - - ${pkgs.rocmPackages.clr}"
-        # nixpkgs' ollama module puts <home>/models in ReadWritePaths, and
-        # systemd refuses to set up the mount namespace when one is missing:
-        #   status=226/NAMESPACE, /var/lib/ollama/models: No such file
-        # StateDirectory creates the parent but not this subdirectory.
+        # Must exist, or the unit fails 226/NAMESPACE (it is in ReadWritePaths).
         "d /var/lib/ollama/models 0700 ollama ollama -"
       ];
 
@@ -173,15 +148,6 @@
           mode = "0700";
         }
       ];
-
-      # ERNST'S ollama-statedir-canonicalize UNIT IS GONE WITH THIS REWRITE.
-      # It removed a stale DynamicUser-era symlink at /var/lib/ollama before
-      # impermanence bind-mounted over it, and it existed because ernst's
-      # rollback was a silent no-op so the symlink survived indefinitely.
-      # ernst no longer runs ollama at all; miralda's rollback genuinely
-      # works, so a stale symlink there clears itself on the next boot. The
-      # unit is not carried forward rather than being carried forward
-      # unexamined.
     };
   };
 }

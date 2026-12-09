@@ -1,6 +1,4 @@
-##############################################################################
-# roles.opencode — the CLI agent
-##############################################################################
+# roles.opencode: the CLI coding agent, pointed at llama-swap (local or tunnelled).
 {lib, ...}: {
   description = "OpenCode CLI coding agent, pointed at one or more OpenAI-compatible endpoints (local, tunnelled, or both).";
 
@@ -178,17 +176,10 @@
     }: let
       gen = config.clan.core.vars.generators.ollama-tunnel-ssh;
 
-      # Is govim (nvf) in this user's HM generation? lgo.nix imports nvf's
-      # module whenever lgo is enabled and configures it for lgo only; any
-      # other user has no programs.nvf. Checked on NixOS config, NOT with
-      # `options ? programs.nvf` in the HM module: using `options` to shape
-      # a module's own attributes is infinite recursion.
+      # Checked on the NixOS config: using `options` inside the HM module is infinite recursion.
       govimActive =
         settings.user == "lgo" && (config.clanarchy.users.lgo.enable or false);
 
-      # One `provider.<id>` entry per endpoint.  llama-swap's and ollama's
-      # /v1 surfaces are both OpenAI-compatible, so the generic driver is
-      # the right one for either.
       providerAttrs = lib.listToAttrs (map (p:
         lib.nameValuePair p.id {
           npm = "@ai-sdk/openai-compatible";
@@ -201,8 +192,7 @@
       declaredModels =
         lib.concatMap (p: map (m: "${p.id}/${m}") p.models) settings.providers;
 
-      # Which endpoints are up, as one command.  Falling back is `/models`
-      # in the TUI; this is how you know you need to.
+      # Which endpoints answer. Falling back is `/models` in the TUI.
       aiStatus = pkgs.writeShellApplication {
         name = "ai-status";
         runtimeInputs = [pkgs.curl pkgs.jq];
@@ -218,27 +208,7 @@
           settings.providers;
       };
 
-      # ── THE ONE INSTRUCTION THAT DECIDES WHETHER TOOL CALLING WORKS ──
-      #
-      # M19 asked whether this survives the move off ollama, since the
-      # original diagnosis was about ollama's compiled Go parser. IT DOES,
-      # and the measurement is the strongest evidence in the milestone that
-      # the defect is the MODEL's:
-      #
-      #   condition                    llama.cpp        ollama
-      #   baseline, "go find X"        4/30   (13%)     4/30   (13%)
-      #   + this rule                  30/30 (100%)     30/30 (100%)
-      #   baseline, "read this file"  21/30   (70%)     4/30   (13%)
-      #   + this rule                  30/30 (100%)     30/30 (100%)
-      #
-      # ZERO "tag present but unparsed" in all eight cells. Two unrelated
-      # parsers — ollama's Go one and llama.cpp's GGUF Jinja template —
-      # reject exactly the same malformed output at the same rate. The model
-      # drops the OPENING <tool_call> tag while still emitting the closing
-      # one, and restating that one tag fixes it completely on both.
-      #
-      # So this file is NOT deleted by the llama.cpp migration. Deleting it
-      # takes tool calling from 100% to 13% on the worst condition.
+      # Without this rule the model drops the opening <tool_call> tag: 13% valid calls instead of 100%.
       toolCallRule = pkgs.writeText "opencode-tool-call-rule.md" ''
         CRITICAL OUTPUT RULE: every function call MUST begin with a literal
         <tool_call> line and end with a literal </tool_call> line. The opening
@@ -265,25 +235,12 @@
             }
           ];
 
-          # FROM UNSTABLE, DELIBERATELY, and this is the copy that wins: nvf
-          # APPENDS to $PATH (mnw does `PATH = PATH .. ":" .. extraBinPath`),
-          # so a system-wide opencode always shadows the one govim bundles.
-          # clan-core's 26.05 pin carries 1.15.10 against opencode.nvim
-          # 0.14.0's tested 1.17.4, so this line is the only place the
-          # version can be chosen.
+          # System-wide on purpose: nvf appends to PATH, so this copy shadows the one govim bundles.
           environment.systemPackages = [pkgs.opencode aiStatus];
 
           home-manager.users.${settings.user} = {lib, ...}:
             {
-              # ~/.config is persisted for lgo (modules/users/lgo.nix), so this
-              # config survives ZFS rollback without an explicit persist entry.
-              #
-              # SCHEMA NOTE, because this file was wrong for a long time and
-              # failed silently: opencode 1.x wants `provider.<id>` with an
-              # `npm` driver and `options.baseURL`. The previous
-              # `providers.ollama.baseUrl` (plural key, camelCase `baseUrl`, no
-              # driver) matches no version of the schema — opencode ignored the
-              # whole block and fell through to its own defaults.
+              # Schema: `provider.<id>` with `npm` and `options.baseURL`; anything else is ignored silently.
               xdg.configFile."opencode/config.json".text = builtins.toJSON {
                 "$schema" = "https://opencode.ai/config.json";
                 model = settings.defaultModel;
@@ -291,34 +248,16 @@
                 instructions = ["${toolCallRule}"];
               };
             }
-            # ── Context budget for govim's opencode.nvim integration ────────
-            # See `govimActive` above for why this is conditional.
             // lib.optionalAttrs govimActive {
-              # mkForce, and it is not optional: govim sets this global to a
-              # bare `1000`, NOT `mkDefault`, so any value from here is a
-              # merge CONFLICT rather than an override. Without mkForce the
-              # deploy fails outright on jens — and would keep "working" on
-              # miralda only because 1000 happens to equal 1000, which is the
-              # kind of coincidence that hides the breakage until the day
-              # someone raises the budget.
+              # mkForce: govim sets a bare 1000, so any other value is a merge conflict.
               programs.nvf.settings.vim.globals.opencode_context_budget_tokens =
                 lib.mkForce settings.contextBudgetTokens;
             };
         }
 
-        # ── SSH forward to the remote inference server ───────────────────
         (lib.mkIf settings.tunnel.enable {
-          # Dedicated keypair, generated as a SHARED var so the far end can
-          # read the public half straight out of the repo. Declared by the
-          # CLIENT only — declaring it on both ends makes the two `files` sets
-          # differ, and clan rejects a shared generator whose definitions
-          # diverge between machines, which blocks every install/update in the
-          # flake rather than just this one.
-          #
-          # STILL NAMED ollama-tunnel-ssh. See the note in the inference role:
-          # renaming rotates the key on every machine that has one, for
-          # cosmetic reasons, and a half-finished rename of a SHARED generator
-          # breaks every deploy in the flake.
+          # Shared var declared by the client only: diverging definitions block every deploy.
+          # Do not rename: that rotates the key on every machine.
           clan.core.vars.generators.ollama-tunnel-ssh = {
             share = true;
 
@@ -342,10 +281,7 @@
             publicKey = settings.tunnel.hostPublicKey;
           };
 
-          # A system service, not a user one: the private key is root-owned
-          # 0400 (clan vars), and lgo's own SSH access to ernst authenticates
-          # with the YubiKey, which needs gpg-agent inside an interactive
-          # session and so cannot carry a background tunnel.
+          # System unit: the key is root-owned, and lgo's own ssh needs the YubiKey.
           systemd.services.ollama-tunnel = {
             description = "SSH port-forward to ${settings.tunnel.remoteHost}'s inference server";
             after = ["network-online.target"];
@@ -356,9 +292,7 @@
               ExecStart = lib.concatStringsSep " " [
                 "${pkgs.openssh}/bin/ssh"
                 "-NT"
-                # Fail loudly instead of holding open a session that forwards
-                # nothing — without this the unit looks healthy while every
-                # request to localhost is refused.
+                # Otherwise the unit looks healthy while forwarding nothing.
                 "-o ExitOnForwardFailure=yes"
                 "-o ServerAliveInterval=30"
                 "-o ServerAliveCountMax=3"
@@ -368,15 +302,13 @@
                 "-L 127.0.0.1:${toString settings.tunnel.localPort}:127.0.0.1:${toString settings.tunnel.remotePort}"
                 "${settings.tunnel.remoteUser}@${settings.tunnel.remoteHost}"
               ];
-              # A laptop loses this link every time it sleeps or roams.
-              # Restarting always (not just on-failure) is the point.
+              # Laptops lose the link on every sleep.
               Restart = "always";
               RestartSec = "10s";
               DynamicUser = false;
               User = "root";
             };
-            # Don't let a laptop that is off the home LAN burn its restart
-            # budget and give up permanently.
+            # Never give up while off the home LAN.
             startLimitIntervalSec = 0;
           };
         })

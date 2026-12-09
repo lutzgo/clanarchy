@@ -1,6 +1,4 @@
-##############################################################################
-# roles.webui — Open WebUI in an nspawn container on the Services VLAN
-##############################################################################
+# roles.webui: Open WebUI in an nspawn container on the services VLAN.
 {lib, ...}: {
   description = "Open WebUI on VLAN 90 behind Traefik + Authelia, talking only to llama-swap.";
 
@@ -87,11 +85,7 @@
       description = "OpenAI-shaped STT base URL, normally llama-swap. Null disables voice input.";
     };
 
-    ##########################################################################
-    # Web search (M20) — and the decision the milestone asked to be argued
-    # rather than assumed lives here, because it is expressed entirely in
-    # which of these env vars are set.
-    ##########################################################################
+    # Web search.
     searchUrl = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -219,28 +213,8 @@
       '';
     };
 
-    # ── THE THREE SETTINGS M21 SHIPPED WITHOUT, AND WHY THEY MATTER ──────
-    #
-    # M21 set ENABLE_IMAGE_GENERATION, IMAGE_GENERATION_ENGINE and
-    # COMFYUI_BASE_URL and stopped there, on the roadmap's claim that Open
-    # WebUI's side is "three env vars".  It is not, and the missing ones do
-    # not fail loudly:
-    #
-    #   IMAGE_GENERATION_MODEL  defaults to ''  (config.py:1314)
-    #   IMAGE_SIZE              defaults to '512x512'
-    #   IMAGE_STEPS             defaults to 50
-    #
-    # Open WebUI's built-in ComfyUI workflow is a CheckpointLoaderSimple
-    # whose `ckpt_name` is the placeholder "model.safetensors", substituted
-    # with IMAGE_GENERATION_MODEL.  Empty, ComfyUI is asked for a checkpoint
-    # that does not exist.
-    #
-    # AND THEY CANNOT BE SET IN THE UI, which is the part that makes them
-    # belong here.  This container runs ENABLE_PERSISTENT_CONFIG = "False"
-    # deliberately (see the note on it below), so the environment is
-    # authoritative on every boot: a value typed into Admin Panel -> Images
-    # works until the next restart and is then silently reverted.  That is
-    # the setting working as intended, and the reason these are options.
+    # Image settings live here, not in the UI: with ENABLE_PERSISTENT_CONFIG=False a UI value
+    # is reverted at the next restart. An empty model name asks ComfyUI for a missing checkpoint.
     imageModel = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -354,9 +328,7 @@
           key = "steps";
           node_ids = ["3"];
         }
-        # `seed` has no fallback key in _apply_workflow_nodes — unlike the
-        # others it is indexed with `node.key` directly, so omitting the key
-        # here is a KeyError rather than a default.
+        # `seed` has no fallback key upstream: omitting it is a KeyError.
         {
           type = "seed";
           key = "seed";
@@ -379,11 +351,7 @@
       '';
     };
 
-    ##########################################################################
-    # Image EDITING (img2img) — a separate subsystem in Open WebUI, with its
-    # own engine, model, base URL, workflow and node map.  Enabling image
-    # GENERATION does not enable it.
-    ##########################################################################
+    # Image editing (img2img): a separate Open WebUI subsystem with its own model and workflow.
     imageEditEnable = lib.mkEnableOption ''
       image editing (img2img): upload a picture with a prompt and transform it
 
@@ -429,7 +397,6 @@
             cfg = 7;
             sampler_name = "dpmpp_2m";
             scheduler = "karras";
-            # See the option description. This is the img2img knob.
             denoise = 0.75;
             model = ["4" 0];
             positive = ["6" 0];
@@ -440,7 +407,6 @@
           class_type = "KSampler";
         };
         "4" = {
-          # Overwritten from `imageEditModel` via the node map below.
           inputs.ckpt_name = "model.safetensors";
           class_type = "CheckpointLoaderSimple";
         };
@@ -473,38 +439,11 @@
           class_type = "SaveImage";
         };
         "10" = {
-          # Overwritten with the uploaded filename via the node map.
           inputs.image = "example.png";
           class_type = "LoadImage";
         };
-        # ── THE NODE WITHOUT WHICH A PHONE PHOTO OOMs THE CARD ──────────
-        #
-        # img2img has no EmptyLatentImage, so the latent is whatever the
-        # UPLOAD dictates — and a phone camera uploads 3024x4032. That is a
-        # 378x504 latent, and SDXL's attention over it asks for 42 GiB on a
-        # 24 GiB card.  Measured on ernst 2026-09-10, at the KSampler:
-        #
-        #   exception_type: torch.OutOfMemoryError
-        #   "CUDA out of memory. Tried to allocate 42.25 GiB. GPU 0 has a
-        #    total capacity of 23.98 GiB"
-        #   executed: ["10","4","6","7","11"]   <- everything BUT the sampler
-        #
-        # AND THE FAILURE IS COMPLETELY SILENT AT THE FRONT DOOR, which is
-        # why this needs a node rather than a note.  ComfyUI reports it only
-        # in its history status; `_ws_get_images` returns an empty list; Open
-        # WebUI logs nothing at all, still emits its "Image created" status,
-        # and the model happily narrates an image that does not exist.  The
-        # only visible symptom is a reply with no picture in it.
-        #
-        # 1.0 megapixel is SDXL's native training scale, so this is not only
-        # a memory fix — an SDXL latent far from ~1 MP degrades anyway.
-        # `resolution_steps = 64` keeps both sides a multiple of 64, which
-        # the 8x VAE downsample and the UNet's own strides want; lanczos
-        # because this is always a downscale and it is the sharpest of the
-        # offered filters.
-        #
-        # Verified with the same 3024x4032 JPEG that produced the OOM above:
-        # `status_str: success`, image written.
+        # Rescale to 1 MP before encoding: a phone photo otherwise asks for 42 GiB and fails silently
+        # (the reply simply has no picture).
         "12" = {
           inputs = {
             image = ["10" 0];
@@ -515,8 +454,7 @@
           class_type = "ImageScaleToTotalPixels";
         };
         "11" = {
-          # pixels comes from the RESCALE (12), never straight from
-          # LoadImage (10) — that edge is the entire fix.
+          # pixels come from the rescale (12), never straight from LoadImage (10).
           inputs = {
             pixels = ["12" 0];
             vae = ["4" 2];
@@ -596,65 +534,17 @@
     }: let
       oidcGen = config.clan.core.vars.generators.authelia-oidc-openwebui;
 
-      # DERIVED, NOT RESTATED. modules/containers/nspawn.nix builds this
-      # from the CONTAINER name, which is `openwebui` — not the service
-      # name `open-webui`. Writing the path out by hand here meant the
-      # module bound /run/openwebui-secrets while the service below read
-      # /run/open-webui-secrets/oidc.env, which is a missing
-      # EnvironmentFile and a unit that will not start. Nothing persists
-      # under /run, so the rename costs nothing.
+      # Derived from the container name `openwebui`, not the service name `open-webui`.
       secretsDir = "${config.clanarchy.containerDefaults.secretsRoot}/openwebui-secrets";
       vethName = "vb-openwebui";
-      # ── THIS NAME IS HOST-GLOBAL, AND IT WAS `ai0` UNTIL M29 ──────────
-      #
-      # `extraVeths.<name>` renders to nspawn's `--network-veth-extra=<name>`
-      # with a SINGLE name, which nspawn uses for BOTH ends — so the name
-      # appears on the host as well as in the container, and the host has
-      # one flat interface namespace.  monitoring.nix:182-184 already wrote
-      # that down for `mon0`; what nobody drew from it is that the name must
-      # therefore be UNIQUE ACROSS EVERY CONTAINER ON THE MACHINE.
-      #
-      # M27 gave karakeep `extraVeths.ai0` as well, and from its deploy on
-      # 2026-09-19 THIS CONTAINER HAD NO SECOND LEG AT ALL.  Measured on
-      # ernst 2026-09-24, sixteen days into the same boot:
-      #
-      #   openwebui: ip -6 -br addr  ->  lo, eth0.  No ai0.
-      #   karakeep : ai0@if126  fdca:fe92::2/128
-      #   host     : exactly one ai0, peered into karakeep
-      #   openwebui -> [fdca:fe91::1]:11434  ->  curl (7), could not connect
-      #   karakeep  -> [fdca:fe92::1]:11434  ->  200          (the control)
-      #
-      # NOTHING REPORTED IT, and the reason is worth keeping: the host end
-      # binds regardless.  `ss -ltn` shows [fdca:fe91::1]:11434 LISTENing,
-      # llama-bridge-webui.socket and .service are both active/running, and
-      # the only symptom is "No models available" in the chat UI — three
-      # layers from the cause, which is the exact failure the `exposeOn`
-      # note above claims this mechanism was built to prevent.  It was
-      # prevented for the half that lives in this file and not for the half
-      # that lives in nspawn's argv.
-      #
-      # There is a second edge on the same fact: nixos-containers.nix:245
-      # runs `ip link del dev <name>` on container STOP, so stopping this
-      # container would have taken karakeep's leg down with it.
-      #
-      # The names now carry the ULA index they belong to — fe91 -> ai1,
-      # fe92 -> ai2, fe93 -> ai3 — so a collision requires typing the same
-      # number twice, and machines/ernst/networking.nix asserts that no two
-      # containers claim one name.
+      # The veth name is host-global and must be unique across all containers on the machine;
+      # a duplicate silently leaves one container without its leg (networking.nix asserts this).
       aiVeth = "ai1";
       aiHost = settings.inferenceAddress;
       aiCont = "fdca:fe91::2";
       swapUrl = "http://[${aiHost}]:11434";
 
-      # Checkpoints this machine actually declares, read out of the SAME
-      # attrset the fetcher and ComfyUI's extra_model_paths.yaml are built
-      # from — so "is that file on disk" and "does Open WebUI name it"
-      # cannot answer differently.
-      #
-      # `subdir = "checkpoints"` is part of the test, not a detail: ComfyUI
-      # resolves `ckpt_name` inside its `checkpoints` category, so a model
-      # declared with any other subdir is fetched and hash-verified and
-      # still invisible to the loader.
+      # Only checkpoints declared with subdir = "checkpoints" are visible to ComfyUI's loader.
       declaredCheckpoints =
         lib.mapAttrsToList (_: m: m.filename)
         (lib.filterAttrs (_: m: m.subdir == "checkpoints")
@@ -703,28 +593,13 @@
         }
       ];
 
-      ##################################################################
-      # The OIDC client secret. ITS OWN GENERATOR.
-      #
-      # containers/authelia.nix states the rule and the reason: a clan vars
-      # generator is ATOMIC, so adding a file to an existing one re-runs the
-      # whole script and hands every other relying party a new secret as a
-      # side effect. Grafana and CWA each have their own; so does this.
-      #
-      # The pair WITHIN this generator is still atomic, which is the part
-      # that matters — Authelia stores a PBKDF2 digest and the client sends
-      # the plaintext, so the two must come out of one `rand` call.
-      ##################################################################
+      # Its own generator: adding a file to an existing one rotates every other secret in it.
+      # The digest and the plaintext must come from one run.
       clan.core.vars.generators.authelia-oidc-openwebui = {
         files."openwebui-client-secret".secret = true;
         files."openwebui-client-secret-digest".secret = true;
         files."openwebui-client-secret-digest".restartUnits = ["authelia-secrets.service" "container@authelia.service"];
-        # `openwebui-secrets`, not `open-webui-secrets`: the module names
-        # the staging unit after the CONTAINER, and a restartUnits entry
-        # naming a unit that does not exist is silent — the secret
-        # rotates, nothing restarts, and the container keeps serving the
-        # old value. The generator-name gate cannot catch this, because
-        # this is a value inside a generator rather than its name.
+        # The staging unit is named after the container (`openwebui-secrets`); a wrong name here is silent.
         files."openwebui-client-secret".restartUnits = ["openwebui-secrets.service" "container@openwebui.service"];
 
         runtimeInputs = [pkgs.authelia pkgs.gnused pkgs.coreutils];
@@ -742,28 +617,13 @@
         '';
       };
 
-      ##################################################################
-      # The container.
-      ##################################################################
-      #
-      # Declared through modules/containers/nspawn.nix, which generates
-      # the staging unit, the state directory, the host-side veth
-      # network, the VLAN backstop, the container preamble, the
-      # in-container networking and the firewall — taking bridge, VLAN,
-      # resolver and search domain from the HOST's
-      # `clanarchy.containerDefaults` rather than from this role.
       clanarchy.containers.openwebui = {
         enable = true;
         mac = settings.mac;
 
-        # NO uid/gid PIN: the in-container `users.users.open-webui` block
-        # declares the user in full.
+        # No uid pin: users.users.open-webui in the container declares the user in full.
 
-        # AN ORDERED UNIT RATHER THAN A tmpfiles RULE. This path is bound
-        # into the container, and a tmpfiles rule for a bound path races
-        # the container's own start — immich measured that. It also gains
-        # the /srv/state mount guard, so state cannot land on a
-        # filesystem that rolls back.
+        # An ordered unit, not tmpfiles: a tmpfiles rule for a bound path races the container start.
         stateDirs = [
           {
             path = settings.stateDir;
@@ -773,17 +633,12 @@
           }
         ];
 
-        # `required`, preserving this unit's existing behaviour: it used a
-        # bare `cat` under `set -euo pipefail`, so a missing var already
-        # failed the unit and stopped the container. An empty OIDC client
-        # secret is every login broken, so failing closed is right here —
-        # unlike a password the application can refuse and log.
+        # Required: an empty OIDC client secret breaks every login.
         secrets."oidc.env".OAUTH_CLIENT_SECRET = {
           file = oidcGen.files."openwebui-client-secret".path;
           required = true;
         };
 
-        # The inference leg, point-to-point and inward.
         ula = [
           {
             veth = aiVeth;
@@ -799,7 +654,7 @@
           };
         };
 
-        # Only the proxy. Nothing else on the services VLAN reaches it.
+        # Only the proxy reaches it.
         allowFrom = [
           {
             peer = settings.proxyAddress;
@@ -812,57 +667,14 @@
           lib,
           ...
         }: {
-          # ── OPEN WEBUI IS UNFREE, AND THE ALLOWANCE STAYS IN HERE ─────
-          #
-          # nixpkgs marks open-webui unfree because of the branding clause
-          # in its licence (below), so without an allowance evaluation
-          # fails with:
-          #
-          #   error: Refusing to evaluate package 'open-webui-0.11.0'
-          #          because it has an unfree license
-          #
-          # ernst does NOT set `allowUnfree`.  It carries a narrow
-          # `allowUnfreePredicate` from modules/roles/htpc.nix listing the
-          # Steam packages, and that file says explicitly why: "this role is
-          # expected to land on otherwise-headless boxes (ernst fronts the
-          # NAS array), and 'we needed Steam' shouldn't quietly open the
-          # whole machine to unfree packages."  Adding open-webui to a list
-          # about Steam would be the wrong file, and widening the host to
-          # blanket allowUnfree would be exactly what that comment forbids.
-          #
-          # A container is its own nixosSystem with its own nixpkgs, so the
-          # allowance is scoped to the one evaluation that needs it and the
-          # host's predicate is untouched.  The cost is a second nixpkgs
-          # instantiation and no lib/overlays.nix in here — the overlays are
-          # a niri sandbox fix and chromium privacy flags, neither of which
-          # this container has any use for.
-          #
-          # THE LICENCE, recorded so nobody has to rediscover it: Open WebUI
-          # is BSD-3-clause plus a fourth clause forbidding removal or
-          # alteration of "Open WebUI" branding — EXCEPT where the total
-          # number of end users does not exceed FIFTY in any rolling 30-day
-          # period.  This household is comfortably under that, so the
-          # exemption applies and the branding may be left alone anyway.
-          # If this is ever exposed to more than fifty people, that changes.
+          # Open WebUI is unfree (branding clause, waived under 50 users). The allowance is scoped to
+          # this container's nixpkgs so the host's predicate stays narrow.
           nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) ["open-webui"];
 
-          # posthog needs BOTH halves, in two different places.
-          #
-          # The test disable lives in lib/overlays.nix and the `broken`
-          # handler beside it; ernst's host gets both from modules/base.nix.
-          # Both halves have to be repeated in here, because this container
-          # builds its OWN pkgs instance — it does not inherit the host's.
-          # Verified the hard way: with only the host-side fix, eval still
-          # refused the marker AND the build still ran posthog's failing
-          # test, because neither the flag nor the overlay crossed the
-          # container boundary.
+          # The container builds its own pkgs: the posthog fix from modules/base.nix must be repeated here.
           nixpkgs.config.problems.handlers.posthog.broken = "warn";
           nixpkgs.overlays = [(import ../../lib/overlays.nix)];
 
-          # Matches the host, for the reason arr/ and monitoring.nix
-          # both give: every timestamp a human reads is local time, and a
-          # container that defaults to UTC makes each of them a two-hour
-          # question.
           time.timeZone = "Europe/Berlin";
           users.users.open-webui = {
             isSystemUser = true;
@@ -871,33 +683,7 @@
           };
           users.groups.open-webui.gid = settings.uid;
 
-          # ── DynamicUser OFF.  THE SAME TRAP THIS MODULE ALREADY ────────
-          #    DOCUMENTED FOR OLLAMA, IN A SECOND FORM.
-          #
-          # nixpkgs' open-webui module ships `DynamicUser = true` with
-          # `StateDirectory = "open-webui"`.  That combination is
-          # incompatible with a bind-mounted state directory, and it fails
-          # in a way that names neither:
-          #
-          #   Found pre-existing public StateDirectory= directory
-          #     /var/lib/open-webui, migrating to /var/lib/private/open-webui.
-          #   Apparently, service previously had DynamicUser= turned off,
-          #     and has now turned it on.
-          #   Failed to set up special execution directory in /var/lib:
-          #     Device or resource busy
-          #   status=238/STATE_DIRECTORY
-          #
-          # systemd wants to MOVE /var/lib/open-webui under /var/lib/private
-          # so the per-boot dynamic uid can own it.  It is a bind mount, so
-          # the move is EBUSY and the unit never starts — which presents at
-          # the front door as Traefik's "Bad Gateway", three layers away.
-          #
-          # The `ollama` role in this same file carries the other half of
-          # this lesson: DynamicUser + a persisted directory means the
-          # per-boot uid cannot write to a root-owned 0700 path. Same root
-          # cause, different symptom. A STATIC uid is the answer in both
-          # cases — here it also has to match the ownership the host-side
-          # tmpfiles rule sets on ${settings.stateDir}.
+          # DynamicUser off: with a bind-mounted state directory it fails 238/STATE_DIRECTORY (EBUSY).
           systemd.services.open-webui.serviceConfig = {
             DynamicUser = lib.mkForce false;
             User = "open-webui";
@@ -913,16 +699,7 @@
 
             environment =
               {
-                # ── The one setting that makes this declarative ──────────
-                #
-                # Open WebUI's "PersistentConfig" writes most of the settings
-                # below into its own database ON FIRST LAUNCH and thereafter
-                # the DATABASE WINS — so a changed env var deploys green and
-                # does nothing, which is the exact failure shape this repo
-                # keeps rediscovering (the recyclarr duplicate instance, the
-                # opencode config that never parsed, SN1's silent truncation).
-                # False makes the environment authoritative on every boot,
-                # which is the only way a Nix-rendered config means anything.
+                # Makes the environment authoritative; otherwise the database wins after first launch.
                 ENABLE_PERSISTENT_CONFIG = "False";
 
                 ANONYMIZED_TELEMETRY = "False";
@@ -931,18 +708,13 @@
 
                 WEBUI_URL = "https://${settings.hostName}";
 
-                # ── The model backend ───────────────────────────────────
-                # llama-swap, over the point-to-point veth. Its /v1 surface
-                # is OpenAI-compatible; there is no ollama API here any more.
+                # llama-swap over the point-to-point veth.
                 ENABLE_OPENAI_API = "True";
                 ENABLE_OLLAMA_API = "False";
                 OPENAI_API_BASE_URL = "${swapUrl}/v1";
-                # llama-swap requires no key. A placeholder rather than empty
-                # because the OpenAI client library refuses to send a request
-                # with no Authorization header at all.
+                # A placeholder: the OpenAI client refuses to send without an Authorization header.
                 OPENAI_API_KEY = "sk-no-key-required";
 
-                # ── Auth ────────────────────────────────────────────────
                 WEBUI_AUTH = "True";
               }
               // lib.optionalAttrs settings.oidc.enable {
@@ -950,54 +722,15 @@
                 OAUTH_MERGE_ACCOUNTS_BY_EMAIL = "True";
                 OAUTH_CLIENT_ID = settings.oidc.clientId;
                 OPENID_PROVIDER_URL = "${settings.oidc.issuerUrl}/.well-known/openid-configuration";
-                # DERIVED FROM THE 0.11.0 SOURCE, not from a docs page — the
-                # same discipline containers/authelia.nix applied to CWA.
-                # main.py registers TWO routes for this callback:
-                #
-                #   @app.get('/oauth/{provider}/login/callback')   <- current
-                #   @app.get('/oauth/{provider}/callback')         <- "Legacy"
-                #
-                # and the SSO provider is registered under the literal key
-                # `oidc` (config.py: OAUTH_PROVIDERS['oidc'] = …), so the
-                # provider segment is `oidc` and not OAUTH_PROVIDER_NAME,
-                # which is only the label on the button.
-                #
-                # The current path is used here and BOTH are registered on the
-                # Authelia side, so an upstream removal of the legacy route
-                # cannot break login. Do not confuse either with
-                # `/oauth/clients/<id>/callback`, which is a different feature
-                # (Open WebUI acting as an OAuth client to MCP servers).
+                # The provider segment is the literal `oidc`. Authelia registers this and the legacy path.
                 OPENID_REDIRECT_URI = "https://${settings.hostName}/oauth/oidc/login/callback";
                 OAUTH_PROVIDER_NAME = "Authelia";
                 OAUTH_SCOPES = "openid email profile groups";
 
-                # ── PKCE, AND IT IS NOT OPTIONAL HERE ──────────────────────
-                #
-                # The Authelia client block for this app sets
-                # `require_pkce: true` (copied from Grafana's, which works
-                # because Grafana sends PKCE by default). Open WebUI's authlib
-                # client does NOT send a code_challenge unless told to, so the
-                # first login attempt failed with Authelia refusing the
-                # authorize request:
-                #
-                #   invalid_request: Clients must include a 'code_challenge'
-                #   when performing the authorize code flow, but it is missing
-                #
-                # Open WebUI surfaces that as "The email or password provided
-                # is incorrect", which is its generic OAuth failure message
-                # and says nothing about the actual cause — the real error is
-                # only in the container's journal, under a Python traceback.
-                #
-                # This sets client_kwargs['code_challenge_method'] = 'S256'
-                # (config.py). Fixed on the app side rather than by dropping
-                # require_pkce on the issuer: PKCE is worth keeping, and the
-                # asymmetry was ours, not Authelia's.
+                # PKCE must be requested explicitly: Authelia requires it and Open WebUI does not send it by
+                # default. The symptom is a generic "email or password incorrect".
                 OAUTH_CODE_CHALLENGE_METHOD = "S256";
-                # The local password form STAYS, and it is break-glass, not
-                # laziness: monitoring.nix makes the same call for Grafana.
-                # If Authelia is down, every admin UI in the house is down,
-                # and this is the one that can still be reached over an SSH
-                # forward to debug it.
+                # Break-glass: reachable over an ssh forward when Authelia is down.
                 ENABLE_LOGIN_FORM = "True";
               }
               // lib.optionalAttrs (settings.speechUrl != null) {
@@ -1005,63 +738,18 @@
                 AUDIO_STT_OPENAI_API_BASE_URL = "${settings.speechUrl}/v1";
                 AUDIO_STT_OPENAI_API_KEY = "sk-no-key-required";
                 AUDIO_STT_MODEL = "whisper";
-                # TTS is the BROWSER's, deliberately — see the role header in
-                # local-ai.md. Nothing in nixpkgs serves an OpenAI-shaped
-                # /v1/audio/speech, and the Web Speech API costs no VRAM on a
-                # card this milestone is already arbitrating.
+                # TTS is the browser's.
                 AUDIO_TTS_ENGINE = "";
               }
               // lib.optionalAttrs (settings.searchUrl != null) {
-                # ── M20: web search, via SearXNG and nothing else ─────────
-                #
-                # THE LLM DOES NOT GET A TOOL, AND THAT IS A DECISION.
-                #
-                # Open WebUI 0.11.0 supports both shapes and picks between
-                # them on one value: with native function calling it registers
-                # `search_web` as a builtin tool and the model chooses when to
-                # search; with `function_calling == 'legacy'` it runs the
-                # search itself and injects the results
-                # (utils/middleware.py:2552, utils/tools.py:672).
-                #
-                # The injection path is taken here, for three reasons in
-                # descending order of weight:
-                #
-                #   1. THE TOOL PATH FORCES THE EGRESS THIS MILESTONE IS
-                #      TRYING TO CONTAIN.  `search_web` is not registered
-                #      alone — `builtin_functions.extend([search_web,
-                #      fetch_url])` adds both under ONE category flag, and
-                #      `fetch_url` retrieves a model-supplied URL.  There is
-                #      no configuration that takes the first without the
-                #      second, so choosing the tool path means Open WebUI gets
-                #      arbitrary outbound HTTP no matter what
-                #      `searchFetchesPages` says.
-                #
-                #   2. M19's 20/20 TOOL-CALLING RESULT DOES NOT TRANSFER, and
-                #      the roadmap's own note that it is "evidence the tool
-                #      path would work, not that it should be taken" is
-                #      understated.  That 20/20 was measured WITH the
-                #      `<tool_call>` reinforcement, and that reinforcement is
-                #      injected by the opencode role — `instructions =
-                #      [ "${"\${toolCallRule}"}" ]` in this same file, into
-                #      opencode's config.json.  Open WebUI ships nothing of
-                #      the kind.  Without it the measured baseline on this
-                #      model is 4/30 to 21/30 depending on the phrasing.
-                #
-                #   3. IT REMOVES THE FAILURE THAT OPENED THE MILESTONE.
-                #      M20 exists because the model answered from weights and
-                #      cited nothing.  On the tool path "the model chose not
-                #      to search" stays a possible outcome, and at a 13-70%
-                #      call rate a likely one.  Here the toggle means the
-                #      search happened.
+                # Search results are injected, not offered as a tool: the tool path also registers `fetch_url`,
+                # which gives Open WebUI arbitrary outbound HTTP.
                 ENABLE_WEB_SEARCH = "True";
                 WEB_SEARCH_ENGINE = "searxng";
                 SEARXNG_QUERY_URL = settings.searchUrl;
                 WEB_SEARCH_RESULT_COUNT = toString settings.searchResultCount;
 
-                # See the two options for the full argument. In short:
-                # snippets only, so SearXNG is the one process here that
-                # talks to the internet; and no embedding, so nothing
-                # downloads an unpinned model from HuggingFace at runtime.
+                # Snippets only, no embedding: SearXNG is the only process here that talks to the internet.
                 BYPASS_WEB_SEARCH_WEB_LOADER =
                   if settings.searchFetchesPages
                   then "False"
@@ -1071,13 +759,7 @@
                   then "False"
                   else "True";
 
-                # Belt and braces on the SSRF guard rather than a load-bearing
-                # control: at `searchFetchesPages = false` nothing in this
-                # path fetches a URL at all, so this only matters if that flag
-                # is ever flipped. False is also upstream's default; it is
-                # stated explicitly because it is the setting that decides
-                # whether a fetch may reach 10.0.90.0/24, and a default that
-                # important should not be invisible.
+                # Explicit: this decides whether a fetch may reach 10.0.90.0/24.
                 ENABLE_LOCAL_WEB_FETCH = "False";
               }
               // lib.optionalAttrs (settings.imageUrl != null) {
@@ -1085,59 +767,29 @@
                 IMAGE_GENERATION_ENGINE = "comfyui";
                 COMFYUI_BASE_URL = settings.imageUrl;
 
-                # The three that M21 left at their defaults.  See the options
-                # for why each one is not optional; in short, the model name
-                # defaults to EMPTY and the size defaults to a resolution
-                # SDXL degrades at, and neither can be fixed in the UI while
-                # ENABLE_PERSISTENT_CONFIG is False.
                 IMAGE_GENERATION_MODEL = settings.imageModel;
                 IMAGE_SIZE = settings.imageSize;
                 IMAGE_STEPS = toString settings.imageSteps;
 
-                # The one that makes the other three reach the workflow at
-                # all.  Empty, Open WebUI substitutes NOTHING and posts the
-                # bundled workflow with `ckpt_name: "model.safetensors"`
-                # still in it — a 400 from ComfyUI that Open WebUI reports
-                # only as "An error occurred while generating an image".
+                # Without this Open WebUI substitutes nothing and ComfyUI answers 400.
                 COMFYUI_WORKFLOW_NODES =
                   builtins.toJSON settings.imageWorkflowNodes;
               }
               // lib.optionalAttrs
               (settings.imageUrl != null && settings.imageEditEnable) {
-                # ── img2img: SAME ComfyUI, SAME bridge, separate subsystem ─
-                #
-                # Open WebUI keeps editing entirely apart from generation —
-                # its own enable flag, engine, model and workflow — and
-                # `ENABLE_IMAGE_EDIT` defaults to false, so turning on
-                # generation does not turn this on.
-                #
-                # It points at `imageUrl`, i.e. the same `/upstream/comfyui`
-                # path on the same veth. VERIFIED that the upload endpoint
-                # survives that prefix (ernst, 2026-09-10):
-                #
-                #   POST …/upstream/comfyui/api/upload/image
-                #     -> {"name": "testupload.png", "subfolder": "",
-                #         "type": "input"}
-                #
-                # which matters because it is a multipart POST to a path
-                # llama-swap only forwards, and it was the one part of this
-                # feature that could not be established by reading.
+                # img2img uses the same ComfyUI path; ENABLE_IMAGE_EDIT is separate from generation.
                 ENABLE_IMAGE_EDIT = "True";
                 IMAGE_EDIT_ENGINE = "comfyui";
                 IMAGE_EDIT_MODEL = settings.imageModel;
                 IMAGES_EDIT_COMFYUI_BASE_URL = settings.imageUrl;
 
-                # A JSON STRING, not an object: Open WebUI types this field
-                # as `workflow: str` and calls json.loads on it itself
-                # (ComfyUIWorkflow in utils/images/comfyui.py).
+                # A JSON string, not an object: Open WebUI calls json.loads on it.
                 IMAGES_EDIT_COMFYUI_WORKFLOW =
                   builtins.toJSON settings.imageEditWorkflow;
                 IMAGES_EDIT_COMFYUI_WORKFLOW_NODES =
                   builtins.toJSON settings.imageEditWorkflowNodes;
 
-                # IMAGE_EDIT_SIZE is deliberately left unset — see
-                # imageEditWorkflow. An img2img graph has no
-                # EmptyLatentImage, so the output size is the input's.
+                # IMAGE_EDIT_SIZE stays unset: the output size is the input's.
               };
           };
         };

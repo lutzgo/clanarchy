@@ -1,6 +1,4 @@
-##############################################################################
-# roles.inference — llama-swap + llama-server router
-##############################################################################
+# roles.inference: llama-swap on loopback, spawning one llama-server per model.
 {
   lib,
   mkBridges,
@@ -22,14 +20,6 @@
         `remotePort` AND re-deploying jens, in that order.
       '';
     };
-
-    # THERE IS NO `routerPort`.  It named the port llama-server's router
-    # listened on, back when this module ran a router and pointed llama-swap
-    # at it.  llama-swap has no externally-managed-backend mode — `cmd` is
-    # mandatory — so it spawns llama-server itself, which made the router
-    # redundant and 11436 unused.  Recorded rather than silently dropped
-    # because M19 (docs/history.md) and PHASE0-NOTES.md both describe the
-    # two-layer shape, and this is where it stopped being true.
 
     swapPortRange = lib.mkOption {
       type = lib.types.port;
@@ -63,23 +53,8 @@
       '';
     };
 
-    # ── THE CARD IS NOT ALL OURS ───────────────────────────────────────
-    #
-    # llama-swap's `exclusive` group arbitrates the claimants it SPAWNS.
-    # It knows nothing about claimants outside it, and on ernst there is a
-    # permanent one: the HTPC session's compositor, which holds a
-    # framebuffer on the same card every minute of every day.
-    #
-    # That gap cost the TV eleven minutes on 2026-10-09.  A model sized to
-    # fit an *idle* card left 460 MiB, Steam Big Picture needs ~1350, and
-    # gamescope answers a failed framebuffer pin by aborting — nine times,
-    # with SDDM reloging it in after each one.  The arithmetic had been
-    # done correctly against the wrong baseline, in a comment, where
-    # nothing could check it.
-    #
-    # So the baseline becomes a declared number and the evaluator enforces
-    # it.  The next person to raise a context length gets a failed eval
-    # instead of a coredump on the television.
+    # The card is shared with the TV session, which llama-swap cannot evict.
+    # The reserve is declared and an assertion keeps every model under it.
     vram = {
       totalMiB = lib.mkOption {
         type = lib.types.nullOr lib.types.ints.positive;
@@ -221,72 +196,30 @@
       inherit (settings) stateDir user port;
       modelsDir = "${stateDir}/models";
 
-      # ROCm llama.cpp, built from the flake's OWN nixpkgs — no new input,
-      # which was a hard constraint on this milestone and turned out to cost
-      # nothing: stable's llama-cpp takes `rocmSupport` and builds clean for
-      # gfx1100.  Measured on the resulting binary (b9190 / b64739e), not on
-      # a promise.
-      #
-      # rocmGpuTargets is a LIST here.  whisper-cpp's argument of the same
-      # name is a STRING in the same nixpkgs.  They disagree, and passing the
-      # wrong one fails inside cmake option handling with a message that
-      # names neither package.
+      # ROCm llama.cpp from the flake's nixpkgs. rocmGpuTargets is a list.
       llamaCpp = pkgs.llama-cpp.override {
         rocmSupport = true;
         rocmGpuTargets = ["gfx1100"];
       };
 
-      # THE SINGLE SOURCE OF TRUTH FOR THE MODEL SET.  Read out of the
-      # `models` role's settings for this same machine rather than
-      # duplicated here, so the fetcher and the preset INI cannot disagree.
-      # `or` guards the case where a machine holds `inference` and not
-      # `models` — legal, and means "an inference server with nothing
-      # declared", which the assertion below turns into a build error
-      # rather than an empty /v1/models at runtime.
+      # The model set comes from roles.models on the same machine: one source for fetcher and server.
       declared =
         roles.models.machines.${machine.name}.settings.models or {};
 
-      # Only the entries llama-server actually serves become preset sections
-      # and llama-swap models.  whisper's ggml weights are declared in the
-      # same `models` attrset — one fetcher, one hash-verified store — but
-      # llama-server cannot load them, and a preset section pointing at a
-      # non-GGUF is a router that logs a load error per request.
+      # Only entries llama-server can load.
       modelNames =
         lib.filter (n: declared.${n}.servedByLlama)
         (lib.attrNames declared);
 
-      # Where a declared model's file lands.  Derived, never configured:
-      # two names for one path is how the fetcher and the INI drift.
-      #
-      # `subdir` (M21) is applied HERE as well as in the fetcher, and the
-      # two must stay in step — the fetcher's `relOf` is the same
-      # expression.  A model with a subdirectory whose server path omitted
-      # it would download correctly and then fail to load, per request,
-      # with a file-not-found naming a path nothing ever wrote.
+      # Must match relOf in models.nix, or a model downloads and then fails to load.
       relOf = m: file:
         if m.subdir == ""
         then file
         else "${m.subdir}/${file}";
       fileOf = name: let m = declared.${name}; in "${modelsDir}/${relOf m m.filename}";
 
-      ####################################################################
-      # The router's preset INI.
-      #
-      # Keys are llama-server CLI arguments without their leading dashes
-      # (tools/server/README.md, "Model presets"), so `c`, `cache-type-k`
-      # and `cache-type-v` are per-model — which is the property SN1 needs:
-      # the context window is pinned AT THE PLACE THE MODEL IS DECLARED,
-      # not in one global environment variable that a model-tag edit can
-      # silently invalidate.
-      ####################################################################
-      # One llama-server invocation per declared model.  `${PORT}` is
-      # llama-swap's own macro, escaped here so Nix leaves it alone.
-      #
-      # --jinja is not optional: it is what makes llama.cpp use the GGUF's
-      # embedded chat template, which for qwen3-coder is the template that
-      # renders the <tools> block at all.  -fa on is not cosmetic either —
-      # measured 1667 MiB saved at 32k, unlike on ollama where flash
-      # attention was a measured no-op.
+      # One llama-server per model; ${PORT} is llama-swap's macro.
+      # --jinja uses the GGUF's chat template (needed for tools); -fa on saves ~1.7 GiB at 32K.
       llamaCmd = name: let
         m = declared.${name};
       in
@@ -301,78 +234,15 @@
             "--alias ${name}"
             "--metrics"
 
-            # ── THINKING IS OFF UNLESS A CLIENT ASKS FOR IT ──────────────
-            #
-            # Qwen3.6 thinks by default, and a thinking response puts the
-            # reasoning in `reasoning_content` and leaves `message.content`
-            # EMPTY until the thinking finishes.  A client that reads
-            # `content` — which is every plain OpenAI client — therefore
-            # gets an empty string, and if it capped max_tokens it gets
-            # `finish_reason: "length"` with nothing in it at all.
-            #
-            # THIS IS NOT HYPOTHETICAL AND IT COST A DAY OF GPU.  #227
-            # switched every consumer to this model; Karakeep, which speaks
-            # plain OpenAI and cannot be told to send template kwargs,
-            # started failing every auto-tag job with
-            #
-            #     The model ignored our prompt and didn't respond with the
-            #     expected JSON
-            #     Got no message content from OpenAI
-            #
-            # and retrying each one forever — 26 inference jobs per 10
-            # minutes, GPU pinned at 96%, Tctl at 96 °C, producing nothing.
-            # Verified directly against the running server: the same prompt
-            # burns all 200 max_tokens on `reasoning_content` and returns
-            # `content: ""`, and with `enable_thinking: false` returns
-            # `{"tags":["test"]}` in 6 tokens.
-            #
-            # A SERVER DEFAULT IS THE RIGHT PLACE, not a per-client patch.
-            # The clients that want thinking already ask for it explicitly —
-            # mneme sends `chat_template_kwargs.enable_thinking` on every
-            # request, derived from Ollama's `think` flag
-            # (service-modules/pkgs/mneme/mneme.py), and Home Assistant
-            # defaults it false for the same reason (#224).  Naive clients
-            # are the ones that need a sane default, and they are exactly
-            # the ones that cannot set it.
-            #
-            # Request-level kwargs override this default, which is what
-            # keeps mneme's `think: true` path working — verify after
-            # deploying, it is the one claim here not tested in advance.
+            # Thinking is off by default: plain OpenAI clients (karakeep) otherwise get empty content
+            # and retry forever. A request's chat_template_kwargs overrides this.
             "--chat-template-kwargs '{\"enable_thinking\":false}'"
           ]
           ++ lib.optional (m.mmproj != null) "--mmproj ${modelsDir}/${relOf m m.mmproj}"
           ++ m.extraArgs);
 
-      ####################################################################
-      # llama-swap's config.
-      #
-      # ONE EXCLUSIVE GROUP holding every GPU consumer.  Membership is what
-      # makes the mutual exclusion structural rather than a comment: a
-      # backend added to `models` joins the group automatically, and a
-      # backend that is NOT in the group would silently be allowed to run
-      # beside the 30B and exhaust the card.
-      ####################################################################
-      # WHISPER IS DELIBERATELY NOT A MEMBER, and this reverses what the
-      # milestone set out to build.  The plan was to register Whisper here
-      # "so Whisper's VRAM is accounted for".  IT HAS NONE.
-      #
-      # Measured on ernst 2026-09-09: nixpkgs' whisper-cpp built with
-      # `rocmSupport = true` LINKS libamdhip64 but ships no loadable
-      # `libggml-hip.so`, so ggml's backend loader finds only CPU and
-      # whisper reports:
-      #
-      #   whisper_backend_init_gpu: device 0: CPU (type: 0)
-      #   whisper_backend_init_gpu: no GPU found
-      #
-      # It runs at ~2.1x realtime on 8 threads (5.2 s for 11 s of audio),
-      # which is fine for dictation and costs zero VRAM.
-      #
-      # So putting it in an `exclusive` group would EVICT THE 18.5 GiB CODER
-      # MODEL to run a workload that never touches the card — a ~15 s reload
-      # bought for nothing, every time somebody dictates a sentence.  It is
-      # still a llama-swap MODEL (below) so it gets a ttl, a health check
-      # and one endpoint for Open WebUI to talk to; it is just not in the
-      # group that arbitrates the GPU.
+      # One exclusive GPU group; every llama-served model joins it automatically.
+      # Whisper is not a member: it runs on CPU and would only evict the LLM.
       swapMembers =
         modelNames
         ++ lib.optional imagegenEnabled "comfyui";
@@ -382,22 +252,9 @@
       speechEnabled = speechRole != null;
       imagegenEnabled = imagegenRole != null;
 
-      ####################################################################
-      # ComfyUI — spawned by llama-swap, not run beside it.
-      #
-      # See the `comfyui` entry in swapConfig.models for why this is a
-      # command rather than a container, and service-modules/pkgs/comfyui
-      # for why it is a derivation rather than a pinned image.
-      ####################################################################
-      #
-      # PINNED to the nixpkgs ernst ran before the 2026-11-30 update. Since
-      # then the ROCm torch is in cache.nixos.org but its runtime dependency
-      # aotriton (several GB) is not, so every deploy of ernst compiled it
-      # for hours (aborted 2026-12-02). With this pin ComfyUI's closure is
-      # byte-identical to the one already in ernst's store and nothing
-      # builds. Same package expression (../pkgs/comfyui), older python set.
-      # REMOVE once `nix path-info --store https://cache.nixos.org` finds the
-      # current aotriton, or once a deploy may compile it overnight.
+      # ComfyUI is pinned to the pre-2026-11-30 nixpkgs: aotriton is not in cache.nixos.org and
+      # would compile for hours. Remove the pin once `nix path-info --store https://cache.nixos.org`
+      # finds the current aotriton.
       comfyuiNixpkgs =
         import (builtins.fetchTarball {
           url = "https://releases.nixos.org/nixos/unstable/nixos-26.11pre1125864.2786a2a72088/nixexprs.tar.xz";
@@ -408,38 +265,19 @@
         };
       comfyuiPkg = comfyuiNixpkgs.callPackage ../pkgs/comfyui {};
 
-      # ── ONE MODEL STORE, TWO NAMING CONVENTIONS, NO SECOND FETCHER ────
-      #
-      # roles.models fetches and hash-verifies everything the GPU tier
-      # loads, including diffusion checkpoints (`servedByLlama = false`,
-      # the same escape hatch whisper's weights use).  ComfyUI, though,
-      # DISCOVERS models by scanning category directories rather than being
-      # handed a path — so it needs to be told that the store exists and
-      # which category each part of it holds.
-      #
-      # The mapping is DERIVED FROM THE DECLARATIONS, not written out
-      # again: a model's `subdir` IS its ComfyUI category, so declaring
-      # `subdir = "checkpoints"` in clan.nix is the whole of adding a
-      # checkpoint, and a category with nothing declared in it never
-      # appears here.  That is the same one-attrset-two-consumers property
-      # the preset INI has, extended to a third consumer.
+      # A model's subdir is its ComfyUI category; the mapping is derived from the declarations.
       comfyModelCategories =
         lib.unique
         (lib.filter (s: s != "")
           (lib.mapAttrsToList (_: m: m.subdir) declared));
 
-      # JSON is valid YAML, exactly as it is for llama-swap's config above.
       comfyExtraModelPaths =
         pkgs.writeText "comfyui-extra-model-paths.yaml"
         (builtins.toJSON {
           clanarchy =
             {
               base_path = modelsDir;
-              # FALSE deliberately.  `is_default` marks these as the
-              # preferred directories for anything that WRITES a model, and
-              # nothing should ever write into a hash-verified store managed
-              # by the fetcher.  Reads are unaffected — the paths are
-              # searched either way.
+              # False: nothing may write into the hash-verified store.
               is_default = false;
             }
             // lib.listToAttrs (map (c: {
@@ -453,10 +291,7 @@
           "${comfyuiPkg}/bin/comfyui"
           "--listen 127.0.0.1 --port \${PORT}"
 
-          # THE STORE COPY IS READ-ONLY AND ComfyUI EXPECTS TO WRITE.  This
-          # one flag relocates models, custom_nodes, input, output, temp and
-          # user in a single move (comfy/cli_args.py); without it ComfyUI
-          # tries to create them next to main.py in /nix/store and dies.
+          # The store copy is read-only; this relocates everything ComfyUI writes.
           "--base-directory ${imagegenRole.stateDir}"
 
           "--extra-model-paths-config ${comfyExtraModelPaths}"
@@ -469,37 +304,7 @@
         startPort = settings.swapPortRange;
 
         models =
-          # ── llama-swap SPAWNS each model. THERE IS NO ROUTER. ──────────
-          #
-          # The first cut of this module ran `llama-server` in ROUTER mode
-          # and pointed llama-swap at it with `proxy` + `useModelName`,
-          # reasoning that the router owns LLM<->LLM swapping and llama-swap
-          # owns LLM<->non-LLM.  THAT IS NOT A SHAPE llama-swap SUPPORTS,
-          # and it failed on the first real request:
-          #
-          #   HTTP 500 {"src":"llama-swap",
-          #     "error":"unable to get sanitized command: empty command"}
-          #
-          # `proxy` is not "forward to this external service".  Its own
-          # documentation calls it "the URL where llama-swap routes API
-          # requests" — i.e. where the process it STARTS will listen, and
-          # `cmd` is mandatory (config.go returns "empty command"
-          # otherwise).  There is no externally-managed-backend mode.
-          #
-          # So llama-swap spawns llama-server per model, with that model's
-          # own context and KV type on the command line. This is exactly the
-          # shape Phase 0's exclusivity proof used, so it is measured rather
-          # than hoped: coder resident 21797 MiB -> other member 19118 MiB
-          # -> coder back at 21797 MiB.
-          #
-          # AND IT MAKES THE ROUTER REDUNDANT, which corrects a Phase 0
-          # conclusion rather than working around it. The two arguments for
-          # the router both evaporate: its lack of an idle unload no longer
-          # matters because nothing defers to it, and its phantom `default`
-          # model — which recursed into a child router and hung the request
-          # — simply never exists. llama.cpp's own warning that router mode
-          # is "experimental ... not recommended in untrusted environments"
-          # stops applying too. One layer, not two.
+          # llama-swap spawns each backend; `cmd` is mandatory (it has no externally-managed mode).
           lib.listToAttrs (map (name: {
               inherit name;
               value = {
@@ -510,17 +315,13 @@
               };
             })
             modelNames)
-          # The non-LLM backends ARE spawned by llama-swap, because they
-          # are the ones llama-server's router cannot see and therefore
-          # cannot arbitrate against.
           // lib.optionalAttrs speechEnabled {
             whisper = {
               cmd = lib.concatStringsSep " " [
                 "${speechPackage}/bin/whisper-server"
                 "--host 127.0.0.1 --port \${PORT}"
                 "-m ${modelsDir}/${speechRole.model}"
-                # Makes it OpenAI-shaped with no wrapper in front.  The
-                # default is /inference, which Open WebUI does not speak.
+                # OpenAI-shaped; the default /inference is not what Open WebUI speaks.
                 "--inference-path /v1/audio/transcriptions"
                 "-t ${toString speechRole.threads}"
                 "-l ${speechRole.language}"
@@ -529,99 +330,36 @@
               checkEndpoint = "/health";
               name = "Whisper (speech to text)";
 
-              # HIDDEN FROM /v1/models, because it is not a chat model.
-              #
-              # Open WebUI builds its model picker from /v1/models, so
-              # whisper appeared there as something to converse with — and
-              # picking it fails, since whisper-server answers
-              # /v1/audio/transcriptions and not /v1/chat/completions. A
-              # menu entry whose only behaviour is to break is worse than no
-              # entry.
-              #
-              # `unlisted` skips the listing ONLY (internal/server/api.go:52
-              # `if mc.Unlisted { continue }`); routing by model name is
-              # untouched, so the STT path keeps working — Open WebUI names
-              # `whisper` explicitly in AUDIO_STT_MODEL rather than
-              # discovering it.
+              # Hidden from /v1/models (not a chat model); routing by name still works.
               unlisted = true;
             };
           }
           // lib.optionalAttrs imagegenEnabled {
             comfyui = {
-              # ── M19 WROTE THIS ENTRY IN THE ONE SHAPE llama-swap ───────
-              #    DOES NOT SUPPORT, AND M21 IS WHERE IT WAS CAUGHT.
-              #
-              # It shipped as `proxy` with NO `cmd`, on the reasoning that
-              # ComfyUI was already running under podman and llama-swap
-              # only needed to know it existed.  That is EXACTLY the
-              # externally-managed-backend shape the `models` note above
-              # records as impossible — and the failure is identical:
-              #
-              #   HTTP 500 {"src":"llama-swap",
-              #     "error":"unable to get sanitized command: empty command"}
-              #
-              # doStart() requires BOTH (process_command.go:358-364): a
-              # non-empty Proxy, then SanitizedCommand(), which returns
-              # "empty command" for an empty Cmd.  The role was never
-              # enabled, so nothing exercised it.  The roadmap's "adding
-              # ComfyUI to swapMembers is one line" was false.
-              #
-              # ── AND THE FIX IS WHY M21 LEFT THE PODMAN TIER ───────────
-              #
-              # llama-swap MUST own the process, because killing it on ttl
-              # is the ONLY thing that hands the VRAM back.  This unit runs
-              # as the unprivileged `${user}` user and ernst's podman tier
-              # is rootful, so it could never have started or stopped a
-              # container.  Built instead, ComfyUI is an ordinary child of
-              # this unit and inherits its ROCm sandbox — the same
-              # arrangement llama-server's model processes already use.
+              # llama-swap must own the process: killing it on ttl is what frees the VRAM.
               cmd = comfyuiCmd;
 
-              # `${PORT}` is llama-swap's macro (escaped so Nix leaves it
-              # alone): it allocates the port from `startPort` and puts the
-              # same number in both the command and the proxy target.
               proxy = "http://127.0.0.1:\${PORT}";
               ttl = settings.idleTtl;
               checkEndpoint = "/system_stats";
               name = "ComfyUI (image generation)";
 
-              # HIDDEN FROM /v1/models, for the reason whisper is — read
-              # that note above; this is the same defect with a different
-              # backend.  Open WebUI builds its model picker from
-              # /v1/models, and ComfyUI answers none of the chat API, so an
-              # entry here would be a menu item whose only behaviour is to
-              # fail.  Routing by name is untouched, which is what
-              # /upstream/comfyui below depends on.
+              # Hidden from /v1/models, like whisper.
               unlisted = true;
             };
           };
 
         groups =
           {
-            # The card. One member resident at a time, and loading one here
-            # evicts anything in another group.
+            # One member resident at a time.
             gpu = {
               swap = true;
               exclusive = true;
               members = swapMembers;
             };
           }
-          # ── CPU BACKENDS NEED AN EXPLICIT NON-EXCLUSIVE GROUP ────────────
-          #
-          # Leaving whisper out of `gpu` was meant to stop a CPU workload from
-          # evicting the 18.5 GiB coder model. IT DID THE OPPOSITE, because a
-          # model in no explicit group falls into llama-swap's implicit
-          # `(default)` group — and that group is built with
-          # `Exclusive: true` (internal/config/config.go:562). So an
-          # un-grouped model evicts EVERY other group.
-          #
-          # Measured on ernst 2026-09-09 before the fix: one STT request took
-          # VRAM from 21065 MiB to 402 MiB and unloaded qwen3-coder-30b, so
-          # dictating a sentence cost a full ~15 s model reload — precisely
-          # the cost the exclusion was supposed to avoid.
-          #
-          # `exclusive = false` is the whole fix; `swap = false` lets several
-          # CPU backends coexist if more are ever added.
+          # CPU backends need an explicit non-exclusive group: an ungrouped model lands in llama-swap's
+          # implicit exclusive group and evicts the LLM.
           // lib.optionalAttrs speechEnabled {
             cpu = {
               swap = false;
@@ -635,23 +373,7 @@
         pkgs.writeText "llama-swap.yaml"
         (builtins.toJSON swapConfig); # llama-swap parses YAML; JSON is valid YAML
 
-      # whisper-cpp no longer takes a GPU target of its own.  As of nixpkgs
-      # 26.11 it builds against ONE llama-cpp and forwards only
-      # `rocmSupport`/`rocmPackages` to it, so the target has to be set on the
-      # llama-cpp it is handed:
-      #
-      #   llama-cpp' = llama-cpp.override {
-      #     inherit cudaSupport cudaPackages rocmSupport rocmPackages …;
-      #   };
-      #
-      # Passing `rocmGpuTargets` here now fails with "function 'anonymous
-      # lambda' called with unexpected argument 'rocmGpuTargets'", naming
-      # neither this line nor whisper-cpp.
-      #
-      # `.override` merges, so our `rocmGpuTargets` survives whisper-cpp's own
-      # re-override of the same package.  And the old string-vs-list trap is
-      # gone with it: there is one argument now, on llama-cpp, and it is a
-      # LIST.
+      # The GPU target is set on the llama-cpp that whisper-cpp builds against (a list).
       speechPackage = pkgs.whisper-cpp.override {
         rocmSupport = true;
         llama-cpp = pkgs.llama-cpp.override {
@@ -684,16 +406,7 @@
                 '';
               }
             ]
-            # ── THE VRAM BUDGET ────────────────────────────────────────────
-            #
-            # One assertion per served model, rather than one for the largest,
-            # because the group is `exclusive`: any member can be the resident
-            # one, so every member has to fit on its own.  Checking only the
-            # biggest would pass a config whose second model is the problem.
-            #
-            # Skipped entirely when totalMiB is null — a machine whose card
-            # drives no display has nothing to reserve against and should not
-            # be made to declare a number it cannot measure.
+            # One assertion per model: the group is exclusive, so each must fit alone.
             ++ lib.optionals (settings.vram.totalMiB != null)
             (map (n: let
                 m = declared.${n};
@@ -733,9 +446,7 @@
               })
               modelNames);
 
-          # A warning, not an assertion: an unmeasured model is allowed —
-          # measuring one costs a deploy and a stopped session — but it is
-          # invisible to the check above, so it must not also be silent.
+          # A warning: an unmeasured model is allowed but must not be silent.
           warnings =
             lib.optionals (settings.vram.totalMiB != null)
             (map (n: ''
@@ -746,9 +457,6 @@
               the command in the option's description.
             '') (lib.filter (n: declared.${n}.residentVramMiB == null) modelNames));
 
-          ##################################################################
-          # User, state, and the model store on zdata.
-          ##################################################################
           users.users.${user} = {
             isSystemUser = true;
             group = user;
@@ -762,98 +470,31 @@
             [
               "d ${stateDir} 0750 ${user} ${user} -"
               "d ${modelsDir} 0750 ${user} ${user} -"
-              # Many ROCm utilities hard-code /opt/rocm/hip.  Inherited from the
-              # ollama era and still required.
+              # ROCm utilities hard-code /opt/rocm/hip.
               "L+ /opt/rocm/hip - - - - ${pkgs.rocmPackages.clr}"
             ]
-            # ComfyUI's writable tree, owned by the SAME user llama-swap runs as
-            # — it is a child of that unit, not a service with an identity of its
-            # own.  Created here rather than in roles.imagegen because that role
-            # produces no units at all (see the note on its perInstance), and
-            # because the ownership is a fact about THIS role's user.
-            #
-            # ── custom_nodes IS NOT OPTIONAL, AND ComfyUI DOES NOT CREATE IT ──
-            #
-            # ComfyUI creates input/, output/, temp/ and user/ under the base
-            # directory itself, but `execute_prestartup_script()` runs BEFORE any
-            # of that and does a bare `os.listdir(custom_node_path)` on a path
-            # nothing has made yet (main.py:201).  With the directory absent it
-            # dies during startup:
-            #
-            #   FileNotFoundError: [Errno 2] No such file or directory:
-            #     '<base>/custom_nodes'
-            #
-            # Found by running the built package, not by reading it — which is
-            # the only reason it is here rather than in a journal on ernst after
-            # the first image request.  It is created EMPTY and stays that way:
-            # see the note in service-modules/pkgs/comfyui/default.nix on why
-            # custom nodes are a derivation here rather than a runtime install.
+            # ComfyUI's writable tree, owned by llama-swap's user.
+            # custom_nodes must exist: ComfyUI lists it before creating anything and dies without it.
             ++ lib.optionals imagegenEnabled [
               "d ${imagegenRole.stateDir} 0750 ${user} ${user} -"
               "d ${imagegenRole.stateDir}/custom_nodes 0750 ${user} ${user} -"
             ];
 
-          ##################################################################
-          # llama-server, router mode.
-          #
-          # NO HSA_OVERRIDE_GFX_VERSION.  The 7900 XTX is gfx1100 and ROCm
-          # supports it natively; forcing an override makes ROCm select the
-          # wrong kernels for a card that already has correct ones.  The
-          # override belongs only on APUs whose target is absent from stock
-          # ROCm — miralda's gfx1103 — and this role does not run there.
-          #
-          # THERE IS NO `llama-router` UNIT ANY MORE.  It ran llama-server in
-          # router mode and llama-swap proxied to it; llama-swap cannot do that
-          # (see the `models` note above) and the router turned out to be
-          # redundant once llama-swap spawns each model itself.  Everything the
-          # router unit carried — the ROCm environment, the device access, the
-          # hardening, and the note about what it cannot carry — now lives on
-          # llama-swap, because llama-swap is the process that forks
-          # llama-server and its children inherit that unit's sandbox.
-          ##################################################################
-          # llama-swap — the front door, and now the only layer.
-          ##################################################################
+          # No HSA_OVERRIDE_GFX_VERSION: gfx1100 is supported natively.
           services.llama-swap = {
             enable = true;
-            # HOST ONLY, and the port is a SEPARATE option.  The module renders
-            # `--listen=${listenAddress}:${port}`, so a host:port pair here
-            # becomes `--listen=127.0.0.1:11434:8080` and llama-swap exits 1
-            # with "too many colons in address" — which then trips the restart
-            # limit and presents as `start-limit-hit`, three failures away from
-            # the actual cause.  Deployed and hit on 2026-09-09.
+            # Host only; the port is a separate option (a host:port here fails with "too many colons").
             listenAddress = "127.0.0.1";
             port = port;
-            # openFirewall stays false.  There is no case in which this port
-            # should be reachable off the host; clients that are not on ernst
-            # arrive through the SSH forward below.
             openFirewall = false;
             settings = swapConfig;
           };
 
           systemd.services.llama-swap = {
-            # No ordering on the fetch, for the reason the fetch unit records:
-            # `After=` also applies to an already-running unit, so it would
-            # queue a deploy behind a 25 GiB download.  llama-swap starts fine
-            # with no models on disk; a request for one that is missing fails
-            # per-request, which is the correct granularity.
+            # No ordering on the fetch: After= would queue a deploy behind a download.
 
-            # THERE WAS A 503 GATE HERE AND IT IS GONE (#309).  Do not
-            # reinstate it: it stood a `503` + `Retry-After` responder on
-            # karakeep's leg whenever the card belonged to something else,
-            # and what that bought — measured — was a lower REQUEST RATE on
-            # a loopback path.  It did not save the bookmark (karakeep burns
-            # its three hard-coded retries and `keepFailedJobs: false` drops
-            # it either way), so the benefit was fewer journal lines.  It
-            # cost five follow-up fixes in three days and one live outage,
-            # and its watchdog stopped this unit whenever an outside claimant
-            # held the card — taking the model away from mneme, Assist and
-            # OpenCode, which without it merely fail a load and recover.
-            #
-            # The card is arbitrated instead by the three things that protect
-            # something a person would notice: the VRAM reserve, the htpc
-            # role's `gpu.preempt.units`, and its crash-loop breaker.  A model
-            # that cannot load answers 500.  containers/karakeep.nix records
-            # what that costs and why no knob exists to soften it.
+            # No 503 gate in front of consumers (tried, removed in #309). The card is arbitrated by the
+            # VRAM reserve and the htpc role's gpu.preempt.units.
 
             environment = {
               ROCR_VISIBLE_DEVICES = "0";
@@ -864,70 +505,31 @@
               User = lib.mkForce user;
               Group = lib.mkForce user;
 
-              # ── llama-swap FORKS llama-server, SO ITS SANDBOX IS THEIRS ────
-              #
-              # This is the consequence of dropping the router: the model
-              # processes are now CHILDREN of this unit and inherit everything
-              # set here.  Every ROCm requirement that used to live on
-              # llama-router has to live here instead, and getting that wrong
-              # would not fail at deploy — it would fail on the first GPU
-              # request, which is much later and much less obvious.
+              # llama-swap forks the model processes, so its sandbox must carry every ROCm requirement.
+              # A mistake here fails on the first GPU request, not at deploy.
               PrivateDevices = false;
 
-              # ── `char-drm`, NOT `/dev/dri` ────────────────────────────────
-              #
-              # /dev/dri is a DIRECTORY, not a device node.  Naming it in
-              # DeviceAllow grants nothing — and because *any* DeviceAllow
-              # entry switches the cgroup to allow-list mode, listing it
-              # DENIED every render node under it.  `char-drm` is the device
-              # group that actually covers /dev/dri/*.
-              #
-              # HOW THIS PRESENTED, because it is the worst kind: the unit
-              # started clean, systemd logged nothing, systemd-analyze scored it
-              # no worse, and llama-server fell back to CPU **silently**.  The
-              # only symptom was 6.7 tok/s instead of ~100 and VRAM that never
-              # moved off idle.  Bisected on ernst 2026-09-09:
-              #
-              #   DeviceAllow=/dev/kfd + /dev/dri   -> no GPU
-              #   DeviceAllow=/dev/kfd + char-drm   -> ROCm0: RX 7900 XTX
-              #
-              # Same shape as MemoryDenyWriteExecute below: a hardening setting
-              # that looks correct, measures as correct, and quietly removes the
-              # entire point of the machine.
+              # `char-drm`, not /dev/dri: a directory in DeviceAllow denies every render node and
+              # llama-server falls back to CPU silently (6.7 tok/s).
               DeviceAllow = ["/dev/kfd rw" "char-drm rw"];
 
-              # ComfyUI's base directory is a SECOND writable path, and its
-              # absence would not fail here — it would fail inside a spawned
-              # child, as a Python traceback about a directory it could not
-              # create, at first image request rather than at deploy.
+              # ComfyUI's base directory must be writable.
               ReadWritePaths =
                 [stateDir]
                 ++ lib.optional imagegenEnabled imagegenRole.stateDir;
               NoNewPrivileges = true;
               ProtectHome = true;
 
-              # THE IMPORTANT ONE.  nixpkgs' llama-swap module sets
-              # MemoryDenyWriteExecute=true — correct for a Go proxy that
-              # spawns nothing, wrong the moment it spawns a ROCm process.
-              # The ROCm runtime JITs GPU kernels through libamd_comgr and
-              # needs W+X mappings; inherited, this kills every model on first
-              # GPU use. It scored a ✓ on systemd-analyze while being actively
-              # harmful, which is exactly the kind of green that means nothing.
+              # ROCm JITs GPU kernels and needs W+X; the module default kills every model on first GPU use.
               MemoryDenyWriteExecute = lib.mkForce false;
 
-              # Same reasoning: the module's syscall filter is sized for the
-              # proxy, and the children need the ROCm ioctl surface.
-              # @system-service covers ioctl; the two subtractions are kept
-              # because nothing in this tree legitimately needs them.
+              # The children need the ROCm ioctl surface.
               SystemCallFilter = lib.mkForce ["@system-service" "~@privileged"];
             };
           };
         }
         (mkBridges {
           inherit pkgs;
-          # The unit prefix stays `llama-bridge-<consumer>` as it has been since
-          # M19: runbooks, journal greps and docs/history.md's L9 row all name
-          # it, and a rename would buy nothing.
           unit = "llama-bridge";
           what = "llama-swap";
           targetPort = port;
@@ -935,21 +537,8 @@
           extraAfter = ["llama-swap.service"];
         })
         {
-          ##################################################################
-          # The SSH forward jens uses.
-          #
-          # `restrict` turns everything off including port forwarding;
-          # `port-forwarding` turns exactly that back on and `permitopen`
-          # narrows it to one destination.  A forward to loopback:11434 and
-          # nothing else — notably not a shell.
-          #
-          # The generator name is still `ollama-tunnel-ssh`.  RENAMING IT WOULD
-          # ROTATE THE KEY on every machine that has one, for cosmetic reasons,
-          # and clan rejects a shared generator whose definitions diverge
-          # between machines — so a half-finished rename breaks every deploy in
-          # the flake, not just this role's.  The name is historical; the thing
-          # it names is correct.
-          ##################################################################
+          # The ssh forward for laptops: no shell, one destination (loopback:11434).
+          # Do not rename the generator: it is shared, and a rename rotates the key everywhere.
           users.users.root.openssh.authorizedKeys.keys = lib.optionals (settings.remoteClients.enable && tunnelPubKey != null) [
             ''restrict,port-forwarding,permitopen="127.0.0.1:${toString port}" ${tunnelPubKey}''
           ];

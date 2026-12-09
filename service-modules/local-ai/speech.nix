@@ -1,6 +1,4 @@
-##############################################################################
-# roles.speech — whisper.cpp STT
-##############################################################################
+# roles.speech: whisper.cpp STT.
 {lib, ...}: {
   description = "Whisper speech-to-text on an OpenAI-shaped endpoint, arbitrated by llama-swap.";
 
@@ -64,24 +62,7 @@
   };
 
   perInstance = {...}: {
-    # Deliberately empty.
-    #
-    # WHY THIS ROLE PRODUCES NO UNITS OF ITS OWN: whisper-server must be
-    # SPAWNED BY llama-swap, not run beside it, or it is outside the
-    # exclusive group and can hold VRAM while the coder model wants it —
-    # which is the exact failure this milestone exists to prevent.  So the
-    # role carries settings and the inference role reads them and builds the
-    # backend entry.  A unit here would be a second, competing owner.
-    #
-    # SPEACHES WAS THE BRIEF'S CHOICE AND IS NOT TAKEN.  Two reasons, both
-    # checked rather than assumed: it is not in nixpkgs at all (its
-    # dependencies are — faster-whisper 1.2.1, ctranslate2 4.7.2, kokoro — but
-    # the server is not), and its STT path runs through CTranslate2, whose GPU
-    # backend is CUDA.  On a 7900 XTX that is a CPU path with extra steps.
-    # pkgs.whisper-cpp builds with rocmSupport for gfx1100 out of the flake's
-    # own nixpkgs, and its whisper-server takes --inference-path, so
-    # `--inference-path /v1/audio/transcriptions` is OpenAI-shaped with no
-    # wrapper and no new input.
+    # Empty on purpose: llama-swap spawns whisper-server; inference.nix reads these settings.
     nixosModule = {...}: {};
   };
 }
