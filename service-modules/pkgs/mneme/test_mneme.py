@@ -560,7 +560,7 @@ def test_media_search_sends_the_key_in_a_header_and_clamps_the_limit() -> None:
     method, url, params, headers = s.calls[-1]
     assert (method, url) == ("GET", "http://j/Items")
     assert params["searchTerm"] == "film" and params["IncludeItemTypes"] == "Movie" and params["Limit"] == "20"
-    assert headers == {"X-Emby-Token": "jk"} and "jk" not in url
+    assert headers == {"Authorization": 'MediaBrowser Token="jk"'} and "jk" not in url
     assert out == "- Movie: Film (1999)"
 
 
