@@ -196,11 +196,11 @@
                   if v.file != null && v.required
                   then ''
                     val=$(needvar ${lib.escapeShellArg k} ${v.file})
-                    printf '%s=%s\n' ${lib.escapeShellArg k} "$val"
+                    printf '%s=%s%s\n' ${lib.escapeShellArg k} ${lib.escapeShellArg v.prefix} "$val"
                   ''
                   else if v.file != null
                   then ''
-                    printf '%s=%s\n' ${lib.escapeShellArg k} "$(readvar ${v.file})"
+                    printf '%s=%s%s\n' ${lib.escapeShellArg k} ${lib.escapeShellArg v.prefix} "$(readvar ${v.file})"
                   ''
                   else ''
                     printf '%s=%s\n' ${lib.escapeShellArg k} ${lib.escapeShellArg v.value}
