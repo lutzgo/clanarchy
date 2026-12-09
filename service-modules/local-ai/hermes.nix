@@ -60,6 +60,18 @@
         description = "Immich base URL (also the prefix of photo links). Empty: no photo tools. Prompts for an API key.";
       };
     };
+    homeAssistant = {
+      url = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Home Assistant base URL as the container reaches it. Empty: no HA tools. Prompts for a long-lived access token.";
+      };
+      denyEntities = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = ["lock.*" "alarm_control_panel.*"];
+        description = "Entity globs the HA tools never list, read or act on (`HASS_ENTITY_DENYLIST`).";
+      };
+    };
     denyCommands = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [
@@ -96,6 +108,23 @@
       jellyfin = settings.media.jellyfinUrl != "";
       immich = settings.media.immichUrl != "";
       mneme = pkgs.callPackage ../pkgs/mneme {};
+      hass = settings.homeAssistant.url != "";
+      # The official plugin, at the commit Hermes's own catalog names for this Hermes pin.
+      hassPlugin =
+        pkgs.runCommand "homeassistant" {
+          src = pkgs.fetchFromGitHub {
+            owner = "NousResearch";
+            repo = "hermes-official-plugins";
+            rev = "a2cd37a61a887b9f82125be046bb7e096e349610";
+            hash = "sha256-qf8kYy+2cY9/fK4lZZkymNTcrUxJ9PZukwF5b2MdlOo=";
+          };
+        } ''
+          cp -r $src/homeassistant $out
+          chmod -R u+w $out
+          # Hermes built from the flake reports version 0.0.0, so the plugin's minimum-version
+          # check would skip it. The pin above is the version match.
+          sed -i '/^requires_hermes:/d' $out/plugin.yaml
+        '';
       # A blank answer would stage an empty key and re-prompt on every deploy.
       keyPrompt = what: where: {
         files."key".secret = true;
@@ -130,6 +159,10 @@
         (lib.mkIf jellyfin {
           clan.core.vars.generators.hermes-jellyfin =
             keyPrompt "Jellyfin" "Dashboard -> API Keys; the tools only send read requests";
+        })
+        (lib.mkIf hass {
+          clan.core.vars.generators.hermes-hass =
+            keyPrompt "Home Assistant long-lived access token" "a dedicated HA user -> Security -> Long-lived access tokens";
         })
         (lib.mkIf immich {
           clan.core.vars.generators.hermes-immich =
@@ -182,6 +215,12 @@
                   required = true;
                 };
               }
+              // lib.optionalAttrs hass {
+                HASS_TOKEN = {
+                  file = config.clan.core.vars.generators.hermes-hass.files."key".path;
+                  required = true;
+                };
+              }
               // lib.optionalAttrs immich {
                 MEDIA_IMMICH_KEY = {
                   file = config.clan.core.vars.generators.hermes-immich.files."key".path;
@@ -218,11 +257,17 @@
                 stateDir = "/var/lib/hermes";
                 workingDirectory = "/var/lib/hermes/workspace";
                 environmentFiles = ["${secretsDir}/hermes.env"];
-                environment = {
-                  API_SERVER_ENABLED = "true";
-                  API_SERVER_HOST = "0.0.0.0";
-                  API_SERVER_PORT = toString settings.api.port;
-                };
+                environment =
+                  {
+                    API_SERVER_ENABLED = "true";
+                    API_SERVER_HOST = "0.0.0.0";
+                    API_SERVER_PORT = toString settings.api.port;
+                  }
+                  // lib.optionalAttrs hass {
+                    HASS_URL = settings.homeAssistant.url;
+                    HASS_ENTITY_DENYLIST = lib.concatStringsSep "," settings.homeAssistant.denyEntities;
+                  };
+                extraPlugins = lib.optional hass hassPlugin;
                 hermesHomeFiles."SOUL.md" = soul;
                 mcpServers =
                   {
@@ -261,6 +306,8 @@
                     deny = settings.denyCommands;
                   };
                   skills.write_approval = true;
+                  # Directory plugins are opt-in.
+                  plugins.enabled = lib.optional hass "homeassistant";
                 };
               };
             };
