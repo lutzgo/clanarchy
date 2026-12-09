@@ -971,6 +971,7 @@
           # BEFORE this is deployed.
           mac = "02:00:00:90:00:0f";
           uid = 3034;
+          agentUrl = "http://10.0.90.34:8642/v1";
 
           # Technitium record required BEFORE the name is typed anywhere —
           # M17's NXDOMAIN lesson.  Also in `protectedHosts` in
@@ -1066,6 +1067,8 @@
           uid = 3045;
           model = "qwen3.6-35b-a3b-64k";
           # Through Traefik like any client; both hosts take API keys, not forward-auth.
+          # Open WebUI is the one VLAN peer that may reach the API server.
+          api.allowFrom = ["10.0.90.23"];
           media.jellyfinUrl = "https://jellyfin.goclan.org";
           media.immichUrl = "https://photos.goclan.org";
           leg = {

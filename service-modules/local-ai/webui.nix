@@ -68,6 +68,12 @@
     };
 
     # Web search.
+    agentUrl = lib.mkOption {
+      type = lib.types.str;
+      default = "";
+      example = "http://10.0.90.34:8642/v1";
+      description = "Hermes's OpenAI-compatible API as this container reaches it. Adds it as a second connection (model `hermes-agent`), keyed with the `hermes-api` var. Empty: off.";
+    };
     searchUrl = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -431,10 +437,21 @@
         ];
 
         # Required: an empty OIDC client secret breaks every login.
-        secrets."oidc.env".OAUTH_CLIENT_SECRET = {
-          file = oidcGen.files."openwebui-client-secret".path;
-          required = true;
-        };
+        secrets."oidc.env" =
+          {
+            OAUTH_CLIENT_SECRET = {
+              file = oidcGen.files."openwebui-client-secret".path;
+              required = true;
+            };
+          }
+          // lib.optionalAttrs (settings.agentUrl != "") {
+            # One key per URL, in order: llama-swap takes none, Hermes takes its own.
+            OPENAI_API_KEYS = {
+              file = config.clan.core.vars.generators.hermes-api.files."key".path;
+              prefix = "sk-no-key-required;";
+              required = true;
+            };
+          };
 
         ula = [
           {
@@ -509,6 +526,7 @@
                 ENABLE_OPENAI_API = "True";
                 ENABLE_OLLAMA_API = "False";
                 OPENAI_API_BASE_URL = "${swapUrl}/v1";
+                OPENAI_API_BASE_URLS = "${swapUrl}/v1" + lib.optionalString (settings.agentUrl != "") ";${settings.agentUrl}";
                 # A placeholder: the OpenAI client refuses to send without an Authorization header.
                 OPENAI_API_KEY = "sk-no-key-required";
 

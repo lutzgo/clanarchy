@@ -109,6 +109,10 @@ pkgs.testers.runNixOSTest {
       secrets."app.env" = {
         APP_ID.value = "app-id";
         APP_SECRET.file = "/etc/test-vars/app-secret";
+        APP_KEYS = {
+          file = "/etc/test-vars/app-secret";
+          prefix = "first;";
+        };
         # Tolerant and missing: must stage EMPTY, not stop the container.
         APP_OPTIONAL.file = "/etc/test-vars/never-generated";
       };
@@ -155,7 +159,7 @@ pkgs.testers.runNixOSTest {
         assert host.succeed("stat -c '%U %a' /run/app-secrets/app.env").strip() == "root 400"
         env = host.succeed("cat /run/app-secrets/app.env")
         # Line order is attribute order (alphabetical); EnvironmentFile= does not care.
-        assert sorted(env.splitlines()) == ["APP_ID=app-id", "APP_OPTIONAL=", "APP_SECRET=s3cret"], repr(env)
+        assert sorted(env.splitlines()) == ["APP_ID=app-id", "APP_KEYS=first;s3cret", "APP_OPTIONAL=", "APP_SECRET=s3cret"], repr(env)
 
     with subtest("the app container runs, and its unit read the staged file"):
         host.wait_for_unit("container@app.service")

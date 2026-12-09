@@ -53,6 +53,11 @@
         default = null;
         description = "A constant. Ends up in the store, so never a secret.";
       };
+      prefix = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Constant written before the content of `file` (a list value whose last element is the secret). Not a secret.";
+      };
       required = lib.mkOption {
         type = lib.types.bool;
         default = false;
