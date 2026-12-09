@@ -7,17 +7,9 @@
       type = lib.types.path;
       default = "/srv/state/comfyui";
       description = ''
-        ComfyUI's `--base-directory`: outputs, inputs, temp, user settings
-        and custom_nodes.  On zdata, per architecture invariant #7.
-
-        NOT the model store.  Weights are declared in roles.models and live
-        in the inference role's model directory, which ComfyUI is pointed at
-        through a generated extra_model_paths.yaml — one fetcher, one
-        hash-verified tree, three consumers.  What lands HERE is only what
-        ComfyUI itself writes.
-
-        It is created and owned by the inference role's user, because ComfyUI
-        runs as a child of llama-swap.service and has no identity of its own.
+        ComfyUI's `--base-directory`: outputs, inputs, temp, user settings, custom_nodes. On
+        zdata, owned by the inference role's user. Not the model store: weights come from
+        roles.models.
       '';
     };
 

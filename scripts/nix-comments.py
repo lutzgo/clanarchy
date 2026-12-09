@@ -4,12 +4,15 @@
   nix-comments.py stats [PATH...]          per-file lines, comment lines, longest block
   nix-comments.py list FILE                comment blocks with ids and the code line after each
   nix-comments.py apply FILE MAP.json      {"<id>": "new text" | ""}; ids not named are kept
+  nix-comments.py strings FILE [MIN]       description / mkEnableOption strings of MIN+ lines
+  nix-comments.py apply-strings FILE MAP.json [MIN]
 
 A `#` inside a string is code, not a comment: editing it changes the derivation.
 """
 
 import json
 import pathlib
+import re
 import sys
 
 
@@ -131,6 +134,42 @@ def cmd_apply(path, mapping):
     p.write_text("\n".join(out))
 
 
+DESC = re.compile(r"(description\s*=|mkEnableOption)\s*''")
+ESCAPES = ("'''", "''$", "''\\")
+
+
+def desc_strings(src, min_lines):
+    """[(start, end, body)] of indented strings after `description =` or `mkEnableOption`."""
+    out = []
+    for m in DESC.finditer(src):
+        i = a = m.end()
+        while i < len(src) and (src[i : i + 3] in ESCAPES or src[i : i + 2] != "''"):
+            i += 3 if src[i : i + 3] in ESCAPES else 1
+        body = src[a:i]
+        if body.count("\n") >= min_lines and "${" not in body:
+            out.append((a, i, body))
+    return out
+
+
+def cmd_strings(path, min_lines):
+    for k, (_, _, body) in enumerate(desc_strings(pathlib.Path(path).read_text(), min_lines)):
+        print(f"@@ {k} · {body.count(chr(10))} lines")
+        print("\n".join(l.strip() for l in body.strip("\n").split("\n")))
+
+
+def cmd_apply_strings(path, mapping, min_lines):
+    p = pathlib.Path(path)
+    src = p.read_text()
+    new = json.loads(pathlib.Path(mapping).read_text())
+    found = desc_strings(src, min_lines)
+    for k in sorted((int(x) for x in new), reverse=True):
+        a, b, body = found[k]
+        close = body.split("\n")[-1]  # indentation of the closing quotes
+        lines = [f"{close}  {t}".rstrip() for t in new[str(k)].split("\n")]
+        src = src[:a] + "\n" + "\n".join(lines) + "\n" + close + src[b:]
+    p.write_text(src)
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["stats"]:
@@ -139,5 +178,9 @@ if __name__ == "__main__":
         cmd_list(a[1])
     elif a[:1] == ["apply"] and len(a) == 3:
         cmd_apply(a[1], a[2])
+    elif a[:1] == ["strings"] and len(a) in (2, 3):
+        cmd_strings(a[1], int(a[2]) if len(a) == 3 else 4)
+    elif a[:1] == ["apply-strings"] and len(a) in (3, 4):
+        cmd_apply_strings(a[1], a[2], int(a[3]) if len(a) == 4 else 4)
     else:
         sys.exit(__doc__)

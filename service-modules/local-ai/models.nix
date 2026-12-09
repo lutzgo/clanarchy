@@ -5,24 +5,9 @@
   interface.options.models = lib.mkOption {
     default = {};
     description = ''
-      The models this machine serves, keyed by the name clients request.
-
-      NO IMPERATIVE PULL.  The ollama era of this module had a `models` list
-      of registry tags and a `ollama pull` loader, and it failed in the two
-      ways that arrangement always fails: a tag that never existed
-      (`qwen3-coder:8b`, which sat in a restart loop for months because
-      qwen3-coder publishes only 30b and 480b), and a context window that
-      moved silently whenever the tag was edited.  Here a model is a URL, a
-      hash and a context — all three reviewed together, in one place, and the
-      SAME attrset renders both the fetcher and llama-server's preset INI.
-
-      EVERY url AND hash MUST BE VERIFIED BEFORE IT IS WRITTEN DOWN:
-
-        nix store prefetch-file --hash-type sha256 --json <url> | jq -r .hash
-
-      The fetcher verifies again at runtime, so a wrong hash is a failed unit
-      rather than a corrupt model — but a wrong URL that happens to resolve
-      is not something a hash can catch after the fact.
+      Models this machine serves, keyed by the name clients request. Each is a URL, a hash
+      and a context window; the same set feeds the fetcher and llama-swap.
+      Verify before committing: nix store prefetch-file --hash-type sha256 --json <url> | jq -r .hash
     '';
     type = lib.types.attrsOf (lib.types.submodule ({name, ...}: {
       options = {
@@ -46,28 +31,8 @@
           default = "";
           example = "checkpoints";
           description = ''
-            Directory BELOW the model directory this file is stored in, or ""
-            for the model directory itself.
-
-            ADDED BY M21, AND IT EXISTS FOR ONE CONSUMER'S CONVENTIONS.
-            llama-server does not care where a GGUF sits — it is handed a
-            path.  ComfyUI does: it discovers models by SCANNING category
-            directories (`checkpoints`, `loras`, `vae`, …) and offers
-            whatever it finds in the matching node's dropdown.
-
-            Pointed at a flat store, that scan is wrong in a way that is
-            annoying rather than fatal: `folder_paths.py`'s
-            `supported_pt_extensions` includes `.bin`, so Whisper's
-            `ggml-large-v3-turbo-q5_0.bin` would be offered as a diffusion
-            checkpoint.  (The GGUFs would not — `.gguf` is not in that set —
-            which is exactly the kind of half-right that is worse than
-            either.)
-
-            So this is a layout option, not a second store.  ONE FETCHER,
-            ONE HASH-VERIFIED DIRECTORY TREE, still: `extraFiles` inherit
-            this subdirectory, and the inference role's preset INI derives
-            its paths from the same value, so the fetcher and the server
-            cannot disagree about where a file is.
+            Directory below the model directory, "" for the top level. ComfyUI finds models by
+            category directory (checkpoints, loras, vae). extraFiles inherit it.
           '';
         };
         description = lib.mkOption {
@@ -80,25 +45,8 @@
           type = lib.types.ints.positive;
           example = 32768;
           description = ''
-            `-c` for this model, and NO DEFAULT ON PURPOSE — every model must
-            state its own window.
-
-            This is where standing note SN1 now lives, and the placement is
-            the point.  Under ollama the window was derived from the model
-            tag and set by one global environment variable, so editing which
-            model was served silently changed the context for every client
-            with no diff that showed it.  Here it sits on the model, is
-            required, and moves only when someone edits this line.
-
-            What overflowing it now does is ALSO different, and better: on
-            llama.cpp it is HTTP 400 naming both numbers, where ollama
-            returned HTTP 200 with the head of the prompt silently discarded
-            and a fabricated answer in place of a refusal.
-
-            Size it against VRAM.  Measured on ernst's 24560 MiB card with
-            the 30B: f16 at 32768 is 21799 MiB resident; f16 at 65536 spills.
-            "Spills" is the generous failure; see `residentVramMiB` for the
-            one that takes the television with it.
+            `-c` for this model. Required, no default: the window moves only when this line is
+            edited. Overflow is an HTTP 400 naming both token counts. Size it against VRAM.
           '';
         };
 
@@ -107,26 +55,10 @@
           default = null;
           example = 22800;
           description = ''
-            MEASURED resident VRAM for this model, in MiB.  Never computed,
-            never estimated — read off the card with the model loaded and
-            every other claimant stopped:
-
-            ```
-            systemctl stop display-manager.service
-            curl -s -X POST http://127.0.0.1:11434/v1/chat/completions \
-              -H 'content-type: application/json' \
-              -d '{"model":"<name>","messages":[{"role":"user","content":"hi"}],"max_tokens":1}'
-            cat /sys/class/drm/card1/device/mem_info_vram_used
-            ```
-
-            Stopping the session first is not fussiness: measured with it up
-            you measure the sum, which is the quantity that is supposed to
-            be checked against, not the input to the check.
-
-            When this and `inference.vram.totalMiB` are both set, the
-            evaluator refuses a model that does not fit under the reserve.
-            `null` means unmeasured — allowed, but it warns, because an
-            unmeasured model is exactly the one that overruns.
+            Measured resident VRAM in MiB, never estimated. Measure with display-manager stopped
+            and under load: cat /sys/class/drm/card1/device/mem_info_vram_used
+            With inference.vram.totalMiB set, a model that does not fit under the reserve fails
+            evaluation; null warns.
           '';
         };
 
@@ -134,30 +66,8 @@
           type = lib.types.enum ["f16" "q8_0" "q4_0"];
           default = "f16";
           description = ''
-            `--cache-type-k` and `--cache-type-v` for this model. BOTH, always
-            — see below.
-
-            f16 BY DEFAULT, which reverses ernst's ollama-era setting, and
-            the reversal is a measurement.  q8_0 was adopted only because f16
-            at 65536 spilled to system RAM on ollama.  On llama.cpp f16 at
-            32768 — the window ernst actually declares — fits with 2761 MiB
-            to spare, and q8_0 costs 14.7% of decode there (94.6 vs 107.5
-            tok/s, interleaved, n=5).  So it buys nothing at the declared
-            window.
-
-            Take q8_0 when a model genuinely needs a 64k window: that is
-            21990 MiB resident at ~95 tok/s, against f16's 24529 MiB which
-            does not fit.
-
-            DO NOT QUANTISE ONLY K.  `-ctk q8_0` with V left at f16 costs
-            ~45% OF DECODE (57.1 tok/s vs ~100) to save 887 MiB — a measured
-            trap, not a middle ground.  This option sets both, which is why
-            it is one option and not two.
-
-            The tool-call cost M11 attributed to q8_0 (40% vs f16's 83% at a
-            baseline system prompt) is NOT a factor here: with the
-            `<tool_call>` reinforcement the opencode role ships, both are
-            100% on both servers. The choice is purely speed for context.
+            `--cache-type-k` and `--cache-type-v`, always both: quantising only K costs ~45% of
+            decode. q8_0 halves the KV cache for roughly 12-15% of decode; take it for a 64K window.
           '';
         };
 
@@ -165,14 +75,8 @@
           type = lib.types.bool;
           default = true;
           description = ''
-            Whether this entry becomes a section in llama-server's preset INI.
-
-            False for weights that the GPU tier loads but llama-server does
-            not — whisper's ggml model is the case that exists.  Such an entry
-            is still FETCHED AND HASH-VERIFIED by the same oneshot, which is
-            the whole reason it is declared here rather than in the role that
-            consumes it: one model store, one verification path, one place to
-            look when a file is missing.
+            Whether llama-server loads this entry. False for weights other backends load (whisper,
+            diffusion checkpoints); they are still fetched and hash-verified.
           '';
         };
 
@@ -180,9 +84,7 @@
           type = lib.types.nullOr lib.types.str;
           default = null;
           description = ''
-            Filename of the multimodal projector, for vision or audio models.
-            It is a SECOND file with its own URL and hash — declare it as its
-            own entry in `extraFiles` and name it here.
+            Filename of the multimodal projector; declare the file itself in extraFiles.
           '';
         };
 
@@ -201,9 +103,7 @@
           });
           default = {};
           description = ''
-            Additional files fetched alongside the model, keyed by filename.
-            Projectors for vision models live here — llama.cpp needs the
-            projector and the weights as two files.
+            Additional files fetched beside the model, keyed by filename (projectors).
           '';
         };
 
@@ -212,22 +112,8 @@
           default = [];
           example = ["--n-cpu-moe 4"];
           description = ''
-            Extra llama-server arguments for this model, appended verbatim
-            to the command line llama-swap spawns.
-
-            THE DESCRIPTION HERE USED TO SAY "preset INI lines … keys
-            without leading dashes", with `temp = 0.7` as the example.  That
-            was ollama-era text that outlived its implementation: `llamaCmd`
-            has always joined this list into an argv, so an INI line would
-            have been passed to llama-server as a positional argument.
-            Corrected when the VRAM budget started depending on the option.
-
-            The lever it exists for on an MoE is `--n-cpu-moe N`, which
-            keeps the expert tensors of the first N layers in system RAM
-            while attention and the KV cache stay on the GPU.  Prefer it
-            over `-ngl`: `-ngl 999` is already in the fixed argument list
-            above, so overriding it would rest on llama.cpp's parser being
-            last-wins, which nobody here has measured.
+            Extra llama-server arguments, appended verbatim. On an MoE, `--n-cpu-moe N` keeps the
+            expert tensors of the first N layers in system RAM; prefer it over overriding -ngl.
           '';
         };
       };

@@ -10,14 +10,9 @@
       type = lib.types.port;
       default = 11434;
       description = ''
-        Loopback port llama-swap listens on — the OpenAI-compatible surface
-        every client talks to.
-
-        11434 DELIBERATELY: it is the port ollama had, so existing clients
-        and, more importantly, the jens tunnel's
-        `permitopen="127.0.0.1:11434"` restriction keep working with no
-        change at all.  Moving it means editing the opencode role's
-        `remotePort` AND re-deploying jens, in that order.
+        Loopback port llama-swap listens on. 11434 so the laptops' tunnel restriction
+        (`permitopen="127.0.0.1:11434"`) keeps working; moving it means changing the opencode
+        role's `remotePort` and redeploying the laptops.
       '';
     };
 
@@ -25,9 +20,7 @@
       type = lib.types.port;
       default = 11500;
       description = ''
-        First port llama-swap hands to the backends it spawns (its
-        `startPort`).  They are loopback, ephemeral, and never contacted
-        directly.
+        First loopback port llama-swap hands to the backends it spawns.
       '';
     };
 
@@ -36,20 +29,9 @@
       default = 900;
       example = 300;
       description = ''
-        Seconds a backend may sit idle before llama-swap unloads it, freeing
-        VRAM for another member of the exclusive group.
-
-        THIS IS THE SETTING THAT MAKES THE WHOLE ARRANGEMENT WORK, because
-        llama-server's own router has no idle unload at all — it evicts only
-        when `--models-max` is reached, and a non-LLM consumer like ComfyUI
-        is not a router model, so it can never trigger that.  Without a ttl
-        here the coder model holds 21.8 GiB indefinitely and image generation
-        simply fails to find memory.
-
-        900 s is a coding-session number: long enough that a pause to read a
-        diff does not cost a 15-second reload, short enough that walking away
-        returns the card. Measured reload cost from cold: ~4 s to evict and
-        bring the other member up, ~15 s for the 18.5 GiB coder model.
+        Seconds a backend may sit idle before llama-swap unloads it and frees the VRAM for
+        another member of the exclusive group. 900 s spans a pause in a coding session; a
+        cold reload costs about 15 s.
       '';
     };
 
@@ -61,13 +43,9 @@
         default = null;
         example = 24560;
         description = ''
-          Total VRAM on the inference card, in MiB, as the driver reports
-          it — `cat /sys/class/drm/cardN/device/mem_info_vram_total`, which
-          is smaller than the marketing figure (a 24 GB card reports 24560
-          MiB, not 24576).
-
-          `null` disables the budget check entirely.  Set it on any machine
-          whose inference card also drives a display.
+          Total VRAM of the inference card in MiB, from
+          /sys/class/drm/cardN/device/mem_info_vram_total (a 24 GB card reports 24560).
+          null disables the budget check; set it when the card also drives a display.
         '';
       };
 
@@ -76,13 +54,8 @@
         default = 0;
         example = 1600;
         description = ''
-          VRAM that must stay free for claimants OUTSIDE llama-swap's
-          exclusive group — in practice the compositor holding the screen.
-
-          This is not a safety margin, it is a measured floor: sum
-          `amdgpu_gem_info` per process with the session idle and nothing
-          else on the card.  A model is only allowed to exist if it fits in
-          `totalMiB - reserveMiB`.
+          VRAM that must stay free for claimants outside llama-swap (the compositor). A measured
+          floor, not a margin: a model must fit in totalMiB - reserveMiB.
         '';
       };
     };
@@ -91,11 +64,7 @@
       type = lib.types.path;
       default = "/srv/state/local-ai";
       description = ''
-        Where models and runtime state live.  On zdata, per architecture
-        invariant #7 — and this one is not a formality: the model set is tens
-        of GiB and the old ollama store sat on `zroot/persist`, which is the
-        pool that is not supposed to carry service data.  18.5 GiB of weights
-        were on the root pool for a year because nothing said otherwise.
+        Where models and runtime state live. On zdata, not the root pool.
       '';
     };
 
@@ -103,44 +72,17 @@
       type = lib.types.str;
       default = "llama";
       description = ''
-        Static system user everything in this role runs as.
-
-        STATIC, NOT DynamicUser, and the reason is written in blood in the
-        ollama era of this file: DynamicUser + impermanence means the persist
-        entry is created root:root 0700 and the per-boot dynamic uid cannot
-        write to it, so the daemon fails to create its model directory and
-        every fetch dies with a permission error that names the wrong thing.
+        Static system user for everything in this role. Not DynamicUser: with impermanence the
+        per-boot uid cannot write its state directory.
       '';
     };
 
     exposeOn = lib.mkOption {
       default = [];
       description = ''
-        Point-to-point ULA addresses to expose llama-swap on, one per
-        container that needs it.  Each entry gets a systemd socket, a
-        socket-activated proxy to llama-swap's loopback port, and ONE
-        firewall accept for its declared peer.
-
-        WHY THIS EXISTS AT ALL.  llama-swap binds 127.0.0.1 and stays there;
-        a container cannot reach the host's loopback.  M6 solved the same
-        problem for Prometheus with a point-to-point veth (mon0), and every
-        consumer here needs the same shape: its own /128 pair, its own accept
-        rule, and no VLAN exposure whatsoever.
-
-        WHY A LIST RATHER THAN TWO OPTIONS.  There were two consumers by the
-        end of the first deploy — the monitoring container scraping /metrics
-        and the Open WebUI container doing chat and STT — and the second was
-        MISSED because the first had its own bespoke option and the second
-        quietly had nothing listening on its address.  Open WebUI's voice
-        input span forever and chat had no path either.  One mechanism, one
-        list, so adding a consumer cannot half-happen.
-
-        Each entry needs THREE things and all three are load-bearing:
-          * a socket on `address` — binding is not enough on its own;
-          * a firewall accept for `allowedSource` — ernst's host firewall
-            drops anything unmatched, silently, and the proxy never sees the
-            packet so it logs nothing;
-          * the consumer pointed at `address`, not at localhost.
+        Point-to-point ULA addresses to expose llama-swap on, one per container. Each entry gets
+        a socket, a socket-activated proxy to the loopback port and one firewall accept for its
+        peer. The consumer must be pointed at `address` and declare the veth itself.
       '';
       type = lib.types.listOf (lib.types.submodule {
         options = {
@@ -153,9 +95,7 @@
             type = lib.types.str;
             example = "fdca:fe90::1";
             description = ''
-              HOST end of the veth to listen on — a literal address, never a
-              wildcard. This is the whole containment: the only peer of that
-              /128 is the container named below.
+              Host end of the veth: a literal address whose only peer is the container below.
             '';
           };
           allowedSource = lib.mkOption {
@@ -171,13 +111,8 @@
     };
 
     remoteClients.enable = lib.mkEnableOption ''
-      accepting SSH port-forwards from clan machines that have no usable local
-      inference (see the opencode role's `tunnel` option)
-
-      This does NOT put the inference server on the network.  llama-swap stays
-      bound to loopback; what this authorises is one dedicated key, restricted
-      to forwarding a single loopback port and nothing else — no shell, no
-      pty, no agent or X11 forwarding
+      accepting ssh port-forwards from clan machines without local inference. llama-swap stays
+      on loopback; one dedicated key may forward that one port and nothing else
     '';
   };
 

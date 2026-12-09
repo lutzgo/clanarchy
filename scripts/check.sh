@@ -16,7 +16,7 @@
 # `assertions` entry.  It does not prove the system works.  Two known cases pass
 # here and fail on the machine: an nspawn container name over 12 characters
 # (`vb-<name>` hits IFNAMSIZ, fails at container *start*), and a uid colliding
-# with a static one in nixpkgs' ids.nix.  See docs/guides/coding-agent-workflow.md.
+# with a static one in nixpkgs' ids.nix.  See AGENTS.md §1.
 
 set -uo pipefail
 
