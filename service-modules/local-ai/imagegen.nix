@@ -1,34 +1,4 @@
-##############################################################################
-# roles.imagegen — ComfyUI, spawned by llama-swap
-#
-# ── THIS ROLE LEFT THE PODMAN TIER IN M21, AND THAT IS THE MILESTONE ──────
-#
-# M19 wrote it as a digest-pinned community image on the podman tier, with
-# `image`, `uid`, `/dev/kfd` and an assertion refusing any tag.  All of that
-# is gone.  Two findings removed it, and both are recorded at length in
-# service-modules/pkgs/comfyui/default.nix and M21 (docs/history.md):
-#
-#   1. NO USABLE IMAGE EXISTS.  AMD's own docker.io/rocm/comfyui is built
-#      PYTORCH_ROCM_ARCH=gfx942;gfx950 — Instinct only, no kernels for
-#      ernst's gfx1100.  The best-provenance community image (yanwk, 1647
-#      stars) copies ComfyUI out of the image into a persistent volume with
-#      `cp --update=none` and then runs a root pre-start.sh from that volume,
-#      so its digest pins the first install and nothing afterwards.  The only
-#      image that both ships ComfyUI and targets gfx1100 has one GitHub star.
-#
-#   2. llama-swap COULD NEVER HAVE ARBITRATED A CONTAINER.  Eviction is
-#      llama-swap killing the backend on ttl — there is no other unload path.
-#      llama-swap runs as an unprivileged user and ernst's podman tier is
-#      rootful, so it could not have started or stopped the container.  The
-#      registration M19 shipped could not even have run: `proxy` with no
-#      `cmd` is the "empty command" shape this module already documents.
-#
-# So ComfyUI is now BUILT (service-modules/pkgs/comfyui) and spawned by
-# llama-swap as an ordinary child, exactly as llama-server and whisper-server
-# are.  It inherits that unit's ROCm sandbox, eviction is a process kill, and
-# M21 takes NO uid, NO MAC and NO ADDRESS — the numbers M19 reserved for it
-# (uid 3035, sequence 10, 10.0.90.24) were released back to M20.
-##############################################################################
+# roles.imagegen: ComfyUI, built from source (pkgs/comfyui) and spawned by llama-swap.
 {lib, ...}: {
   description = "ComfyUI image generation, spawned by llama-swap, exclusive with the LLM on the GPU.";
 
@@ -94,15 +64,7 @@
   };
 
   perInstance = {...}: {
-    # Deliberately empty — the SAME arrangement roles.speech uses, for the
-    # same reason, and the reason is the whole point of both roles.
-    #
-    # ComfyUI must be SPAWNED BY llama-swap rather than run beside it.  A
-    # unit of its own would sit outside the exclusive group, hold VRAM while
-    # the coder model wanted it, and could not be killed to give it back —
-    # which is precisely the failure the group exists to prevent.  So this
-    # role carries settings, and the inference role reads them and builds the
-    # backend entry.  A unit here would be a second, competing owner.
+    # Empty on purpose: llama-swap spawns ComfyUI, so the exclusive GPU group can evict it.
     nixosModule = {...}: {};
   };
 }

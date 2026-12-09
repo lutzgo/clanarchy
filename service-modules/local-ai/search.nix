@@ -1,96 +1,6 @@
-##############################################################################
-# roles.search — SearXNG, the stack's only door to the open internet (M20)
-#
-# ── THE TIER ARGUMENT, WHICH IS WHAT THIS MILESTONE IS ACTUALLY ABOUT ───────
-#
-# M20 (docs/history.md) opens with a premise, and the premise is FALSE:
-#
-#   "SearXNG would be the first service here to talk to the open internet
-#    on its own behalf"
-#
-# It would not, and this is checkable in the repo rather than a matter of
-# opinion.  containers/arr/ already says of its own occupants: "Prowlarr
-# fetches from indexers, Sonarr/Radarr fetch metadata" — outbound, on their
-# own behalf, on nspawn.  tubesync pulls arbitrary videos off YouTube.  And
-# FlareSolverr, in that same file, RENDERS DELIBERATELY HOSTILE PAGES FROM
-# TORRENT INDEXERS IN A REAL BROWSER ENGINE and sits on the PODMAN tier, one
-# step *down* from nspawn, with the measurement that justified it attached.
-#
-# So invariant #1's "moves up a tier when it starts talking to the internet
-# on its own behalf" cannot mean bare internet contact — half the fleet would
-# be in microvms.  Read against how it has actually been applied, the line it
-# draws is a KILLSWITCH REQUIREMENT: M3's guest is a microvm because
-# qBittorrent's traffic must never egress on the house IP, and a kernel of
-# its own is what makes that enforceable.  arr/ says exactly this in its
-# own words — "never talk to the internet on their own behalf IN A WAY THAT
-# NEEDS A KILLSWITCH".
-#
-# SearXNG has no killswitch requirement.  A household member's search query
-# leaving on the house IP is what happens when they open a browser; there is
-# no privacy or legal property that a VPN egress would preserve and a direct
-# one would destroy.  Routing it through M3's guest was considered and
-# rejected on evidence already in this repo: arr/ measured eztvx.to
-# returning HTTP 200 from the home WAN and HTTP 451 from the IVPN exit, so
-# the VPN path makes fetches FAIL that otherwise succeed.  Search engines
-# treat datacenter exits far more harshly than indexers do — a VPN egress is
-# the configuration most likely to get this instance CAPTCHA'd into
-# uselessness.
-#
-#   microvm — rejected.  Its distinguishing property is a killswitch and a
-#             separate kernel; this workload wants neither, would still need
-#             the same egress, and would pay a kernel's worth of memory and
-#             boot time for a boundary that protects nothing here.
-#   podman  — rejected, and this is the one that had a real case.  Upstream
-#             SearXNG distributes an image, and the podman tier exists for
-#             exactly that.  But nixpkgs carries a full `services.searx`
-#             module, so the image buys nothing and costs the thing M21 just
-#             paid for in public: a digest to pin, re-pin, and verify against
-#             a card/arch it was never built for.  M21's conclusion — "there
-#             was no image worth pinning" — applies again.
-#   nspawn  — TAKEN.  Real NixOS view, so `services.searx` is used as-is with
-#             its upstream unit; systemd hardening available; no image.
-#
-# WHAT MAKES nspawn SAFE *HERE*, specifically, since the invariant says say
-# so rather than assume it:
-#
-#   1. THE URL SET IS DECLARED, NOT ARBITRARY.  `engineKeepOnly` below is a
-#      `keep_only` list, so this instance can contact the engines named there
-#      and no others.  That is a materially smaller surface than tubesync
-#      (any YouTube URL) or FlareSolverr (any indexer's page), both of which
-#      are already on nspawn or below.
-#   2. IT HOLDS NOTHING.  No media access, no state directory, no database,
-#      no uid on the media group, and the only secret it carries is its own
-#      cookie-signing key.  Compromising it yields the ability to make
-#      outbound HTTP — which it already had — and sight of the queries.
-#   3. IT CANNOT REACH THE STACK IT SERVES.  Traffic goes one way: Open WebUI
-#      dials SearXNG.  SearXNG has no route to llama-swap (that is a veth it
-#      is not on) and its own firewall accepts one address.
-#   4. IT PARSES HTML WITH PYTHON, NOT WITH A BROWSER.  The realistic exploit
-#      is a parser bug in a response.  FlareSolverr does the same job with a
-#      whole Chromium and is a tier down, with that trade recorded.
-#
-# ── EGRESS: THE NORMAL PATH, DELIBERATELY ───────────────────────────────────
-#
-# A VLAN 90 leg with a DHCP reservation, exactly like every other container,
-# so its outbound goes through the UDM-Pro where the household's zone policy
-# applies and where it is VISIBLE.  The alternative considered was a
-# point-to-point veth with host SNAT — the mon0 shape — and it was rejected
-# for two concrete reasons: `networking.nat.externalInterface` is a single
-# string already claimed by monitoring.nix for "zt+", so a second SNAT domain
-# would mean hand-rolling nftables beside the module (a new mechanism, which
-# the milestone forbids), and it would hide SearXNG's egress behind ernst's
-# own LAN address — the opposite of the "which interface, which address"
-# answer M20 owes.
-#
-# ── NO HOSTNAME, AND THAT IS THE POINT ──────────────────────────────────────
-#
-# This service appears in NEITHER traefik.nix NOR ingress-policy.nix.  Only
-# Open WebUI ever talks to it, so it needs no name, no route, no certificate
-# and no forward-auth — which is the roadmap's own stated default position
-# and is strictly better than protecting a name that need not exist.  It also
-# sidesteps the RomM 403 by construction: machine-to-machine traffic that
-# never meets Authelia cannot be broken by it.
-##############################################################################
+# roles.search: SearXNG in an nspawn container, the stack's only door to the internet.
+# Egress is the normal VLAN 90 path (no VPN: datacenter exits get search engines to block it).
+# No hostname and no Traefik route: only Open WebUI and mneme call it.
 {lib, ...}: {
   description = "SearXNG in an nspawn container on VLAN 90. No hostname; one permitted client.";
 
@@ -147,11 +57,10 @@
       '';
     };
 
-    # ── ENGINE SET: CONFIGURATION WITH CONSEQUENCES, NOT A DEFAULT ──────────
     engineKeepOnly = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [
-        # MEASURED ON ernst 2026-09-10, not chosen. See the description.
+        # Measured on ernst; see the option description.
         "bing" # 10 results, every attempt. The reliable primary
         "yandex" # 15, the best quality measured — nhs.uk et al
         "encyclosearch" # 15, encyclopedic (wikipedia, handwiki)
@@ -283,19 +192,7 @@
     engineOverrides = lib.mkOption {
       type = lib.types.listOf (lib.types.attrsOf lib.types.anything);
       default = [
-        # FOUR OF THE FIVE ENGINES THIS INSTANCE USES ARE `disabled: true` IN
-        # UPSTREAM'S settings.yml, so without these lines `keep_only` would
-        # leave a set that is present but never queried — a second way to
-        # arrive at zero results, and one that reports NOTHING in
-        # `unresponsive_engines` because an engine that was never asked
-        # cannot be unresponsive.  Checked per engine against the shipped
-        # settings.yml rather than assumed:
-        #
-        #   bing           disabled: true    categories: null (→ general)
-        #   yandex         disabled: true    categories: [general]
-        #   encyclosearch  disabled: true    categories: [general]
-        #   mwmbl          disabled: true    categories: null (→ general)
-        #   brave          disabled: FALSE   — already on, no entry needed
+        # These engines are `disabled: true` upstream; keep_only alone would leave them unqueried.
         {
           name = "bing";
           disabled = false;
@@ -346,38 +243,16 @@
       ...
     }: let
       vethName = "vb-searxng";
-      # Derived from the container name, the way the module derives it —
-      # see the note in the webui role, where restating it by hand moved
-      # the path out from under the service that reads it.
+      # Derived from the container name, as the container module does.
       secretsDir = "${config.clanarchy.containerDefaults.secretsRoot}/searxng-secrets";
       secretGen = config.clan.core.vars.generators.searxng-secret;
 
-      # ── The leg to the host (M29b) ──────────────────────────────────
-      #
-      # `web0` rather than `ai4`: the ai-numbered legs all point AT the
-      # inference stack, and this one points the other way — a host
-      # service reaching into a container.  Naming it in that family would
-      # read as a fifth consumer of llama-swap, which it is not.
-      #
-      # The name is host-global (nspawn uses one name for both ends), and
-      # machines/ernst/networking.nix asserts no two containers claim one.
-      # fdca:fe94:: is the next free /64 after M29's fe93.
+      # mneme's leg into the container. The veth name is host-global.
       webVeth = "web0";
       webHost = "fdca:fe94::1";
       webCont = "fdca:fe94::2";
     in {
-      ####################################################################
-      # The cookie-signing key.  ITS OWN GENERATOR, per invariant #8 and
-      # per the rule containers/authelia.nix states: a clan vars generator
-      # is ATOMIC, so adding a file to an existing one re-runs the whole
-      # script and rotates every other secret in it as a side effect.
-      #
-      # SearXNG uses `server.secret_key` to sign the preferences cookie.
-      # The only client here is a bot that sends no cookies, so this
-      # protects very little — but upstream ships the literal string
-      # "ultrasecretkey" as its default and a deployment that keeps it is
-      # the kind of thing that is embarrassing to explain later.
-      ####################################################################
+      # Its own generator: adding a file to an existing generator rotates its other secrets.
       clan.core.vars.generators.searxng-secret = {
         files."searxng-secret".secret = true;
         files."searxng-secret".restartUnits = ["searxng-secrets.service" "container@searxng.service"];
@@ -393,47 +268,20 @@
         '';
       };
 
-      ##################################################################
-      # The container.
-      ##################################################################
-      #
-      # Declared through modules/containers/nspawn.nix, which generates
-      # the staging unit, the host-side veth network, the VLAN backstop,
-      # the container preamble, the in-container networking and the
-      # firewall — and takes its bridge, VLAN, resolver and search domain
-      # from the HOST's `clanarchy.containerDefaults` rather than from
-      # this role's settings. That is what makes this role portable: a
-      # second container host answers those four questions itself.
       clanarchy.containers.searxng = {
         enable = true;
         mac = settings.mac;
 
-        # NO uid/gid PIN: the in-container `users.users.searx` block below
-        # declares the user in full, and a second definition of the same
-        # uid is a conflict rather than a pin.
+        # No uid pin: users.users.searx below declares the user in full.
 
-        # ── THE SECRET IS `required`, WHICH INVERTS THE USUAL TOLERANCE ─
-        #
-        # Everywhere else a missing var stages empty, so the application
-        # rejects it in its own terms rather than the container refusing
-        # to start. Here empty is worse: envsubst would substitute the
-        # empty string and SearXNG would run with an empty cookie-signing
-        # key while reporting itself healthy. So the staging unit fails,
-        # and because it is `requiredBy` the container, the container does
-        # not start — the outcome worth having.
-        #
-        # The rendered file is an EnvironmentFile for searx-init, whose
-        # envsubst pass turns `$SEARXNG_SECRET` in the settings into the
-        # value at runtime — which is why this goes through
-        # `environmentFile` and never into `settings.server.secret_key`,
-        # where the nixpkgs module warns it would be world-readable.
+        # Required: an empty value would run SearXNG with an empty signing key and look healthy.
+        # Passed as an EnvironmentFile so the key never lands in the store.
         secrets."searxng.env".SEARXNG_SECRET = {
           file = secretGen.files."searxng-secret".path;
           required = true;
         };
 
-        # mneme's leg, pointing INWARD: it searches the web through this
-        # container rather than being given an egress path of its own.
+        # mneme's leg, inward: it searches through this container.
         ula = [
           {
             veth = webVeth;
@@ -442,9 +290,7 @@
           }
         ];
 
-        # NOTHING is unconditionally open. Two sources, one port, and they
-        # are different address families on different legs: Open WebUI
-        # over VLAN 90, and mneme over the point-to-point ULA.
+        # Two sources, one port: Open WebUI over VLAN 90, mneme over the ULA leg.
         allowFrom = [
           {
             peer = settings.allowedSource;
@@ -462,10 +308,6 @@
           pkgs,
           ...
         }: {
-          # Matches the host, for the reason arr/, monitoring.nix and
-          # the webui container all give: every timestamp a human reads is
-          # local time, and a container that defaults to UTC makes each of
-          # them a two-hour question.
           time.timeZone = "Europe/Berlin";
 
           users.users.searx = {
@@ -475,56 +317,9 @@
           };
           users.groups.searx.gid = settings.uid;
 
-          ##############################################################
-          # HARDENING.  nixpkgs' searx module ships essentially none —
-          # measured on ernst 2026-09-10, the units as deployed scored:
-          #
-          #   searx.service       9.2 UNSAFE
-          #   searx-init.service  9.2 UNSAFE
-          #
-          # against M20's stated target of <= 2.0.  With the block below,
-          # both land at 1.1 OK.
-          #
-          # ── EXERCISED, NOT ONLY SCORED ───────────────────────────────
-          #
-          # M19's lesson is that `DeviceAllow=/dev/dri` and
-          # MemoryDenyWriteExecute both SCORED WELL WHILE BREAKING THE
-          # SYSTEM, so this set was applied as a runtime drop-in on the
-          # live container and a real query was run through it before it
-          # was written here: 20 results, sources including mayoclinic.org,
-          # my.clevelandclinic.org and ods.od.nih.gov.  A search that still
-          # works is the evidence; 1.1 is just the number.
-          #
-          # MemoryDenyWriteExecute IS INCLUDED and is the one to suspect
-          # first if a future searxng bump fails to start: CPython itself
-          # is fine with W^X, but a C extension that JITs would not be.
-          # It was verified working here rather than assumed safe.
-          #
-          # ── WHAT IS DELIBERATELY NOT SET ─────────────────────────────
-          #
-          #   PrivateNetwork      — obviously not.  Reaching the internet
-          #                         IS this service's whole function.
-          #   IPAddressDeny/Allow — the one systemd-analyze still flags.
-          #                         An allow-list would have to enumerate
-          #                         every address of five search engines,
-          #                         which are CDN-hosted and change without
-          #                         notice; the rule would fail open in
-          #                         practice (silently dropping engines as
-          #                         IPs rotate) while looking strict.  The
-          #                         containment that actually holds is the
-          #                         INBOUND firewall plus the fact that
-          #                         this container is on no veth to the
-          #                         host — proven by the reachability
-          #                         matrix in M20 (docs/history.md), where
-          #                         every LAN target times out.
-          #   ProtectSystem=strict is safe here BECAUSE searx writes
-          #                         nothing: searx-init regenerates
-          #                         /run/searx/settings.yml, and
-          #                         RuntimeDirectory= already grants that
-          #                         path.  If favicons are ever enabled
-          #                         they need a ReadWritePaths= entry, and
-          #                         the failure will be a clean EROFS.
-          ##############################################################
+          # Hardening (nixpkgs ships none), verified with a real query.
+          # Suspect MemoryDenyWriteExecute first if a searxng bump fails to start.
+          # No IPAddressDeny: engine addresses are CDN-hosted; the inbound firewall is the boundary.
           systemd.services.searx.serviceConfig = {
             NoNewPrivileges = true;
             ProtectSystem = "strict";
@@ -553,14 +348,7 @@
             UMask = "0077";
           };
 
-          # searx-init runs envsubst and writes one file into its own
-          # RuntimeDirectory. It needs even less than searx does, but it
-          # handles the SECRET, so it gets the same treatment rather than
-          # less. ProtectSystem is "full" and not "strict" here: the unit's
-          # whole job is to write /run/searx, and RuntimeDirectory= plus
-          # RuntimeDirectoryPreserve=yes are set by the upstream module —
-          # "strict" would need that path restated as ReadWritePaths and
-          # buys nothing over "full" once /home and /etc are covered.
+          # searx-init writes /run/searx and handles the secret; `full` because it must write there.
           systemd.services.searx-init.serviceConfig = {
             NoNewPrivileges = true;
             ProtectSystem = "full";
@@ -590,121 +378,43 @@
           services.searx = {
             enable = true;
 
-            # searx-init reads this to envsubst `$SEARXNG_SECRET` into the
-            # generated settings.yml.  The nixpkgs module puts it on BOTH
-            # searx-init and searx, which is what makes the substitution
-            # and the runtime agree.
             environmentFile = "${secretsDir}/searxng.env";
 
-            # OFF, and this is not laziness — it is the decision the
-            # milestone asked to be made rather than inherited.
-            #
-            # SearXNG's limiter exists to protect a PUBLIC instance from
-            # abuse.  This one is reachable from exactly one address,
-            # enforced one layer down by the firewall above, so there is no
-            # abuse population for it to limit.
-            #
-            # Turning it on would also require a valkey/redis daemon
-            # (`redisCreateLocally`, which the module makes a precondition)
-            # for no benefit — and, worse, its botdetection would BLOCK THE
-            # ONLY CLIENT: Open WebUI identifies itself with
-            #   User-Agent: Open WebUI (…) RAG Bot
-            # (retrieval/web/searxng.py, `_SEARXNG_HEADERS`).  A bot filter
-            # in front of a service whose sole user is a self-declared bot
-            # is a way to build an outage on purpose.
+            # Off: the limiter's bot detection would block the only client (Open WebUI's "RAG Bot" UA).
             redisCreateLocally = false;
 
             settings =
               {
-                # ── THE ONE SETTING WITHOUT WHICH NONE OF THIS WORKS ──────
-                #
-                # Upstream ships `search.formats: [html]` — JSON IS NOT
-                # ENABLED BY DEFAULT (searx/settings.yml, line 84).  Open
-                # WebUI requests `format=json` unconditionally
-                # (retrieval/web/searxng.py), and SearXNG answers a
-                # disallowed format with 403.
-                #
-                # So without this line the feature deploys green, the
-                # container is healthy, the firewall is right, and every
-                # search fails — which is the exact failure shape this repo
-                # keeps paying for.  It is one word and it is the single most
-                # likely reason for a future "web search does nothing".
-                #
-                # `html` is kept alongside it on purpose: this service has no
-                # hostname and no UI consumer, but a human debugging it over
-                # an SSH forward wants the search page and the /stats view,
-                # and the response format is not the boundary — the firewall
-                # is.  Dropping `html` would harden nothing and cost the only
-                # way in when something is wrong.
+                # json is required: Open WebUI always asks for format=json and gets 403 without it.
+                # html stays for debugging over an ssh forward.
                 search.formats = ["html" "json"];
 
-                # Autocomplete off.  This RESTATES upstream's own default
-                # (settings.yml:46 and settings_defaults.py both ship "") and
-                # is here as a pin rather than a change: autocomplete is a
-                # per-keystroke outbound request to a search engine, for a UI
-                # nobody uses on this instance, and it is exactly the kind of
-                # thing a future default flip would turn on silently.
+                # Pinned off: autocomplete is an outbound request per keystroke.
                 search.autocomplete = "";
 
                 server = {
                   port = settings.port;
-                  # `::`, not `0.0.0.0`, and not the container's own address:
-                  # the address is a DHCP lease, so binding it specifically
-                  # means binding something this module does not know at
-                  # build time.  The firewall above is the boundary, the same
-                  # shape the webui container uses.
-                  #
-                  # IT HAS TO BE `::` BECAUSE THIS LISTENER HAS TWO
-                  # CONSUMERS ON DIFFERENT FAMILIES.  M20 wrote `0.0.0.0`
-                  # when the only caller was Open WebUI over IPv4 at
-                  # 10.0.90.24:8888.  M29b then gave mneme the `web0` leg —
-                  # `fdca:fe94::1` → `fdca:fe94::2` — which is IPv6-ONLY, and
-                  # did not revisit this line.  Everything else about that
-                  # leg was correct: both ends up, the container's accept for
-                  # `fdca:fe94::1` on 8888 present, mneme launched with
-                  # `--search-url http://[fdca:fe94::2]:8888`.  There was
-                  # simply no socket on that family, so every `web_search`
-                  # call the agent made failed, and the agent reported it as
-                  # "I cannot search the internet".
-                  #
-                  # `::` serves BOTH, and that depends on
-                  # `net.ipv6.bindv6only = 0` — the kernel default, verified
-                  # 0 in this container.  If that ever flips, the IPv4
-                  # consumer (Open WebUI, and the verification curl against
-                  # 10.0.90.24:8888 in the header above) loses its listener
-                  # instead, which would be the same failure wearing the
-                  # other family's clothes.
+                  # `::` serves both consumers: Open WebUI over IPv4, mneme over the IPv6-only leg.
+                  # Depends on net.ipv6.bindv6only = 0.
                   bind_address = "::";
 
-                  # Substituted by searx-init's envsubst from
-                  # environmentFile, so the value is never in the store.
+                  # Substituted by searx-init; never in the store.
                   secret_key = "$SEARXNG_SECRET";
 
                   limiter = false; # see redisCreateLocally above
                   public_instance = false;
 
-                  # OFF.  The image proxy makes SearXNG fetch every result
-                  # thumbnail itself — outbound requests to arbitrary hosts,
-                  # which is precisely the unbounded egress this design is
-                  # built to avoid.  Open WebUI asks for `image_proxy=0` per
-                  # request anyway; this makes it true instance-wide rather
-                  # than dependent on the client asking nicely.
+                  # Off: the proxy would fetch thumbnails from arbitrary hosts.
                   image_proxy = false;
                 };
 
-                # The engine set, filtered down.  See engineKeepOnly.
                 use_default_settings.engines.keep_only = settings.engineKeepOnly;
 
                 outgoing.request_timeout = settings.requestTimeout;
 
-                # A UA suffix would let an engine operator identify this
-                # instance; there is nothing to gain by it here and it is one
-                # more thing that makes the traffic fingerprintable.
+                # No suffix: it would fingerprint this instance.
                 outgoing.useragent_suffix = "";
               }
-              # Merged by name over the kept set. Kept as a separate
-              # attribute rather than folded above so the two lists read
-              # together — see engineOverrides.
               // lib.optionalAttrs (settings.engineOverrides != []) {
                 engines = settings.engineOverrides;
               };

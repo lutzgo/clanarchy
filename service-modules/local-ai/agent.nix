@@ -1,55 +1,6 @@
-##############################################################################
-# roles.agent — mneme, the household agent daemon (M29)
-#
-# ── WHY THERE IS A DAEMON IN FRONT OF llama-swap AT ALL ────────────────────
-#
-# Home Assistant on ernst is 2026.5.4, and that release cannot be pointed at
-# a local model.  Verified by reading nixpkgs' own component list in both
-# channels rather than by trying it:
-#
-#   nixpkgs 26.05        (HA 2026.5.4)  ollama, openai_conversation, wyoming
-#   nixpkgs-unstable     (HA 2026.8.1)  ... plus llama_cpp
-#
-# The native `llama_cpp` conversation integration — "a local llama.cpp
-# server, or any OpenAI-compatible endpoint" — arrived in 2026.8.  And
-# `openai_conversation` in 2026.5.4 defines no base-URL constant at all
-# (homeassistant/components/openai_conversation/const.py at tag 2026.5.4):
-# it can only reach api.openai.com, which is the opposite of the requirement.
-#
-# What 2026.5.4 DOES have is `ollama`, and it is not a second-class path: its
-# entity.py builds `tools` from `chat_log.llm_api.tools`, streams, and loops
-# until `unresponded_tool_results` is empty, and its config flow exposes
-# CONF_LLM_HASS_API — "Control Home Assistant".  Everything Assist needs.
-#
-# So mneme speaks the Ollama wire protocol on its north side.  That is a
-# translation layer, not an architecture: the daemon has to sit in the
-# request path anyway, because that is where the constitution is injected
-# (and, from M29b, the memory wiki's index), so the protocol it presents is a
-# free choice.  It presents BOTH — /api/chat for Home Assistant today and
-# /v1/chat/completions for Open WebUI, opencode and nvf — and the migration
-# when ernst's nixpkgs reaches 2026.8 is a config-flow change in a browser.
-#
-# ── THREE PATHS NOT TAKEN, SO THEY ARE NOT RE-PROPOSED ────────────────────
-#
-#   * `pkgs.home-assistant`.  A three-release jump with a one-way
-#     recorder migration, on the machine that runs the house, to avoid a
-#     contained protocol shim with build-time tests.  Bad trade.
-#   * A HACS-downloaded conversation integration.  M24b states the cost out
-#     loud: what HACS downloads is the one thing on ernst that is not in this
-#     repository.  Putting the model path there would move the most
-#     load-bearing integration in the hub out of the repo.
-#   * Vendoring core's `llama_cpp` as a customComponent.  It rides ChatLog
-#     internals that moved between 2026.5 and 2026.8, so it would be a
-#     backport with no upstream and no test.
-#
-# ── IT TAKES NO ADDRESS, NO uid AND NO LEDGER ROW ─────────────────────────
-#
-# mneme is a host service beside llama-swap, not a container: its upstream is
-# ernst's own loopback, and its one consumer reaches it over the same
-# point-to-point ULA mechanism every other loopback consumer uses.  So there
-# is no MAC, no DHCP reservation, no Traefik router, no hostname and nothing
-# for the UDM-Pro to know.  Sequence 16 / 10.0.90.30 / uid 3039 stay free.
-##############################################################################
+# roles.agent: mneme, the household agent in front of llama-swap. It injects the
+# constitution and memory, speaks Ollama's /api/chat to Home Assistant and OpenAI /v1
+# to everything else. A host service: no address, MAC or Traefik router.
 {
   lib,
   mkBridges,
@@ -157,7 +108,6 @@
       '';
     };
 
-    # ── M29b: memory, web search, image generation ────────────────────────
     memory = {
       enable = lib.mkOption {
         type = lib.types.bool;
@@ -225,12 +175,7 @@
       };
     };
 
-    # ── THE DOCUMENT ARCHIVE (M32b) ────────────────────────────────────
-    #
-    # Paperless-ngx on `docs.goclan.org`, reached over the `doc0` leg.  This
-    # is `webSearch`'s shape with one addition: a TOKEN FILE rather than a
-    # token, because the whole ExecStart of this unit is visible in
-    # `systemctl cat mneme`.
+    # Paperless over the doc0 leg. A token file, not a token: ExecStart is world-readable.
     documents = {
       enable = lib.mkOption {
         type = lib.types.bool;
@@ -432,25 +377,13 @@
       mem = settings.memory;
       wikiDir = "${mem.stateDir}/wiki";
 
-      # ── uid 3039 (M29b), AND IT IS LOAD-BEARING NOW ──────────────────
-      #
-      # M29 ran this daemon under DynamicUser because it owned nothing on
-      # disk.  A git repository under /srv/state changes that: nspawn and
-      # virtiofs pass ids through unmapped, so whatever uid systemd
-      # allocated on a given boot is the uid on zdata — and a per-boot
-      # identity on the pool is exactly what the uid table in
-      # machines/ernst/networking.nix exists to prevent.  M27 made the same
-      # call for Meilisearch and went the other way (leave it off the
-      # pool); here the data must be persistent, so the identity must be.
+      # Static uid: the wiki is a git repository on zdata and needs a stable owner.
       uid = 3039;
     in
       lib.mkMerge [
         {
           assertions = [
             {
-              # The same shape as roles.inference's assertion, and for the
-              # same reason: a model name that nothing serves fails at
-              # runtime, per request, with a 404 three layers from the typo.
               assertion = declared == {} || declared ? ${settings.model};
               message = ''
                 @clanarchy/local-ai: roles.agent on ${machine.name} serves
@@ -465,21 +398,13 @@
           systemd.services.mneme = {
             description = "mneme — household agent daemon";
             wantedBy = ["multi-user.target"];
-            # Ordering only.  mneme answers /api/tags and /healthz without
-            # llama-swap, and Home Assistant's config flow calls exactly
-            # those — so a mneme that starts first is useful, and one that
-            # REQUIRED llama-swap would take the conversation agent's
-            # configuration UI down with it.
+            # Ordering only: /api/tags and /healthz must answer without llama-swap (HA's config flow).
             after =
               ["network.target" "llama-swap.service"]
               ++ lib.optional mem.enable "mneme-dirs.service";
-            # BLOCKING, not advisory: without the wiki the memory tools would
-            # fail per call with a path error, and a guard that only warns is
-            # a guard nobody reads.
+            # Blocking: without the wiki every memory tool fails per call.
             requires = lib.optional mem.enable "mneme-dirs.service";
 
-            # git is on the PATH rather than in the package, so which git
-            # makes the commits is visible here.
             path = lib.optional mem.enable pkgs.git;
 
             serviceConfig = {
@@ -521,19 +446,11 @@
               Restart = "on-failure";
               RestartSec = "5s";
 
-              # ── STATIC uid WHEN IT KEEPS ANYTHING (M29b) ──────────────
-              #
-              # M29 ran this DynamicUser because the daemon owned nothing on
-              # disk.  A wiki changes that, and the reason is the one this
-              # file already gives for llama-swap's `llama` user and that
-              # roles.voice paid for in M29's first deploy: ids pass through
-              # unmapped onto zdata, and a per-boot identity on the pool is
-              # what the uid table exists to prevent.  With memory off it
-              # keeps nothing and stays dynamic.
+              # Static when it keeps a wiki, dynamic when it keeps nothing.
               DynamicUser = !mem.enable;
               User = lib.mkIf mem.enable "mneme";
               Group = lib.mkIf mem.enable "mneme";
-              # The wiki is the ONE path outside the store it may write.
+              # The wiki is the one path outside the store it may write.
               ReadWritePaths =
                 lib.optional mem.enable mem.stateDir
                 ++ lib.optional settings.imageGen.enable settings.imageGen.outputDir;
@@ -564,53 +481,12 @@
               RemoveIPC = true;
               UMask = "0077";
 
-              # ── LOOPBACK, PLUS THE PEERS ITS TOOLS ARE POINTED AT ────
-              #
-              # This said "Loopback only.  Everything else arrives through a
-              # bridge", and that is true of everything that reaches mneme
-              # and false of everything mneme reaches.  Home Assistant comes
-              # IN over `ai3` through a socket proxy, so the daemon only ever
-              # sees 127.0.0.1 — but `web_search` and `document_search` go
-              # OUT, to a container's end of a point-to-point leg, and an
-              # egress filter that allows only loopback drops them.
-              #
-              # MEASURED 2026-10-06, as the mneme uid under this exact
-              # filter:
-              #
-              #   http://[fdca:fe95::2]:28981/api/  -> 000 (blocked)
-              #   http://[fdca:fe94::2]:8888/       -> 000 (blocked)
-              #   http://127.0.0.1:11434/v1/models  -> 200
-              #
-              # and with the peer added, 302 and 200 respectively.  The
-              # symptom is a TIMEOUT rather than a refusal, because the
-              # packets are dropped — so the model reports that the search
-              # "did not work" and offers to try again, which reads as a
-              # flaky service rather than as a policy.
-              #
-              # `web_search` HAS BEEN BLOCKED SINCE M29b and nobody noticed,
-              # because the journal shows the tool was never once invoked:
-              # it was shipped, enabled, and never asked for.  `document_search`
-              # is what exercised the path first.
-              #
-              # DERIVED FROM THE URLS RATHER THAN LISTED, so a leg that moves
-              # cannot leave this behind — the same reason traefik.nix
-              # extracts hostnames from its rules instead of keeping a second
-              # map.  A URL whose host is not a bracketed literal contributes
-              # nothing, which is correct: those are reached some other way
-              # and should be argued for separately.
+              # Loopback plus the peers its tools call, derived from the tool URLs.
+              # A missing peer shows as a tool timeout, not a refusal.
               IPAddressDeny = "any";
               IPAddressAllow = let
-                # POSIX BRACKET EXPRESSIONS, NOT \[ — `builtins.match` is
-                # ERE and rejects a backslash-escaped bracket outright.
-                # machines/ernst/networking.nix's `addrOf` carries the same
-                # note for the same reason; this is the second place it
-                # bites.
-                # AND IT THROWS RATHER THAN RETURNING null, because a
-                # peer this cannot parse is a tool that is offered to the
-                # model and then times out on every call — the exact
-                # failure this block is being written to fix, reintroduced
-                # silently.  An eval error naming the option is strictly
-                # better than a model apologising for a flaky service.
+                # POSIX bracket expressions: builtins.match is ERE and rejects \[.
+                # Throws on an unparsable URL: a silent null would leave the tool blocked.
                 hostOfUrl = what: url: let
                   m = builtins.match "https?://[[]([^]]+)[]].*" url;
                 in
@@ -644,7 +520,6 @@
 
           environment.systemPackages = [mneme];
 
-          # ── The wiki's identity and its directory ────────────────────────
           users.users.mneme = lib.mkIf mem.enable {
             inherit uid;
             isSystemUser = true;
@@ -655,12 +530,7 @@
           };
           users.groups.mneme = lib.mkIf mem.enable {gid = uid;};
 
-          # A GUARD, NOT A tmpfiles RULE, and for the reason every other
-          # service on this host gives: activation does not re-run
-          # systemd-tmpfiles-setup in time, and a service that writes to
-          # /srv/state before the dataset is mounted writes onto the ROOT
-          # pool — where it is silently lost at the next rollback.  Immich
-          # measured that; this is the same shape.
+          # A guard unit, not tmpfiles: writing before zdata is mounted lands on the root pool and is lost.
           systemd.services.mneme-dirs = lib.mkIf mem.enable {
             description = "Prepare and verify mneme's memory on zdata";
             wantedBy = ["multi-user.target"];
@@ -710,19 +580,7 @@
               '';
           };
 
-          # ── The nightly pass ────────────────────────────────────────────
-          #
-          # SN4 SAYS A FAILED ONESHOT ON A TIMER IS SILENT, and it is already
-          # answered here rather than needing a new rule: ernst sets
-          # `exporters.systemd = true`, so node_exporter reports this unit's
-          # failed state and monitoring.nix's `SystemdUnitFailed` fires on
-          # it.  That is why there is no bespoke alert for this service — the
-          # general mechanism covers a host unit, and a second rule aimed at
-          # one unit would be the kind of duplication that later disagrees
-          # with the general one.
-          #
-          # (It is the CONTAINER units that mechanism cannot see, which is
-          # what `exporters.containers` exists for.  This runs on the host.)
+          # Nightly lint. A failure surfaces through the generic SystemdUnitFailed alert.
           systemd.services.mneme-lint = lib.mkIf mem.enable {
             description = "Rebuild mneme's memory index and report problems";
             after = ["mneme-dirs.service"];
@@ -751,8 +609,6 @@
             wantedBy = ["timers.target"];
             timerConfig = {
               OnCalendar = "daily";
-              # The wiki is small, so this is about not colliding with the
-              # snapshot and GC timers rather than about load.
               RandomizedDelaySec = "30m";
               Persistent = true;
             };

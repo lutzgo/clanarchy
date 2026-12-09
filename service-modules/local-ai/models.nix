@@ -1,6 +1,4 @@
-##############################################################################
-# roles.models — the declarative model set
-##############################################################################
+# roles.models: the declared model set, fetched to zdata and hash-verified.
 {lib, ...}: {
   description = "Models to fetch and declare. Fetched to zdata, hash-verified.";
 
@@ -259,19 +257,12 @@
         else "llama";
       modelsDir = "${stateDir}/models";
 
-      # Path of a file RELATIVE to the model directory.  Derived in one
-      # place and used by every consumer, for the reason `fileOf` in the
-      # inference role gives: two names for one path is how the fetcher and
-      # the server drift.  extraFiles deliberately inherit the model's
-      # subdirectory — a projector lives beside its weights.
+      # Path relative to the model directory; extraFiles sit beside their model.
       relOf = m: file:
         if m.subdir == ""
         then file
         else "${m.subdir}/${file}";
 
-      # One fetch job per file: the model itself plus anything in
-      # extraFiles.  Flattened here so the script below is a plain loop
-      # rather than nested shell.
       jobs = lib.flatten (lib.mapAttrsToList (
           name: m:
             [
@@ -300,34 +291,9 @@
         }
       ];
 
-      ##################################################################
-      # The fetcher.
-      #
-      # A ONESHOT, NOT A PACKAGE.  These are 18 GiB blobs and architecture
-      # invariant #7 puts them on zdata; a fixed-output derivation would
-      # put them in the store on zroot, which is the pool that rolls back
-      # and the one with no room for them.  That is the same reasoning
-      # M14's hand-rolled derivations record, applied to data rather than
-      # to code.
-      #
-      # Idempotent by hash: a file already present and correct is skipped,
-      # so this is cheap on every boot and self-healing after a partial
-      # download.  A hash MISMATCH is a hard failure that leaves the old
-      # file alone — never a silent overwrite, because the thing on the
-      # other side of a wrong model is an agent that sounds fine.
-      ##################################################################
-      # ── STARTED BY A TIMER, NOT BY multi-user.target ──────────────────
-      #
-      # See the long note in the inference role: as a `wantedBy` unit this put a
-      # 25 GiB download on the activation critical path and made the first
-      # deploy look like a hang for thirteen minutes.  A .timer is pulled in
-      # by timers.target, and starting a timer completes instantly, so
-      # activation returns while the fetch runs behind it.
-      #
-      # restartIfChanged = false is the other half.  Without it, ADDING a
-      # model changes this unit's script, switch-to-configuration restarts
-      # it, and the whole download is back on the critical path — the exact
-      # defect, reintroduced by the exact edit most likely to trigger it.
+      # A oneshot on a timer, not a store path (models live on zdata) and not on the
+      # deploy path: a new model is fetched by `systemctl start llama-models-fetch`.
+      # A hash mismatch fails hard and leaves the file alone.
       systemd.timers.llama-models-fetch = {
         description = "Fetch declared local-ai models shortly after boot";
         wantedBy = ["timers.target"];
@@ -343,12 +309,7 @@
         after = ["network-online.target"];
         wants = ["network-online.target"];
 
-        # Deliberately NOT wantedBy multi-user.target — the timer above owns
-        # starting it.  A deploy that ADDS a model therefore does not fetch
-        # it immediately; run `systemctl start llama-models-fetch` (it is
-        # idempotent) or wait for the next boot.  That is the documented
-        # cost of keeping deploys non-blocking, and it is the right trade:
-        # adding a model is rare and deliberate, deploying is neither.
+        # restartIfChanged = false: otherwise adding a model puts the download on the deploy path.
         restartIfChanged = false;
         stopIfChanged = false;
 
@@ -357,7 +318,6 @@
           RemainAfterExit = true;
           User = user;
           Group = user;
-          # 18 GiB over a domestic line is not a 90-second job.
           TimeoutStartSec = "6h";
           StateDirectory = "local-ai-fetch";
           NoNewPrivileges = true;
@@ -369,10 +329,6 @@
           MemoryDenyWriteExecute = true;
           RestrictAddressFamilies = ["AF_INET" "AF_INET6" "AF_UNIX"];
 
-          # Second pass: 7.2 on the first deploy, same two omissions again.
-          # This one downloads over TLS and hashes files, so it keeps the
-          # internet address families and cannot carry IPAddressDeny — but
-          # everything else is free.
           CapabilityBoundingSet = [""];
           AmbientCapabilities = [""];
           SystemCallFilter = ["@system-service" "~@resources" "~@privileged"];
@@ -391,39 +347,10 @@
           RestrictSUIDSGID = true;
           LockPersonality = true;
           RemoveIPC = true;
-          # 0077 is safe here even though llama-swap and its children read these files:
-          # both units run as the same `llama` user, so 0600 is sufficient.
           UMask = "0077";
-          # NO IPAddressDeny — this is the one unit that legitimately talks
-          # to the internet, and the model hosts are a CDN with no stable
-          # address range worth pinning.  The hash check is the control that
-          # matters here, not the address.
+          # No IPAddressDeny: model hosts are a CDN. The hash is the control.
 
-          # THERE IS DELIBERATELY NO `try-restart llama-swap` HERE, and it is
-          # deleted rather than fixed (M29c) because it could never have
-          # worked.
-          #
-          # IT IS NOT PERMITTED.  This unit runs `User=llama` with no ambient
-          # capabilities — measured on ernst 2026-09-25 — and an
-          # unprivileged user cannot restart a system unit:
-          #
-          #   Failed to try-restart llama-swap.service: Access denied as
-          #   the requested operation requires interactive authentication.
-          #
-          # AND IT IS NOT NEEDED, which settles it.  The premise was "a model
-          # whose file did not exist yet is listed but unusable until
-          # llama-swap re-reads", and the case that would have shown it
-          # refuted it: on 2026-09-25 the fetcher downloaded a newly-declared
-          # 21 GiB model, this restart was DENIED, llama-swap was never
-          # restarted, and the first request naming that model loaded and
-          # served it.  llama-swap renders each backend's COMMAND at startup
-          # and the command contains a PATH; nothing opens that path until a
-          # request spawns the child llama-server, so a file that appears
-          # later is simply found.  There is nothing to re-read.
-          #
-          # If a future change makes llama-swap cache something about the
-          # files themselves, the fix is a polkit rule scoped to this one
-          # unit and action — not a restart the fetcher cannot perform.
+          # No restart of llama-swap needed: it opens the file only when a request spawns the model.
         };
 
         script = ''
