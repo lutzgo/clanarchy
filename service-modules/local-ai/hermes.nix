@@ -254,7 +254,9 @@
                   # The container is the sandbox.
                   terminal.backend = "local";
                   approvals = {
-                    mode = "manual";
+                    # Only commands judged risky ask; `deny` below stays absolute. A plain chat
+                    # API cannot deliver an approval prompt, so "manual" hangs there.
+                    mode = "smart";
                     cron_mode = "deny";
                     deny = settings.denyCommands;
                   };
