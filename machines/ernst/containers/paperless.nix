@@ -1069,6 +1069,9 @@ in {
           # Without it the login POST is refused as a CSRF failure, which
           # presents as a form that silently does nothing.
           PAPERLESS_URL = "https://${hostName}";
+          # mneme searches over the doc0 leg with the leg address as Host; without this
+          # entry Django answers 400 (DisallowedHost). The URL's host is added on top.
+          PAPERLESS_ALLOWED_HOSTS = "[${docCont}]";
 
           # Traefik terminates TLS and forwards plain HTTP, so Django has to be
           # told how to recognise that the original request was https.  The
