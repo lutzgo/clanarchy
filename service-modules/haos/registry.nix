@@ -1,19 +1,6 @@
-# service-modules/haos/registry.nix
-#
-# A read-mostly registry each HAOS instance writes its host-global names into,
-# so machine-level assertions can see them next to the containers'.
-#
-# WHY IT EXISTS.  machines/ernst/networking.nix asserts that no two things on
-# the host claim the same interface name, that every MAC matches its
-# allocations.nix row, and that every loopback bridge (service-modules/
-# local-ai/bridges.nix) listens on an address some leg actually carries.  It
-# used to read all three from `config.containers` alone — which is exactly
-# what Home Assistant stopped being.  Without this, moving `ai3` from a veth
-# to a tap would fail the bridge assertion, and a tap colliding with a
-# container veth would pass every check and fail at runtime.
-#
-# Imported BY PATH from ./host.nix, so the module system deduplicates it: two
-# instances on one machine declare the option once.
+# Registry of each HAOS instance's host-global names (interfaces, MACs, legs), so the
+# assertions in machines/ernst/networking.nix see them next to the containers'.
+# Imported by path from ./host.nix, so two instances declare the option once.
 {lib, ...}: {
   options.clanarchy.haos.instances = lib.mkOption {
     internal = true;

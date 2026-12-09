@@ -1,18 +1,5 @@
-# mneme — the household agent daemon.
-#
-# THE SCRIPT LIVES BESIDE ITS DEPLOYMENT, which is the same reason
-# machines/ernst/rom-import.sh does: a tool that is packaged somewhere else and
-# referenced from here drifts from the thing it talks to, and the drift is only
-# visible at runtime.  ./mneme.py is the whole daemon and this file is how it
-# is built.
-#
-# THE TESTS RUN AT BUILD TIME, and that is not decoration.  Everything in
-# ./test_mneme.py covers the Ollama <-> OpenAI translation, which is the one
-# part of this service with no observable failure mode: a mis-paired
-# tool_call_id or a dropped tool call does not crash anything, it produces an
-# assistant that quietly does not act on the house.  M24b's lesson generalises
-# — a clean build is not evidence that the wiring is right — so the build is
-# made to check the half that it can.
+# mneme, the household agent daemon. The tests run at build time: the protocol translation
+# has no visible failure mode at runtime.
 {
   lib,
   stdenvNoCC,
@@ -22,19 +9,13 @@
 }: let
   python = python3.withPackages (ps: [ps.aiohttp]);
 in
-  # `git` is a CHECK input only, never a runtime one.  The memory tests make a
-  # real repository and assert that a write becomes a commit — that is the whole
-  # audit story, so testing it against a mock would test the mock.  At runtime
-  # the binary comes from the unit's own PATH (see roles.agent), which keeps it
-  # out of this closure and keeps which git is in use visible in the unit.
+  # `git` is a check input only: the memory tests make a real repository. At runtime it
+  # comes from the unit PATH.
   stdenvNoCC.mkDerivation {
     pname = "mneme";
     version = "0.1.0";
 
-    # AN EXPLICIT FILE SET, not `./.`.  Running the tests in the worktree leaves
-    # a __pycache__ beside them; with a bare path that directory enters the
-    # derivation and changes its hash depending on whether anyone has run python
-    # in this checkout.
+    # An explicit file set: a stray __pycache__ must not change the hash.
     src = lib.fileset.toSource {
       root = ./.;
       fileset = lib.fileset.unions [

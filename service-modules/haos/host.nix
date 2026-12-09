@@ -1,79 +1,14 @@
-# service-modules/haos/host.nix — roles.host of @clanarchy/haos.
+# roles.host of @clanarchy/haos: one Home Assistant OS guest under QEMU/KVM as
+# `haos-<name>.service`. Design: ../haos.md.
 #
-# Runs one Home Assistant OS guest under QEMU/KVM as a plain systemd unit,
-# `haos-<name>.service`.  The design is in ../haos.md; the notes here are about
-# HOW, and each one exists because the obvious spelling fails.
-#
-# ── NOT microvm.nix, NOT libvirt ────────────────────────────────────────────
-#
-#   microvm.nix builds the guest from a NixOS configuration; HAOS is a
-#   finished appliance image, so there is nothing for it to build.  libvirt
-#   would put the definition in a domain XML outside the repo.  A unit that
-#   execs qemu is the only shape in which every property of the VM is a line
-#   in a file someone can review.
-#
-# ── THE DISK IS A RAW ZVOL, AND THE IMAGE IS FETCHED ONLY TO SEED IT ────────
-#
-#   A qcow2 file on a ZFS dataset is copy-on-write on copy-on-write: two
-#   allocators, two layers of metadata and fragmentation per guest write.  A
-#   zvol with cache=none + io_uring + an iothread is one layer.
-#
-#   The image is downloaded at RUNTIME, only when the zvol is empty, and
-#   checked against a pinned sha256.  NOT `fetchurl`: that would put ~400 MiB
-#   in the system closure forever for a file read once.  After the seed, the
-#   disk is state — HAOS updates itself from its own UI, and the pinned version
-#   only says what a NEW instance starts from.
-#
-#   A SEED THAT DIES HALF-WAY IS NOT A DISK.  The zvol carries a user property,
-#   `clanarchy:seeded`, set to `no` at creation and `yes` only after the image
-#   is fully written; any other value re-seeds on the next start rather than
-#   booting a truncated image.
-#
-# ── QEMU RUNS AS ITS OWN USER; THE ROOT PART IS ExecStartPre ────────────────
-#
-#   Opening a zvol, /dev/vhost-net and a USB device node all need privileges a
-#   VM process should not hold for its lifetime.  So `+`-prefixed ExecStartPre
-#   does the root-only work (create/seed the zvol, chown the device nodes it
-#   resolved, copy the OVMF variable store), and qemu itself runs as
-#   `haos-<name>` in group `kvm`.
-#
-#   NO FIXED UID, and that is deliberate rather than an omission.  The only
-#   files this user owns on zdata are the OVMF variable store, and the
-#   ExecStartPre re-chowns it on every start — so a uid that moves between
-#   boots costs nothing, which is the property a 3000-block number exists to
-#   buy.  The zvol and the USB nodes are chowned at start too.
-#
-# ── USB: RESOLVED BY SERIAL OR PORT AT START, PASSED BY BUS+PORT ────────────
-#
-#   qemu's `usb-host` matches either vendor:product (useless when two dongles
-#   are the same product — the ZBT-2 pair is) or hostbus+hostport/hostaddr.
-#   hostaddr changes on every re-enumeration.  So ExecStartPre walks
-#   /sys/bus/usb/devices, finds exactly one device per entry by
-#   vendor + product + (serial and/or kernel port name), and hands qemu that
-#   device's bus and port.  qemu re-attaches a device replugged into the SAME
-#   port by itself; the udev rule below keeps the new node owned by the guest
-#   user so it can.
-#
-#   EXACTLY ONE MATCH OR THE VM DOES NOT START.  Zero means a dongle is
-#   missing; two means the selector is ambiguous.  Either way booting would
-#   hand the guest the wrong radio or none, which is worse than a failed unit
-#   naming the entry.
-#
-# ── THE FIREWALL IS ON THE HOST, IN THE BRIDGE ──────────────────────────────
-#
-#   HAOS has no user-configurable firewall and the Supervisor listens on ports
-#   of its own (4357 observer, every add-on's).  Traffic between this guest and
-#   a container on the same VLAN is switched inside br0 and never reaches the
-#   gateway, so a gateway rule would not see it either.  One nftables table in
-#   the `bridge` family, per instance, filters every frame bridged TOWARDS each
-#   tap: established, ARP and DHCP replies, then each `allowFrom`, then drop.
-#
-#   NATIVE nft, NOT networking.nftables, because a host on the iptables
-#   firewall never loads `networking.nftables.tables`.  Where the host does
-#   run nftables, the table goes there instead, so `nftables.service`'s
-#   `flush ruleset` cannot silently delete it on reload.
-#
-#   FAIL-CLOSED: the VM's unit Requires= the filter's unit.  No filter, no VM.
+# - Disk: a raw zvol, seeded at runtime from a sha256-pinned image only when the zvol
+#   property `clanarchy:seeded` is not `yes`. Afterwards the disk is state.
+# - qemu runs as `haos-<name>`; root-only work (zvol, device nodes, OVMF vars) is in
+#   `+` ExecStartPre. No fixed uid: everything it owns is re-chowned at start.
+# - USB devices are resolved at start by vendor, product and serial or port, and passed by
+#   bus+port. Exactly one match per entry, or the VM does not start.
+# - Firewall: an nftables `bridge` table per instance filters frames towards each tap
+#   (HAOS has none). The VM unit Requires= it: no filter, no VM.
 {lib}: {
   description = "A Home Assistant OS guest under QEMU/KVM.";
 
@@ -318,13 +253,10 @@
 
       ovmf = pkgs.OVMF.fd;
 
-      # ── qemu's command line ──────────────────────────────────────────────
       hex2 = i: lib.toLower (lib.fixedWidthString 2 "0" (lib.toHexString i));
 
-      # Each NIC at a FIXED PCI address, from 0x10 upwards in list order.
-      # HAOS's NetworkManager names interfaces by slot (enp0s16, enp0s17, …)
-      # and keys its saved settings on that name, so a NIC that moved slot
-      # would come up unconfigured.
+      # Each NIC at a fixed PCI address (0x10 upwards): HAOS keys its network settings on the
+      # slot-derived interface name.
       nicArgs = lib.concatLists (lib.imap0 (i: n: let
           q = queuesFor n;
         in [
@@ -337,9 +269,7 @@
         ])
         s.nics);
 
-      # RAM is always an explicit memfd backend; whether it is hugetlb-backed
-      # is decided at START by the prestart (see "hugepages" there), so the
-      # backend object comes from /run/haos-<name>/mem.args.
+      # RAM is a memfd backend; whether it is hugetlb-backed is decided by the prestart.
       machineArg = "q35,accel=kvm,memory-backend=ram0";
       hugePages = s.memoryMiB / 2;
 
@@ -388,7 +318,7 @@
           "none"
         ];
 
-      # ── ExecStartPre (root) ──────────────────────────────────────────────
+      # ExecStartPre (root).
       usbLine = d: "resolve_usb ${lib.escapeShellArgs [d.name d.vendorId d.productId (toString d.serial) (toString d.port)]}";
 
       prestart = pkgs.writeShellApplication {
@@ -536,10 +466,8 @@
         '';
       };
 
-      # QEMU on SIGTERM quits WITHOUT telling the guest — a power cut, for a
-      # guest running a recorder database.  So stop asks for an ACPI power
-      # button press and waits for the process to leave on its own; systemd's
-      # SIGTERM after this is only the backstop.
+      # SIGTERM would be a power cut for the guest: stop sends an ACPI power button press and
+      # waits.
       stop = pkgs.writeShellApplication {
         name = "${unit}-stop";
         runtimeInputs = with pkgs; [socat coreutils];
@@ -554,7 +482,6 @@
         '';
       };
 
-      # ── the bridge filter ───────────────────────────────────────────────
       table = "haos_${lib.replaceStrings ["-"] ["_"] s.name}";
       isV6 = a: a != null && lib.hasInfix ":" a;
       ruleFor = a:
@@ -659,8 +586,7 @@
         "hugepages=${toString hugePages}"
       ];
 
-      # vhost-net for the guest user, and a replugged passthrough device stays
-      # the guest's — ExecStartPre only chowns what exists at start.
+      # vhost-net for the guest user; a replugged passthrough device stays the guest's.
       services.udev.extraRules =
         ''
           KERNEL=="vhost-net", GROUP="kvm", MODE="0660"
@@ -673,9 +599,7 @@
           '')
         s.usb;
 
-      # ── taps ────────────────────────────────────────────────────────────
-      # A netdev, because nothing else creates these.  (microvm.nix creates
-      # its own taps, which is why wg-qbittorrent.nix must NOT declare one.)
+      # Taps are netdevs here; nothing else creates them.
       systemd.network.netdevs = lib.listToAttrs (map (n:
         lib.nameValuePair "40-${n.tap}" {
           netdevConfig = {
@@ -699,8 +623,7 @@
               Bridge = n.bridge;
               LinkLocalAddressing = "no";
               IPv6AcceptRA = false;
-              # A tap has no carrier until qemu opens it; enslave and apply
-              # the VLAN before that, not whenever the guest happens to boot.
+              # A tap has no carrier until qemu opens it.
               ConfigureWithoutCarrier = true;
             };
             bridgeVLANs = lib.optionals (n.vlan != null) [
@@ -719,10 +642,8 @@
             address = ["${n.hostAddress6}/128"];
             routes = [{Destination = "${n.guestAddress6}/128";}];
             networkConfig = {
-              # IPv6 link-local stays ON here, unlike every bridged port: the
-              # guest resolves the host end by neighbour discovery.  No RA is
-              # accepted, and no DAD — the address must exist before the
-              # guest does, so the loopback bridges' sockets have it.
+              # IPv6 link-local stays on: the guest finds the host end by neighbour discovery.
+              # No RA, no DAD: the address must exist before the guest does.
               LinkLocalAddressing = "ipv6";
               IPv6AcceptRA = false;
               IPv6DuplicateAddressDetection = 0;
@@ -732,20 +653,10 @@
           })
         p2p);
 
-      # EVERY tap, not only the bridged ones.  A host-side mDNS reflector on a
-      # bridged tap would be exactly the relay across a firewall boundary this
-      # repo refuses, and the tap carries no host address anyway.  On a p2p
-      # tap it is worse: the guest announces its one hostname on each of its
-      # NICs, the reflector carries the announcement from one p2p leg into
-      # the other (and onto br0, where the UDM-Pro's reflector takes it
-      # further), and the guest sees its own name claimed with a different
-      # address.  It loses the tie-break and renames itself, which re-announces
-      # and loops.  Measured on ernst on 2026-11-05 while only the bridged taps
-      # were denied: about 18 packets a second, and the name at
-      # homeassistant82520.local.  No p2p leg carries anything mDNS is for.
+      # Every tap, p2p ones included: reflected mDNS makes the guest see its own name claimed
+      # and rename itself in a loop.
       services.avahi.settings.server."deny-interfaces" = map (n: n.tap) s.nics;
 
-      # ── the filter ──────────────────────────────────────────────────────
       networking.nftables.tables = lib.mkIf useNftablesModule {
         ${table} = {
           family = "bridge";
@@ -761,8 +672,7 @@
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
-          # modprobe here as well as in boot.kernelModules: those load at
-          # boot, and the first deploy is not a boot.
+          # Also here, not only boot.kernelModules: the first deploy is not a boot.
           ExecStartPre = "${pkgs.kmod}/bin/modprobe nf_conntrack_bridge";
           ExecStart = "${pkgs.nftables}/bin/nft -f ${rulesetFile}";
           ExecReload = "${pkgs.nftables}/bin/nft -f ${rulesetFile}";
@@ -771,7 +681,6 @@
         reloadIfChanged = true;
       };
 
-      # ── the VM ──────────────────────────────────────────────────────────
       systemd.services.${unit} = {
         description = "Home Assistant OS guest ${s.name}";
         wantedBy = ["multi-user.target"];
@@ -785,9 +694,7 @@
           ++ lib.optional (!useNftablesModule) "${filterUnit}.service"
           ++ lib.optional useNftablesModule "nftables.service";
         unitConfig.RequiresMountsFor = [s.stateDir];
-        # Restarting the guest because its unit file changed would reboot the
-        # house's lights on every deploy that touched an unrelated line here.
-        # The new command line takes effect at the next stop/start.
+        # A changed unit must not reboot the house; it applies at the next stop/start.
         restartIfChanged = false;
         serviceConfig =
           {
@@ -806,11 +713,7 @@
             RestartSec = 10;
             LimitMEMLOCK = "infinity";
             ProtectSystem = "strict";
-            # `-`: systemd builds this namespace before ANY ExecStartPre runs,
-            # `+`-prefixed included, so a path the prestart is about to create
-            # fails the whole unit with 226/NAMESPACE.  Measured on the first
-            # deploy (2026-11-05, 100 restarts).  By the time qemu starts the
-            # directory exists and is writable as intended.
+            # `-`: the namespace is built before ExecStartPre creates the path (else 226/NAMESPACE).
             ReadWritePaths = ["-${s.stateDir}"];
             ProtectHome = true;
             PrivateTmp = true;
@@ -819,7 +722,7 @@
           // lib.optionalAttrs (s.cpuAffinity != null) {CPUAffinity = s.cpuAffinity;};
       };
 
-      # ── metrics: the token Prometheus presents ──────────────────────────
+      # The token Prometheus presents.
       clan.core.vars.generators."${unit}-metrics" = lib.mkIf s.metrics.enable {
         files."token".secret = true;
         prompts."token" = {
