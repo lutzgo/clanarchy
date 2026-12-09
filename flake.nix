@@ -2,36 +2,9 @@
   description = "Clanarchy Standard v1";
 
   inputs = {
-    # nixpkgs is OURS, and clan-core follows it.
-    #
-    # The obvious shape is the other way round — clan-core ships a nixpkgs and
-    # `nixpkgs.follows = "clan-core/nixpkgs"` inherits it.  That was the shape
-    # here, and it has one fatal property for this repo's goal: the fleet's
-    # nixpkgs is then whatever clan-core last locked, and `nix flake update`
-    # cannot move it.  On 2026-11-01 that meant a 12-day-old tree carrying
-    # `python3Packages.diff-cover` 10.5.1, which FAILS ITS OWN TEST SUITE and
-    # took the whole deploy down — while the then-current channel had 10.6.0,
-    # building straight from cache.
-    #
-    # Declaring it here inverts that: `nix flake update` moves nixpkgs, and
-    # clan-core gets built against the same tree as everything else.  Which is
-    # the point of the whole one-channel exercise — a lock we control.
-    # The CHANNEL tarball, not `github:NixOS/nixpkgs/nixos-unstable`.
-    #
-    # They are not the same thing: the branch is the raw tip, the channel is
-    # the snapshot that passed nixpkgs own Hydra gate. Measured 2026-11-01 —
-    # the branch at 1c89083 (10-30) could not build `python3Packages.posthog`
-    # at all, which took open-webui and therefore ernst down; the channel of
-    # the same day built it from cache. For a fleet, the gated snapshot is
-    # the right input.
-    #
-    # `nixos-unstable`, not `nixpkgs-unstable` (switched 2026-11-24). Both are
-    # gated channels, but nixpkgs-unstable only waits for package builds;
-    # nixos-unstable also waits for the NixOS system tests (boot, ZFS,
-    # systemd, networking), which is what a fleet of NixOS machines needs.
-    # The price is that it lags a few days behind. This is the channel the
-    # fleet sticks to: the weekly update PR (.github/workflows/update.yml)
-    # just moves the lock forward on it.
+    # nixpkgs is ours and clan-core follows it, so `nix flake update` moves the fleet.
+    # The nixos-unstable channel tarball, not the branch: the channel passed Hydra and the
+    # NixOS system tests.
     nixpkgs.url = "https://nixos.org/channels/nixos-unstable/nixexprs.tar.xz";
 
     clan-core = {
@@ -39,18 +12,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # flake-parts
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
       inputs.nixpkgs-lib.follows = "nixpkgs";
     };
 
-    # Extras
     impermanence = {
       url = "github:nix-community/impermanence";
-      # impermanence's nixosModules don't read its own nixpkgs (it's there for
-      # the upstream devShell/checks), so following costs nothing and keeps a
-      # third full nixpkgs out of the lock.
+      # Its modules do not read its own nixpkgs; following keeps a third nixpkgs out of the lock.
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -60,61 +29,19 @@
     };
 
     stylix = {
-      # Unpinned 2026-11-01.  It was held at 4fa830ff because stylix 9aa6edac
-      # renamed programs.regreet -> services.displayManager.regreet to match a
-      # nixpkgs rename not backported to 26.05.  The pin named its own release
-      # condition — "or once we move off 26.05" — and this flake just did;
-      # unstable has nixos/modules/services/display-managers/regreet.nix.
       url = "github:nix-community/stylix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # microvm.nix — the microvm isolation tier (docs/invariants.md, invariant #1).
-    #
-    # Pre-approved by M3 and scoped to it: the VPN/qBittorrent guest is the one
-    # workload on ernst that talks to the open internet on its own behalf, so it
-    # gets its own kernel instead of sharing the host's.  Nothing else in the
-    # fleet imports this.
-    #
-    # nixpkgs.follows = "nixpkgs" — the guest is built from clan-core's 26.05
-    # pin, the same channel as its host (invariant #6).  Upstream's own default
-    # is nixos-unstable, so without the follows we would acquire a third full
-    # nixpkgs in the lock AND an unstable guest under a stable host.
-    #
-    # The lock also gains microvm's `spectrum` input (flake = false, a source
-    # tree it borrows a couple of files from).  It has no nixpkgs of its own,
-    # so there is nothing to make it follow.
+    # The microvm tier (docs/invariants.md #1); only the VPN/qBittorrent guest uses it.
     microvm = {
       url = "github:microvm-nix/microvm.nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     zjstatus = {
-      # v0.25.0, matched to zellij 0.45.1.  The condition the old pin named has
-      # been MET, so the pin is gone rather than merely re-dated:
-      #
-      #   "v0.25.0 … requires zellij >= 0.45. … Unpin only together with a
-      #    zellij >= 0.45 bump."
-      #
-      # That bump arrived in nixpkgs, not from us — 26.05 now ships zellij
-      # 0.45.1 (MEASURED 2026-11-01 on miralda and jens, which is the version
-      # the HM module actually installs).  The old note'"'"'s premise, "26.05 and
-      # unstable both ship 0.44.3", is simply out of date.
-      #
-      # So staying on v0.23.0 was the mismatch, not the safe choice: it is the
-      # build against zellij-tile 0.44.1 and we are three minor versions past
-      # that.  v0.24.0 remains skipped — it busy-loops the zellij server
-      # (arrhythmic re-layout, ~125% CPU, input never processed).
-      #
-      # If the bar comes back blank after this, the cause is almost certainly
-      # NOT the version: zjstatus needs three permissions including
-      # RunCommands, and a layout-only plugin never gets an answerable prompt.
-      #
-      # Pinned to 98e95c3 rather than the v0.25.0 tag: it is v0.25.0 plus ONE
-      # one-line commit (flake.nix: `stdenv.isDarwin` -> `stdenv.hostPlatform
-      # .isDarwin`), which silences a deprecation warning on every evaluation
-      # of the desktop machines.  Plugin code identical (GitHub compare v0.25.0..
-      # 98e95c3, 2026-11-04).  Back to a tag at the next release.
+      # v0.25.0 plus one commit that silences an evaluation warning; matched to zellij 0.45.
+      # Skip v0.24.0 (busy-loops the zellij server). Back to a tag at the next release.
       url = "github:dj95/zjstatus/98e95c3a60be04b93d22d61691fdd5ca2ca5c9b5";
       inputs.nixpkgs.follows = "nixpkgs";
     };
@@ -126,82 +53,30 @@
 
     govim = {
       url = "github:lutzgo/govim";
-      # nvf expects an unstable tree, which `nixpkgs` now is — so point it
-      # at ours rather than
-      # letting it fetch a second, independently-drifting unstable.
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # nvf — pin to the same revision govim uses so the DAG lib is consistent
+    # The same nvf revision govim uses, so the DAG lib is consistent.
     nvf.follows = "govim/nvf";
 
-    # sonic-tui — terminal Navidrome/Subsonic client for lgo.  Not in nixpkgs;
-    # the Subsonic TUI niche has churned badly and the two clients that used to
-    # be the obvious answer are gone — stmp is unmaintained and its fork stmps
-    # is titled "[unmaintained]" upstream.  This one is alive (Rust, mpv-backed)
-    # and, usefully, is developed ON NixOS: it ships packages.default as a plain
-    # rustPlatform.buildRustPackage, so there is no derivation here to maintain.
-    #
-    # Follows `nixpkgs` for the same reason govim does — its own flake
-    # pins nixos-unstable, and pointing it at *ours* avoids a third,
-    # independently-drifting nixpkgs in the lock.
-    #
-    # OFF while codeberg.org is down (504 since 2026-12-07): every deploy
+    # sonic-tui (terminal Navidrome client) is OFF while codeberg.org is down: every deploy
     # fetches it. Restore together with its line in modules/users/lgo.nix.
     # sonic-tui = {
     #   url = "git+https://codeberg.org/thelinuxcast/sonic-tui";
     #   inputs.nixpkgs.follows = "nixpkgs";
     # };
 
-    # simple-nixos-mailserver — the M31 mail stack on ernst (Postfix +
-    # Dovecot + Rspamd + Redis + kresd), imported inside `containers.mail`
-    # and by nothing else in the fleet.
-    #
-    # NO RELEASE BRANCH MATCHES `nixpkgs`, which is nixos-unstable: upstream
-    # labels itself 26.11 on every branch while nixpkgs says 27.05.  The
-    # module's own release check (`mailserver.enableNixpkgsReleaseCheck`) is
-    # therefore off in machines/ernst/containers/mail.nix, and the commit pin
-    # below is what stands in for it.
-    #
-    # nixpkgs.follows — its own input is a `-small` release channel, and without the
-    # follows we acquire a fourth full nixpkgs in the lock for nothing: the
-    # module reads `pkgs` from the importing configuration, and the only thing
-    # upstream's own nixpkgs feeds is its checks/devShell.
-    #
-    # The lock DOES still gain upstream's `blobs` input (flake = false, a
-    # small source tree of test fixtures).  It has no nixpkgs of its own, so
-    # there is nothing to make it follow, and nothing on any evaluation path
-    # here reads it — `blobs` reaches the modules only through `_module.args`
-    # in upstream's test suite, which we never evaluate.  Same situation as
-    # microvm's `spectrum` input above.
-    #
-    # WHY THIS AND NOT `services.stalwart`, which is already in nixpkgs 26.05
-    # and would cost no input at all: Stalwart 0.16 replaces the TOML config
-    # with a CLI-applied JSON plan, so nixpkgs 26.11 forces a config rewrite
-    # within the year — the churn this flake pins against everywhere else.
-    # simple-nixos-mailserver's accounts are also plain Nix options, which is
-    # what lets the five mailboxes come out of clan vars rather than out of a
-    # database seeded by hand.  JMAP, Stalwart's real advantage, buys nothing
-    # here: aerc and K-9 are both IMAP.
-    #
-    # PINNED TO A COMMIT (2026-11-24), so the weekly update cannot move it.
-    # Upstream main after 2026-10-21 removed `mailserver.localDnsResolver`
-    # (the kresd the mail container relies on for DNSBL lookups; see
-    # machines/ernst/containers/mail.nix) and now asserts a DNSSEC resolver
-    # such as unbound. That is a change to the live mail path, so it gets its
-    # own PR: swap kresd for unbound in the container, then set this back to
-    # `/main`.
+    # The mail stack, imported only inside containers.mail.
+    # Pinned to a commit: upstream main removed `mailserver.localDnsResolver` (the kresd the
+    # container relies on). Swap kresd for unbound there first, then go back to `/main`.
     simple-nixos-mailserver = {
       url = "gitlab:simple-nixos-mailserver/nixos-mailserver/9004c7d9b0986719a76ca6945a718434508d7b2e";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # Hermes Agent, imported only inside the `hermes` container (roles.hermes of local-ai).
-    # Pinned to a commit: upstream main moves daily. Bump deliberately, then re-run
-    # scripts/ai-bench.py and a chat through the agent.
-    # Its nixpkgs does NOT follow ours: its Node toolchain overlay only builds against the
-    # nixpkgs its own flake.lock names. That revision is pinned here so the weekly update
-    # cannot move it; bump both lines together.
+    # Pinned to a commit: upstream main moves daily. Its nixpkgs does not follow ours (its
+    # Node overlay only builds against the revision its own lock names); bump both lines together.
     hermes-agent = {
       url = "github:NousResearch/hermes-agent/8adc0f910ce59d013ed651faa2daca717e0fa1ff";
       inputs.nixpkgs.url = "github:NixOS/nixpkgs/02c087f3fe673c9e317f206a627cb6b910336dbe";
@@ -209,20 +84,8 @@
       inputs.home-manager.follows = "home-manager";
     };
 
-    # Jovian-NixOS — Steam Deck (birte) support.
-    # Jovian officially supports only nixos-unstable.  That used to make it
-    # the reason a whole second nixpkgs existed; now `nixpkgs` IS unstable,
-    # so it follows the same tree as everything else and birte stopped being
-    # the odd machine out.
-    #
-    # Keep it floating.  It was once pinned to db4a6e755 (2026-07-04) because
-    # Jovian 57773e5c9 landed a "horrible hack" (upstream's words) in
-    # mesa-radeonsi-jupiter built against then-current unstable, which
-    # collided with a pinned-back 2026-05-30 unstable — two mesa builds
-    # (26.1.1 vs radeonsi-jupiter-26.1.2) both claiming
-    # /lib/libEGL_mesa.so.0.0.0 in the graphics-drivers buildEnv.  Jovian and
-    # its mesa are only in step when both track the same moving tree, so
-    # pinning one side back is what causes that class of collision.
+    # Steam Deck support (birte). Keep it floating: Jovian's mesa only matches a nixpkgs that
+    # moves with it.
     jovian-nixos = {
       url = "github:Jovian-Experiments/Jovian-NixOS";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -234,17 +97,13 @@
     clan-core,
     ...
   }: let
-    # Machine-composition helpers — mkModuleArgs, commonBase,
-    # commonHeadful. See lib/mk-machine.nix for details. Per-machine
-    # nixpkgs channel selection lives in modules/channel.nix (option
-    # `clanarchy.channel`).
+    # mkModuleArgs, commonBase, commonHeadful.
     machineLib = import ./lib/mk-machine.nix {inherit inputs;};
     inherit (machineLib) mkModuleArgs commonBase commonHeadful;
   in
     flake-parts.lib.mkFlake {inherit inputs;} {
       systems = ["x86_64-linux"];
 
-      # flake-parts modules
       imports = [
         clan-core.flakeModules.default
         ./clan.nix
@@ -255,27 +114,10 @@
         system,
         ...
       }: {
-        # ── `nix fmt` ───────────────────────────────────────────────────────
-        #
-        # alejandra rather than nixfmt: lgo's choice, and it is the one with a
-        # single opinion and no options to argue about later.
-        #
-        # THE REPO IS NOT FORMATTED YET, and that is deliberate. Declaring the
-        # formatter is safe; running it over 160 files is not something to mix
-        # with anything else, so the reformat is its own change — see
-        # docs/guides/formatting.md for the order and the reason.
         formatter = pkgs.alejandra;
 
-        # ── `nix flake check` ───────────────────────────────────────────────
-        #
-        # The same two things scripts/check.sh and CI cover, exposed as flake
-        # checks so `nix flake check` is not a weaker gate than `check`.
-        #
-        # `unsafeDiscardStringContext` is load-bearing: interpolating a
-        # `.drvPath` with its context intact makes the check DEPEND on the
-        # system being built, which would pull KDE, Steam and Plasma closures.
-        # Dropping the context keeps the forced evaluation — which is the whole
-        # point — without the build.
+        # The same gates as scripts/check.sh, as flake checks.
+        # `unsafeDiscardStringContext` keeps the evaluation without building the systems.
         checks = {
           eval-machines = pkgs.runCommand "eval-machines" {} ''
             ${pkgs.lib.concatMapStringsSep "\n" (m: "echo ${m}: ${builtins.unsafeDiscardStringContext
@@ -284,17 +126,10 @@
             touch $out
           '';
 
-          # 37 tests covering mneme's Ollama <-> OpenAI translation, which has
-          # no observable failure mode at runtime. They run at build time
-          # (`doCheck`), so this check is how they run without building ernst.
+          # mneme's tests run at build time; this runs them without building ernst.
           mneme = pkgs.callPackage ./service-modules/pkgs/mneme {};
 
-          # ── VM tests (`vm-*`): what evaluation cannot see ────────────────
-          #
-          # They boot QEMU (kvm), so they are not in check.yml; ernst's
-          # fleet-prebuild builds every `vm-*` check with each new commit.
-          # A test is a derivation, so it re-runs only when its inputs
-          # change — an unrelated commit costs nothing.
+          # VM tests need kvm: not in CI, built by ernst's fleet-prebuild.
           #   nix build .#checks.x86_64-linux.vm-impermanence-btrfs -L
           vm-impermanence-btrfs = import ./tests/vm/impermanence.nix {
             inherit pkgs inputs;
@@ -306,26 +141,8 @@
           };
           vm-containers = import ./tests/vm/containers.nix {inherit pkgs;};
 
-          # ── Every shell script this repo generates, BUILT ────────────────
-          #
-          # `writeShellApplication` runs shellcheck at BUILD time and fails on
-          # a finding. `check.sh` and the eval checks never build anything, so
-          # a script that evaluates fine and fails shellcheck passes CI and
-          # then takes `clan machines update` down — which is exactly what
-          # happened on 2026-10-14: a generated `for unit in <one item>` loop
-          # tripped SC2043 and ernst's deploy died at `system-path.drv`.
-          #
-          # Building each machine's whole toplevel would catch this and costs
-          # KDE, Steam and Plasma closures on every PR, which is why the repo
-          # does not. These derivations are tiny, and together they are every
-          # place in the fleet where we hand shellcheck something we wrote.
-          #
-          # IT IS A FILTER OVER systemPackages, NOT A HAND-WRITTEN LIST: a new
-          # script picked up by the prefixes below is covered without anyone
-          # remembering this check exists. Add a prefix when a new naming
-          # scheme appears, and `scriptsFound` asserts the filter still
-          # matches something on every machine, so a rename cannot silently
-          # empty it.
+          # Builds every generated shell script, so shellcheck findings fail here instead of at
+          # deploy. A filter over systemPackages by name prefix; add a prefix for a new naming scheme.
           scripts = let
             inherit (pkgs.lib) filter hasPrefix elem concatLists;
             named = [
@@ -354,9 +171,7 @@
               touch $out
             '';
 
-          # The container modules ship with no consumers, so without this they
-          # would be "evaluates clean" and nothing more. ./tests/ declares one
-          # container of each tier and this asserts the units that come out.
+          # Declares one container of each tier and asserts the units that come out.
           container-modules = let
             t = import ./tests/container-modules.nix {
               inherit (pkgs) lib;
@@ -551,11 +366,9 @@
               age-plugin-yubikey # sops re-encryption with YubiKey recipients
               sops # manual key rotation / recipient management
             ]
-            # check, post-deploy, fmt, fmt-check, gendocs, docs, push, unlock
             ++ builtins.attrValues (import ./lib/devshell.nix {inherit pkgs;});
 
-          # Environment only; the commands are executables (lib/devshell.nix),
-          # so they work from nushell via direnv too.
+          # Environment only; the commands are executables (lib/devshell.nix).
           shellHook = ''
             # age identity incl. the AGE-PLUGIN-YUBIKEY stub, for clan/sops.
             export SOPS_AGE_KEY_FILE="''${XDG_CONFIG_HOME:-$HOME/.config}/sops/age/keys.txt"
@@ -570,20 +383,13 @@
         };
       };
 
-      # Machine composition.
-      #
-      # Each block reads as a per-machine feature list: module args + shared
-      # imports (via commonBase / commonHeadful from lib/mk-machine.nix) +
-      # machine-specific files.  See lib/mk-machine.nix for what the shared
-      # lists contain and why.
+      # Machines: module args + shared imports (lib/mk-machine.nix) + machine-specific files.
 
       clan.machines.miralda = {
         imports =
           [(mkModuleArgs {})]
           ++ commonHeadful
           ++ [
-            # Palette is selected by name in machines/miralda/configuration.nix
-            # (clanarchy.theme); see modules/themes/palettes.nix for the registry.
             ./modules/themes
             ./modules/wallpapers/nix-anarchy.nix
             ./modules/profiles/lgo-workstation.nix # what miralda and jens share
@@ -593,23 +399,7 @@
           ];
       };
 
-      # jens — Framework Laptop 12 (Intel, convertible).  Deliberately the same
-      # machine as miralda from the user's side: Umbriel + noctalia-greeter, the
-      # same per-workspace wallpapers, ZFS + impermanence, lgo's full
-      # toolchain.  The differences are all hardware — Intel rather than AMD
-      # (see clanarchy.hardware.cpu in configuration.nix) and a panel that
-      # folds into a tablet (clanarchy.hardware.convertible.enable) — plus the
-      # palette: jens stayed on Selenized Black when miralda moved to Gruvbox
-      # Light Hard.  The wallpaper module derives everything from the active
-      # Stylix scheme, so the same file renders correctly on both.
-      #
-      # The one thing miralda has that jens does not is a local Ollama:
-      # miralda's local-ai role is ROCm on a 780M, and this machine's iGPU is
-      # Intel, where that stack does not apply — a model here would run
-      # CPU-only.  Both machines' OpenCode defaults to ernst's
-      # `qwen3.6-35b-a3b` over a restricted SSH port-forward; miralda can fall
-      # back to its own model and jens has nothing to fall back to.  See
-      # roles.opencode in service-modules/local-ai.nix.
+      # jens: Framework 12 (Intel, convertible); the same as miralda from the user's side.
       clan.machines.jens = {
         imports =
           [(mkModuleArgs {})]
@@ -638,11 +428,7 @@
           ];
       };
 
-      # birte — Steam Deck OLED (Galileo). Boots into Steam Gaming Mode via
-      # Jovian-NixOS; "Switch to Desktop" drops into KDE Plasma 6 (SDDM).
-      # Built against the same nixpkgs as every other machine, which is
-      # unstable — Jovian supports nothing else, and that used to require
-      # a per-machine channel opt-in.  It no longer does.
+      # birte: Steam Deck OLED; Jovian Gaming Mode, Plasma Bigscreen as Desktop Mode.
       clan.machines.birte = {
         imports =
           [(mkModuleArgs {})]
@@ -653,19 +439,15 @@
             ./machines/birte/configuration.nix
             ./machines/birte/disko.nix
             ./machines/birte/jovian.nix
-            # Desktop Mode is Plasma Bigscreen, and Kodi runs in it and in
-            # Gaming Mode — the same two modules as ernst's TV.
             ./modules/desktop/plasma-bigscreen.nix
             ./modules/desktop/kodi.nix
-            # lgo's palette (Stylix themes Plasma and the Steam-side GTK apps).
             ./modules/themes
             ./machines/birte/deck.nix
             ./modules/retrodeck/romm-esde-bridge.nix
           ];
       };
 
-      # ernst — AM5/X870E homelab server (NAS + VM host + GPU compute).
-      # Headless: uses commonBase (no stylix / display / apps).
+      # ernst: homelab server. commonBase only (no workstation apps).
       clan.machines.ernst = {
         imports =
           [(mkModuleArgs {})]
@@ -676,35 +458,20 @@
             ./machines/ernst/hardware-configuration.nix
             ./machines/ernst/networking.nix
             ./machines/ernst/htpc.nix
-            # Stylix and the fleet palette, for the TV's greeter (its cursor).
-            # Here rather than in machines/ernst/htpc.nix because the Stylix
-            # module comes from `inputs`, which cannot be used in `imports`.
-            # ernst is otherwise headless, so this is NOT commonHeadful —
-            # none of the workstation apps come with it.
+            # Stylix for the TV greeter. Here because the module comes from `inputs`, which cannot be
+            # used in an `imports` list inside a machine file.
             inputs.stylix.nixosModules.stylix
             ./modules/themes/default.nix
-            # clanarchy.display, the greeter's output scale.
-            # At its default scale (1.0) its only effect is
-            # systemd-boot.consoleMode, which ernst pins back to what it was
-            # (machines/ernst/htpc.nix).
+            # clanarchy.display, for the greeter's output scale.
             ./modules/hardware/display.nix
-            # The Courses Jellyfin library + `course-import`.  Imported BEFORE
-            # jellyfin.nix only for reading order: it owns /srv/media/library/
-            # courses, which jellyfin.nix bind-mounts into the container.
             ./machines/ernst/courses.nix
-            # YouTube playlists → Audiobookshelf / Navidrome (`yt-audio-import`).
             ./machines/ernst/yt-audio.nix
-            # CDs / audiobook CDs / DVDs / Blu-rays → the libraries (`disc-rip`).
             ./machines/ernst/disc-rip.nix
-            # Prebuilds every machine from main and the weekly update, so
-            # the cache (modules/nix-cache.nix) has them before a deploy.
+            # Prebuilds every machine so the cache has them before a deploy.
             ./machines/ernst/fleet-prebuild.nix
             ./machines/ernst/zellij.nix # lgo's zellij for root/admin/go
             ./machines/ernst/containers/jellyfin.nix
-            # The *arr stack, one container across six files. common.nix
-            # declares it; the rest merge into it by media domain. See its
-            # header — the single file was 6,218 lines, which is past what
-            # either a person or a 32k-context model can hold.
+            # The *arr stack: one container declared in common.nix, merged from the other files.
             ./machines/ernst/containers/arr/common.nix
             ./machines/ernst/containers/arr/storage.nix
             ./machines/ernst/containers/arr/users.nix
@@ -712,191 +479,37 @@
             ./machines/ernst/containers/arr/indexers.nix
             ./machines/ernst/containers/arr/music.nix
             ./machines/ernst/containers/arr/books.nix
-            # `mediathek-get`: Mediathek episodes MediathekArr cannot find → Sonarr.
             ./machines/ernst/containers/arr/mediathek-get.nix
             ./machines/ernst/containers/arr/lifecycle.nix
             ./machines/ernst/containers/traefik.nix
             ./machines/ernst/containers/authelia.nix
             ./machines/ernst/containers/tvheadend.nix
             ./machines/ernst/containers/tubesync.nix
-            # M14.  The podman tier's SECOND occupant — podman itself is enabled
-            # by tubesync.nix above, not re-enabled here.
             ./machines/ernst/containers/storyteller.nix
-            # RomM — the ROM library manager, and the podman tier's THIRD
-            # occupant.  Masters the library that Syncthing replicates to
-            # birte's RetroDECK; see docs/guides/birte-emulation.md.
             ./machines/ernst/containers/romm.nix
-            # Calibre-Web-Automated — ebooks, OPDS, the Kobo endpoint and the
-            # KOReader progress-sync server.  The podman tier's FOURTH occupant,
-            # and on this tier for a hard reason rather than a preference: CWA is
-            # NOT in nixpkgs.  `pkgs.calibre-web` is the upstream project, a
-            # different codebase without the ingest pipeline, the Kobo endpoint
-            # or the KOReader sync this deployment is for.
-            #
-            # It reuses M16's freed cloudflared MAC/address (…:0d / 10.0.90.21)
-            # rather than allocating a new pair; the DHCP reservation on the
-            # UDM-Pro must be RE-POINTED, not added alongside.
+            # Calibre-Web-Automated (podman; not in nixpkgs).
             ./machines/ernst/containers/cwa.nix
-            # TeddyCloud — the Toniebox's local server.  Podman tier (image
-            # only); the box reaches it directly on :443, not via Traefik.
+            # TeddyCloud: the Toniebox reaches it directly on :443, not via Traefik.
             ./machines/ernst/containers/teddycloud.nix
-            # M18.  CrowdSec, INSIDE the traefik container's netns — the only
-            # place that sees the pre-DNAT source of a WAN request.  It
-            # co-defines containers.traefik; read its header before assuming
-            # traefik.nix is the whole of what runs in there.
-            #
-            # It replaces M16's containers/cloudflared.nix, which was the
-            # fleet's WAN ingress until the tunnel was dropped.  The fail-closed
-            # argument that file carried now lives in traefik.nix's header and
-            # in docs/history.md M16 — a deleted rationale is a rationale that
-            # gets re-lost.
+            # CrowdSec, inside the traefik container's netns; it co-defines containers.traefik.
             ./machines/ernst/containers/crowdsec.nix
-            # M22.  Immich — the household photo library, on the NSPAWN tier
-            # because `services.immich` is a first-class NixOS module at this
-            # pin and there is no image to escape to.  Owns zdata/photos, and
-            # declares the `photo-import` command that moves the retired Arch
-            # server's photographs out of /srv/unsorted.
-            #
-            # Public on `photos.goclan.org` with NO forward-auth — two phone
-            # apps, the TV add-on, and shared album links that are answered
-            # anonymously by design.  See containers/ingress-policy.nix.
+            # Immich: public without forward-auth (phone apps, TV add-on, shared links).
             ./machines/ernst/containers/immich.nix
-            # M23.  Nextcloud — the household file-sync / CalDAV / CardDAV
-            # server, on the NSPAWN tier for the same reason Immich is:
-            # `services.nextcloud` is a first-class NixOS module.  Owns
-            # zdata/nextcloud, and is what lets the hosted instance at
-            # citizengo.io be turned off.
-            #
-            # Public on `cloud.goclan.org` with NO forward-auth — the desktop
-            # sync client, DAVx5 and a headless vdirsyncer timer all speak
-            # WebDAV with app passwords and none can follow a 302.  The browser
-            # path takes Authelia's OIDC provider instead, which is CWA's
-            # arrangement.  See containers/ingress-policy.nix.
+            # Nextcloud: public without forward-auth (WebDAV clients cannot follow a 302).
             ./machines/ernst/containers/nextcloud.nix
-            # M26.  gethomepage — the fleet's SERVICE INDEX at `home.goclan.org`,
-            # and NOT a second Grafana: it answers "what exists, where is it, is
-            # it up", with no history, no alerting and nothing stored.
-            #
-            # IT CO-DEFINES containers.arr, the way crowdsec.nix co-defines
-            # containers.traefik — so arr/ is NOT the whole of what listens on
-            # 10.0.90.13.  Read its header before assuming otherwise.  It is
-            # there because that is where `arr-api-keys.service` stages the six
-            # *arr keys it renders: those keys are EXTRACTED from each service's
-            # own config at runtime, so a copy in a second namespace would be a
-            # second source of truth that goes stale the moment somebody rotates
-            # one in a web UI.
-            #
-            # Consumes NO MAC, NO ADDRESS and NO UID — the three NEXT FREE
-            # markers in machines/ernst/networking.nix are unchanged, and that
-            # file records the non-consumption so the next milestone does not
-            # assume they moved.
-            #
-            # Public on `home.goclan.org` WITH forward-auth, admins only — the
-            # first name added to `wanExposed` since M19's `chat` that is not an
-            # appApiHosts exemption.  See containers/ingress-policy.nix.
+            # gethomepage. It co-defines containers.arr, where the *arr API keys are staged.
             ./machines/ernst/containers/homepage.nix
-            # M27, first half.  Miniflux — the feed reader, on the NSPAWN tier
-            # because `services.miniflux` is a first-class NixOS module.  A Go
-            # binary and a PostgreSQL database; no dataset of its own, because a
-            # database is `zdata/state`'s write profile exactly.
-            #
-            # It is the INTAKE half of the reading stack; karakeep.nix below is
-            # the keep half.  Neither NEEDS the other to run and they share no
-            # database — but Miniflux's own Karakeep integration is switched on,
-            # so saved entries do POST to karakeep.goclan.org.  That is an
-            # operator setting in Miniflux's database rather than anything either
-            # file declares; see docs/guides/reading-stack.md.
-            #
-            # `miniflux.goclan.org` WITH forward-auth, and public.  It shipped
-            # as a LAN-only `appApiHosts` exemption argued from Miniflux's Fever
-            # and Google Reader APIs, and moved to `protectedHosts` one day
-            # later when off-LAN access was wanted — the exemption was buying a
-            # capability nobody here uses at the price of a weaker door.
-            # Ledger row L18.
-            #
-            # TAKES NO uid FROM THE 3000 BLOCK — the daemon runs under
-            # DynamicUser and the only id that lands on zdata is PostgreSQL's
-            # well-known 71.  machines/ernst/networking.nix records the
-            # non-consumption rather than leaving a gap.
+            # Miniflux: the intake half of the reading stack.
             ./machines/ernst/containers/miniflux.nix
-            # M27, second half.  Karakeep — bookmarks, full-page archives and the
-            # search over both, on the NSPAWN tier because `services.karakeep` is
-            # a first-class NixOS module (four units plus Meilisearch).
-            #
-            # IT IS THE FLOCCUS BACKEND, which is what makes this a stack: the
-            # browser add-on is installed declaratively for lgo on miralda and
-            # jens, so the browsers' own bookmark trees and the archived copies
-            # land in ONE database.  It also retires the Linkwarden that browsers.nix
-            # has referred to since it was written and that has never existed here.
-            #
-            # A SECOND LEG, like the HAOS guest's ai3 but not on a VLAN: a
-            # point-to-point /128 veth to the host's llama-swap, so auto-tagging
-            # runs against the model the coding agent already has resident.  The
-            # peer is declared in clan.nix's `@clanarchy/local-ai` instance;
-            # without that entry there is a socket nothing listens on.
-            #
-            # Public on `karakeep.goclan.org` with NO forward-auth — the browser
-            # extension and the Floccus adapter both carry bearer tokens and
-            # neither has a UI.  Ledger row L17.
+            # Karakeep: bookmarks and archives; has a point-to-point leg to llama-swap (clan.nix).
             ./machines/ernst/containers/karakeep.nix
-            # M32.  Paperless-ngx — the household document archive, on the NSPAWN
-            # tier because `services.paperless` is a first-class NixOS module.
-            # Owns zdata/docs; OCRs in German and English; brings up Tika and
-            # Gotenberg on the container's own loopback so office files get a
-            # text layer too.
-            #
-            # TWO INGEST DOORS, because FairScan has no cloud of its own: the
-            # Paperless Mobile app straight to the API, and a writable Nextcloud
-            # external-storage folder that IS the consumption directory.  That
-            # second door is why containers/nextcloud.nix gains a `docsin` group
-            # membership and a bind mount, and why the shared inbox lives on
-            # /srv/state rather than /srv/docs — a bind whose host path is
-            # missing is a container that will not start, and Nextcloud must not
-            # be stopped by an unrelated service's dataset.
-            #
-            # Public on `docs.goclan.org` with NO forward-auth — the phone app
-            # exchanges credentials at /api/token/ and then sends a token header,
-            # so it can neither render a portal nor follow a 302.  The browser
-            # path takes Authelia's OIDC provider instead: CWA's and Nextcloud's
-            # arrangement.  See containers/ingress-policy.nix.
-            #
-            # It also carries the `doc0` leg (fdca:fe95::1/::2), which points
-            # INWARD like searxng's `web0`: M32b gives mneme a `document_search`
-            # tool and the host has to dial in to reach this API.
+            # Paperless-ngx. Its consumption inbox is a Nextcloud external-storage folder, and its
+            # `doc0` leg lets mneme search it.
             ./machines/ernst/containers/paperless.nix
-            # M31.  The household's mail server for @goclan.org — Postfix,
-            # Dovecot, Rspamd, Redis and kresd behind
-            # simple-nixos-mailserver, on the NSPAWN tier for the reason every
-            # other first-class NixOS module on this host is.
-            #
-            # THE FIRST SERVICE IN THIS FLEET THAT DOES NOT RIDE TRAEFIK, and it
-            # cannot: traefik.nix declares no TCP routers and no TCP
-            # entrypoints, and SMTP carries no SNI for one to key on.  So mail
-            # gets its own UDM-Pro DNATs (ledger L19 for :25 inbound, L20 for
-            # the :465/:993/:4190 client ports), sits outside
-            # ingress-policy.nix entirely, and is covered by fail2ban INSIDE the
-            # container rather than by CrowdSec, whose single acquisition is
-            # Traefik's journal.
-            #
-            # ITS DELIVERABILITY WAS KNOWN-COMPROMISED, WAS ACCEPTED, AND THEN
-            # GOT FIXED.  ernst's uplink is a Vodafone DE residential line:
-            # outbound :25 was open (measured), but the PTR was a generic pool
-            # name and the address was listed on b.barracudacentral.org, so
-            # Outlook would reject and Gmail/GMX would junk.  The reputation
-            # work in docs/guides/mail.md then landed — Barracuda delisted, and
-            # Vodafone set the PTR to mail.goclan.org, forward-confirmed.
-            #
-            # SO DIRECT SENDING WORKS HERE BECAUSE OF TWO EXTERNAL FACTS, not
-            # because it is generally fine from a residential line.  Either can
-            # be lost to a tariff change or a renumbering, and the symptom is
-            # silent.  The smarthost escape hatch is one option block,
-            # documented there and deliberately left disabled.
+            # Mail for @goclan.org. Does not ride Traefik: own UDM DNATs, fail2ban inside the container.
             ./machines/ernst/containers/mail.nix
-            # microvm.nix's host module, and the one guest that uses it (M3).
-            # The import lives here rather than inside wg-qbittorrent.nix
-            # because `inputs` reaches a machine module via _module.args, and
-            # reading _module.args from an `imports` list is an infinite
-            # recursion.
+            # Imported here: `inputs` reaches a machine module via _module.args, and reading that
+            # from an `imports` list is infinite recursion.
             inputs.microvm.nixosModules.host
             ./machines/ernst/microvms/wg-qbittorrent.nix
           ];

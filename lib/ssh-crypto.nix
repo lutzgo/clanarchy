@@ -1,9 +1,5 @@
-# SSH key exchange for every sshd in the fleet (running system and initrd).
-# Post-quantum hybrids first (ML-KEM-768, sntrup761; OpenSSH ≥ 9.9 / 9.0);
-# curve25519 stays as the fallback for clients without them. Classical
-# Diffie-Hellman groups and the NIST curves are not offered.
-# Signatures (host and user keys) are Ed25519 everywhere: OpenSSH ships no
-# post-quantum signature keys yet.
+# Key exchange for every sshd (system and initrd): post-quantum hybrids first, curve25519
+# as fallback; no classical DH groups or NIST curves. Signatures are Ed25519.
 {
   kexAlgorithms = [
     "mlkem768x25519-sha256"
