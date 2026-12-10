@@ -167,6 +167,11 @@
       ip = "10.0.90.34";
       kind = "nspawn";
     };
+    matrix = {
+      seq = 27;
+      ip = "10.0.90.35";
+      kind = "nspawn";
+    };
   };
 
   # 08 and 09 lapsed and were never reclaimed; 0d was taken back by CWA. 22
@@ -501,6 +506,11 @@
       uid = 3045;
       gid = 3045;
       where = "service-modules/local-ai/hermes.nix";
+    };
+    continuwuity = {
+      uid = 3046;
+      gid = 3046;
+      where = "containers/matrix.nix";
     };
 
     # Upstream-static, recorded so they are never renumbered into the block.

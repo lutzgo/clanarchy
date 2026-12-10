@@ -60,6 +60,29 @@
         description = "Immich base URL (also the prefix of photo links). Empty: no photo tools. Prompts for an API key.";
       };
     };
+    matrix = {
+      homeserver = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Matrix homeserver URL. Empty: no Matrix channel.";
+      };
+      userId = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        example = "@hermes:matrix.goclan.org";
+        description = "The agent's Matrix account.";
+      };
+      passwordGenerator = lib.mkOption {
+        type = lib.types.str;
+        default = "matrix-accounts";
+        description = "Clan vars generator whose `hermes-password` file holds that account's password.";
+      };
+      allowedUsers = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [];
+        description = "Matrix accounts the agent answers. Everyone else is ignored.";
+      };
+    };
     homeAssistant = {
       url = lib.mkOption {
         type = lib.types.str;
@@ -108,6 +131,7 @@
       jellyfin = settings.media.jellyfinUrl != "";
       immich = settings.media.immichUrl != "";
       mneme = pkgs.callPackage ../pkgs/mneme {};
+      matrix = settings.matrix.homeserver != "";
       hass = settings.homeAssistant.url != "";
       # The official plugin, at the commit Hermes's own catalog names for this Hermes pin.
       hassPlugin =
@@ -215,6 +239,12 @@
                   required = true;
                 };
               }
+              // lib.optionalAttrs matrix {
+                MATRIX_PASSWORD = {
+                  file = config.clan.core.vars.generators.${settings.matrix.passwordGenerator}.files."hermes-password".path;
+                  required = true;
+                };
+              }
               // lib.optionalAttrs hass {
                 HASS_TOKEN = {
                   file = config.clan.core.vars.generators.hermes-hass.files."key".path;
@@ -262,6 +292,12 @@
                     API_SERVER_ENABLED = "true";
                     API_SERVER_HOST = "0.0.0.0";
                     API_SERVER_PORT = toString settings.api.port;
+                  }
+                  // lib.optionalAttrs matrix {
+                    MATRIX_HOMESERVER = settings.matrix.homeserver;
+                    MATRIX_USER_ID = settings.matrix.userId;
+                    MATRIX_ALLOWED_USERS = lib.concatStringsSep "," settings.matrix.allowedUsers;
+                    MATRIX_E2EE_MODE = "optional";
                   }
                   // lib.optionalAttrs hass {
                     HASS_URL = settings.homeAssistant.url;

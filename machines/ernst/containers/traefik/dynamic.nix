@@ -59,6 +59,8 @@
   mtaStsPort,
   karakeepAddr,
   karakeepPort,
+  matrixAddr,
+  matrixPort,
   massAddr,
   massPort,
   paperlessAddr,
@@ -769,6 +771,13 @@
       service = "karakeep";
     };
 
+    # Matrix: no forward-auth, clients authenticate with access tokens. LAN only.
+    matrix = {
+      rule = "Host(`matrix.${baseDomain}`)";
+      entryPoints = ["websecure"];
+      service = "matrix";
+    };
+
     # ── Music Assistant (M30) — the player controller ──────────────
     #
     # NO `authelia` MIDDLEWARE, AND IT SHIPPED WITH ONE.  The original
@@ -1019,6 +1028,7 @@
     # here.
     miniflux.loadBalancer.servers = [{url = "http://${minifluxAddr}:${toString minifluxPort}/";}];
     karakeep.loadBalancer.servers = [{url = "http://${karakeepAddr}:${toString karakeepPort}/";}];
+    matrix.loadBalancer.servers = [{url = "http://${matrixAddr}:${toString matrixPort}/";}];
 
     # M31 — nginx inside the MAIL container, serving one static file.
     # The only backend on this proxy that is not a web application;

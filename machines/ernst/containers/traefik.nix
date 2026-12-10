@@ -310,6 +310,8 @@
     mtaStsPort
     karakeepAddr
     karakeepPort
+    matrixAddr
+    matrixPort
     massAddr
     massPort
     paperlessAddr

@@ -286,6 +286,10 @@ in rec {
     #   * CrowdSec reading Traefik's access log.
     (h "karakeep")
 
+    # Matrix: every client (Element, the agent) sends an access token, and a 302 to a
+    # login page breaks the client-server API.
+    (h "matrix")
+
     # Music Assistant (M30).  IT SHIPPED IN `protectedHosts` AND MOVED HERE ONE
     # DAY LATER, which is the direction this file's header warns about — so the
     # reason has to be better than "it did not work".

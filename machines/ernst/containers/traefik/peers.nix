@@ -284,6 +284,10 @@ rec {
   karakeepAddr = "10.0.90.29";
   karakeepPort = 3000;
 
+  # Matrix (continuwuity) for the household and the agent; clients carry access tokens.
+  matrixAddr = "10.0.90.35";
+  matrixPort = 6167;
+
   # Music Assistant — the player controller over Navidrome's library, an APP
   # in the HAOS guest, on its VLAN 90 leg (hass0, 10.0.90.27).  The app runs
   # with host networking, so 8095 is the guest's own port.

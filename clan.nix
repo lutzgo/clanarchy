@@ -1070,6 +1070,11 @@
           # Open WebUI is the one VLAN peer that may reach the API server.
           api.allowFrom = ["10.0.90.23"];
           homeAssistant.url = "https://ha.goclan.org";
+          matrix = {
+            homeserver = "https://matrix.goclan.org";
+            userId = "@hermes:matrix.goclan.org";
+            allowedUsers = ["@lgo:matrix.goclan.org"];
+          };
           media.jellyfinUrl = "https://jellyfin.goclan.org";
           media.immichUrl = "https://photos.goclan.org";
           leg = {
