@@ -509,6 +509,7 @@
             # Mail for @goclan.org. Does not ride Traefik: own UDM DNATs, fail2ban inside the container.
             ./machines/ernst/containers/mail.nix
             ./machines/ernst/containers/matrix.nix
+            ./machines/ernst/containers/ovumcy.nix
             # Imported here: `inputs` reaches a machine module via _module.args, and reading that
             # from an `imports` list is infinite recursion.
             inputs.microvm.nixosModules.host

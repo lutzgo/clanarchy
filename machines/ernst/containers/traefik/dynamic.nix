@@ -61,6 +61,8 @@
   karakeepPort,
   matrixAddr,
   matrixPort,
+  ovumcyAddr,
+  ovumcyPort,
   massAddr,
   massPort,
   paperlessAddr,
@@ -771,6 +773,14 @@
       service = "karakeep";
     };
 
+    # Ovumcy: Authelia admits only the person named in personalHosts.
+    cycle = {
+      rule = "Host(`cycle.${baseDomain}`)";
+      entryPoints = ["websecure"];
+      middlewares = ["authelia"];
+      service = "cycle";
+    };
+
     # Matrix: no forward-auth, clients authenticate with access tokens. LAN only.
     matrix = {
       rule = "Host(`matrix.${baseDomain}`)";
@@ -1029,6 +1039,7 @@
     miniflux.loadBalancer.servers = [{url = "http://${minifluxAddr}:${toString minifluxPort}/";}];
     karakeep.loadBalancer.servers = [{url = "http://${karakeepAddr}:${toString karakeepPort}/";}];
     matrix.loadBalancer.servers = [{url = "http://${matrixAddr}:${toString matrixPort}/";}];
+    cycle.loadBalancer.servers = [{url = "http://${ovumcyAddr}:${toString ovumcyPort}/";}];
 
     # M31 — nginx inside the MAIL container, serving one static file.
     # The only backend on this proxy that is not a web application;

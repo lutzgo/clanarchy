@@ -451,7 +451,7 @@
   # this is trying to remove.
   ingressPolicy = import ./ingress-policy.nix {inherit baseDomain;};
 
-  inherit (ingressPolicy) householdHosts protectedHosts;
+  inherit (ingressPolicy) householdHosts protectedHosts personalHosts;
 
   ############################################################################
   # Secrets staging.
@@ -1941,30 +1941,37 @@ in {
           ######################################################################
           access_control = {
             default_policy = "deny";
-            rules = [
-              {
-                domain = protectedHosts;
-                policy = "two_factor";
-                subject = ["group:${adminGroup}"];
-              }
+            rules =
+              [
+                {
+                  domain = protectedHosts;
+                  policy = "two_factor";
+                  subject = ["group:${adminGroup}"];
+                }
 
-              # M16 — Jellyseerr, the one name a NON-admin may reach.  Two
-              # top-level subject entries are OR'd by Authelia (a nested list
-              # would AND them), so this admits `household` AND `admins`
-              # without putting either in the other's group.
-              #
-              # two_factor for BOTH paths: the roadmap requires 2FA on the
-              # external one, and there is no way to distinguish paths here
-              # without trusting X-Forwarded-For arithmetic on exactly the
-              # boundary M16 hardens — see the router comment in
-              # containers/traefik.nix.  Internally it costs a TOTP prompt
-              # once per remember-me period.
-              {
-                domain = householdHosts;
+                # M16 — Jellyseerr, the one name a NON-admin may reach.  Two
+                # top-level subject entries are OR'd by Authelia (a nested list
+                # would AND them), so this admits `household` AND `admins`
+                # without putting either in the other's group.
+                #
+                # two_factor for BOTH paths: the roadmap requires 2FA on the
+                # external one, and there is no way to distinguish paths here
+                # without trusting X-Forwarded-For arithmetic on exactly the
+                # boundary M16 hardens — see the router comment in
+                # containers/traefik.nix.  Internally it costs a TOTP prompt
+                # once per remember-me period.
+                {
+                  domain = householdHosts;
+                  policy = "two_factor";
+                  subject = ["group:${adminGroup}" "group:${householdGroup}"];
+                }
+              ]
+              ++ lib.mapAttrsToList (host: users: {
+                domain = [host];
                 policy = "two_factor";
-                subject = ["group:${adminGroup}" "group:${householdGroup}"];
-              }
-            ];
+                subject = map (u: "user:${u}") users;
+              })
+              personalHosts;
           };
 
           ######################################################################

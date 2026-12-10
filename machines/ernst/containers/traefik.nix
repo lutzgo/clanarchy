@@ -312,6 +312,8 @@
     karakeepPort
     matrixAddr
     matrixPort
+    ovumcyAddr
+    ovumcyPort
     massAddr
     massPort
     paperlessAddr
