@@ -509,6 +509,8 @@ in rec {
 
   # Hosts for named people only: Authelia (2FA) admits exactly these users.
   personalHosts = {
+    # Firefly III, the household ledger.
+    ${h "finance"} = ["lgo" "sgo"];
     # Ovumcy, Sarinah's cycle tracker (health data).
     ${h "cycle"} = ["sgo"];
   };

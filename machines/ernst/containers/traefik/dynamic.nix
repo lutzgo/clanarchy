@@ -63,6 +63,8 @@
   matrixPort,
   ovumcyAddr,
   ovumcyPort,
+  fireflyAddr,
+  fireflyPort,
   massAddr,
   massPort,
   paperlessAddr,
@@ -108,6 +110,10 @@
     # for anything that can reach their ports, which after M5 is this
     # container and nothing else.  Forward-auth is the outer boundary;
     # mechanism (a) is still the inner one.
+    # One Firefly account for everyone allowed in: set after Authelia, overriding anything
+    # a client sent. containers/firefly.nix trusts this header.
+    firefly-household.headers.customRequestHeaders."X-Firefly-User" = "household@goclan.org";
+
     authelia.forwardAuth = {
       address = "http://${autheliaAddr}:${toString autheliaPort}/api/authz/forward-auth";
       trustForwardHeader = false;
@@ -773,6 +779,14 @@
       service = "karakeep";
     };
 
+    # Firefly III: Authelia (lgo and sgo, personalHosts), then the shared-ledger header.
+    finance = {
+      rule = "Host(`finance.${baseDomain}`)";
+      entryPoints = ["websecure"];
+      middlewares = ["authelia" "firefly-household"];
+      service = "finance";
+    };
+
     # Ovumcy: Authelia admits only the person named in personalHosts.
     cycle = {
       rule = "Host(`cycle.${baseDomain}`)";
@@ -1039,6 +1053,7 @@
     miniflux.loadBalancer.servers = [{url = "http://${minifluxAddr}:${toString minifluxPort}/";}];
     karakeep.loadBalancer.servers = [{url = "http://${karakeepAddr}:${toString karakeepPort}/";}];
     matrix.loadBalancer.servers = [{url = "http://${matrixAddr}:${toString matrixPort}/";}];
+    finance.loadBalancer.servers = [{url = "http://${fireflyAddr}:${toString fireflyPort}/";}];
     cycle.loadBalancer.servers = [{url = "http://${ovumcyAddr}:${toString ovumcyPort}/";}];
 
     # M31 — nginx inside the MAIL container, serving one static file.

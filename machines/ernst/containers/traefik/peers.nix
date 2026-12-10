@@ -288,6 +288,10 @@ rec {
   matrixAddr = "10.0.90.35";
   matrixPort = 6167;
 
+  # Firefly III, nginx + PHP inside the container.
+  fireflyAddr = "10.0.90.36";
+  fireflyPort = 80;
+
   # Ovumcy, Sarinah's cycle tracker.
   ovumcyAddr = "10.0.90.37";
   ovumcyPort = 8080;

@@ -172,6 +172,11 @@
       ip = "10.0.90.35";
       kind = "nspawn";
     };
+    firefly = {
+      seq = 28;
+      ip = "10.0.90.36";
+      kind = "nspawn";
+    };
     ovumcy = {
       seq = 29;
       ip = "10.0.90.37";
@@ -528,6 +533,11 @@
       uid = 3046;
       gid = 3046;
       where = "containers/matrix.nix";
+    };
+    firefly-iii = {
+      uid = 3047;
+      gid = 3047;
+      where = "containers/firefly.nix";
     };
     ovumcy = {
       uid = 3048;
