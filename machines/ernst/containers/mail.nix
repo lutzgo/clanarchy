@@ -562,6 +562,15 @@ in {
       }
     ];
 
+    # mneme's leg for the agent's mail tools (IMAPS; 993 is open to everyone anyway).
+    ula = [
+      {
+        veth = "mail0";
+        hostAddress6 = "fdca:fe98::1";
+        localAddress6 = "fdca:fe98::2";
+      }
+    ];
+
     # ── THE NEGATIVE CONTROL IS INVERTED HERE, FOR FOUR PORTS ────────────────
     #
     # `mailserver.openFirewall` opens 25, 465, 993 and 4190 on ALL interfaces

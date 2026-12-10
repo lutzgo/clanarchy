@@ -60,6 +60,35 @@
       });
     };
 
+    mail = {
+      host = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        example = "fdca:fe98::2";
+        description = "IMAP address for the mail tools (search, read, draft), offered over MCP only. Empty: none.";
+      };
+      tlsName = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Name the IMAP certificate is verified against.";
+      };
+      user = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Mailbox login.";
+      };
+      senderName = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Display name on drafts.";
+      };
+      passwordFile = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Host path of the mailbox password; handed to mneme as a systemd credential, never to the agent.";
+      };
+    };
+
     mcp.enable = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -311,6 +340,7 @@
             path = lib.optional mem.enable pkgs.git;
 
             serviceConfig = {
+              LoadCredential = lib.optional (settings.mail.host != "") "mail-password:${settings.mail.passwordFile}";
               ExecStart = lib.concatStringsSep " " ([
                   (lib.getExe mneme)
                   "--listen 127.0.0.1"
@@ -322,6 +352,13 @@
                   "--log-level ${settings.logLevel}"
                 ]
                 ++ lib.optional settings.mcp.enable "--mcp"
+                ++ lib.optionals (settings.mail.host != "") [
+                  "--mail-host ${settings.mail.host}"
+                  "--mail-tls-name ${settings.mail.tlsName}"
+                  "--mail-user ${settings.mail.user}"
+                  "--mail-password-file %d/mail-password"
+                  "--mail-sender-name ${lib.escapeShellArg settings.mail.senderName}"
+                ]
                 ++ lib.optionals mem.enable [
                   "--wiki ${wikiDir}"
                   "--context-budget ${toString mem.contextBudget}"
@@ -415,7 +452,8 @@
                   ++ lib.optional settings.webSearch.enable
                   (hostOfUrl "webSearch" settings.webSearch.url)
                   ++ lib.optional settings.documents.enable
-                  (hostOfUrl "documents" settings.documents.url);
+                  (hostOfUrl "documents" settings.documents.url)
+                  ++ lib.optional (settings.mail.host != "") "${settings.mail.host}/128";
               in
                 ["localhost"] ++ peers;
             };

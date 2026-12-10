@@ -807,6 +807,14 @@
             }
           ];
           mcp.enable = true;
+          # Mail tools for Hermes: the password stays with mneme on the host.
+          mail = {
+            host = "fdca:fe98::2";
+            tlsName = "mail.goclan.org";
+            user = "lutz@goclan.org";
+            senderName = "Lutz Go";
+            passwordFile = "/run/secrets/vars/shared/mail-accounts/lutz.plain";
+          };
 
           # ── M29b: it remembers, it can look things up, it can draw ──────
           #
