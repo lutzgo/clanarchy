@@ -20,6 +20,25 @@ INSTRUCTIONS = (
 _FAILED = ("Refused: ", "The tool failed: ", "Unknown tool ")
 
 
+class Combined:
+    """Several tool sets served as one: names must not overlap."""
+
+    def __init__(self, *sets: Any) -> None:
+        self.sets = [t for t in sets if t is not None]
+
+    def schemas(self) -> list[dict]:
+        return [s for t in self.sets for s in t.schemas()]
+
+    def owns(self, name: str) -> bool:
+        return any(t.owns(name) for t in self.sets)
+
+    async def call(self, name: str, args: dict[str, Any], *, source: str = "") -> str:
+        for t in self.sets:
+            if t.owns(name):
+                return await t.call(name, args, source=source)
+        return f"Unknown tool {name}."
+
+
 def _error(mid: Any, code: int, message: str) -> dict:
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}
 

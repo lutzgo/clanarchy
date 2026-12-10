@@ -51,6 +51,7 @@ import aiohttp
 from aiohttp import web
 
 import mcp_endpoint
+from mail import MailTools
 from memory import Wiki
 from tools import Toolbox
 
@@ -582,6 +583,18 @@ class Mneme:
             documents_token=documents_token,
             session_factory=lambda: self.session,
         )
+        # Mail is offered to MCP clients only, never in the voice loop.
+        self.mail = None
+        if cfg.mail_host:
+            self.mail = MailTools(
+                host=cfg.mail_host,
+                port=cfg.mail_port,
+                tls_name=cfg.mail_tls_name,
+                user=cfg.mail_user,
+                password=_read_secret(cfg.mail_password_file),
+                sender_name=cfg.mail_sender_name,
+            )
+        self.mcp_tools = mcp_endpoint.Combined(self.tools, self.mail)
 
     def context_for(self, messages: list[dict[str, Any]]) -> str:
         return build_context(
@@ -878,7 +891,7 @@ class Mneme:
             msg = await request.json()
         except ValueError:
             return web.json_response(mcp_endpoint._error(None, -32700, "not JSON"), status=400)
-        status, body = await mcp_endpoint.handle(self.tools, msg)
+        status, body = await mcp_endpoint.handle(self.mcp_tools, msg)
         return web.Response(status=status) if body is None else web.json_response(body, status=status)
 
     async def v1_models(self, request: web.Request) -> web.Response:
@@ -988,6 +1001,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--read-timeout", type=float, default=600.0)
     parser.add_argument("--log-level", default="INFO")
     parser.add_argument("--mcp", action="store_true", help="Serve the tools over MCP at /mcp.")
+    parser.add_argument("--mail-host", default="", help="IMAP address for the MCP-only mail tools. Empty: none.")
+    parser.add_argument("--mail-port", type=int, default=993)
+    parser.add_argument("--mail-tls-name", default="", help="Name the IMAP certificate is verified against.")
+    parser.add_argument("--mail-user", default="")
+    parser.add_argument("--mail-password-file", default="")
+    parser.add_argument("--mail-sender-name", default="")
 
     # ── M29b: memory, web search, images ────────────────────────────────────
     #
@@ -1035,6 +1054,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--image-timeout", type=float, default=600.0)
 
     args = parser.parse_args(argv)
+    if args.mail_host and not (args.mcp and args.mail_user and args.mail_password_file):
+        parser.error("--mail-host requires --mcp, --mail-user and --mail-password-file")
     if args.documents_url and not args.documents_token_file:
         # Same reasoning as the image check below: refused at startup rather
         # than on the first search. Paperless answers 403 to an unauthenticated
@@ -1066,6 +1087,7 @@ def main(argv: list[str] | None = None) -> None:
                 ("documents", bool(cfg.documents_url)),
                 ("image-gen", bool(cfg.image_url)),
                 ("mcp", cfg.mcp),
+                ("mail", bool(cfg.mail_host)),
             )
             if on
         ]

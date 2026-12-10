@@ -178,6 +178,9 @@ import tempfile
 
 import asyncio
 
+import email
+
+import mail as mailmod
 import mcp_endpoint
 import media as mediamod
 import memory as memmod
@@ -591,6 +594,99 @@ def test_a_refused_media_key_is_a_tool_error_through_mcp() -> None:
     tools = _media(_FakeMedia(status=401))
     _, body = _rpc(tools, "tools/call", {"name": "media_latest", "arguments": {}})
     assert body["result"]["isError"] is True and "API key" in body["result"]["content"][0]["text"]
+
+
+class _FakeIMAP:
+    """Records what the mail tools ask an IMAP server to do."""
+
+    raw = (b"From: Anna <anna@example.org>\r\nTo: lutz@goclan.org\r\nSubject: Termin\r\n"
+           b"Date: Tue, 08 Dec 2026 10:00:00 +0100\r\nMessage-ID: <m1@example.org>\r\n\r\nPasst Donnerstag?\r\n")
+
+    def __init__(self):
+        self.calls, self.appended = [], []
+
+    def login(self, user, password):
+        self.calls.append(("login", user))
+
+    def select(self, folder, readonly=False):
+        self.calls.append(("select", folder, readonly))
+        return "OK", [b"1"]
+
+    def uid(self, command, *args):
+        self.calls.append(("uid", command) + tuple(args))
+        if command == "SEARCH":
+            return "OK", [b"7 9"]
+        if "HEADER.FIELDS" in str(args[-1]):
+            return "OK", [(b"9 (UID 9 BODY[HEADER.FIELDS (FROM SUBJECT DATE)] {80}", self.raw), b")",
+                          (b"7 (UID 7 BODY[HEADER.FIELDS (FROM SUBJECT DATE)] {80}", self.raw), b")"]
+        return "OK", [(b"9 (UID 9 BODY[] {200}", self.raw), b")"]
+
+    def append(self, folder, flags, when, message):
+        self.appended.append((folder, flags, message))
+        return "OK", [b"done"]
+
+    def logout(self):
+        self.calls.append(("logout",))
+
+
+def _mail():
+    fake = _FakeIMAP()
+    tools = mailmod.MailTools(host="fdca:fe98::2", tls_name="mail.goclan.org", user="lutz@goclan.org",
+                              password="pw", sender_name="Lutz")
+    tools._connect = lambda: fake
+    return tools, fake
+
+
+def test_mail_tools_only_with_host_user_and_password() -> None:
+    assert mailmod.MailTools(host="h", user="u").schemas() == []
+    tools, _ = _mail()
+    assert {s["function"]["name"] for s in tools.schemas()} == {"mail_search", "mail_read", "mail_draft"}
+
+
+def test_mail_search_is_read_only_and_newest_first() -> None:
+    tools, fake = _mail()
+    out = asyncio.run(tools.call("mail_search", {"query": "Termin Anna", "unread": True}))
+    assert ("select", '"INBOX"', True) in fake.calls
+    search = next(c for c in fake.calls if c[:2] == ("uid", "SEARCH"))
+    assert "UNSEEN" in search and search.count('"Termin"') == 3
+    fetch = next(c for c in fake.calls if c[:2] == ("uid", "FETCH"))
+    assert fetch[2] == b"9,7" and "PEEK" in fetch[3]
+    assert out.splitlines()[0].startswith("- uid 9 ") and "Anna" in out and "Termin" in out
+
+
+def test_mail_read_peeks_and_returns_the_body() -> None:
+    tools, fake = _mail()
+    out = asyncio.run(tools.call("mail_read", {"uid": "9"}))
+    assert "Passt Donnerstag?" in out and "Subject: Termin" in out
+    assert all("PEEK" in str(c) for c in fake.calls if c[:2] == ("uid", "FETCH"))
+
+
+def test_mail_draft_appends_to_drafts_and_never_sends() -> None:
+    tools, fake = _mail()
+    out = asyncio.run(tools.call("mail_draft", {"to": ["anna@example.org"], "subject": "", "body": "Ja, passt.",
+                                                "reply_to_uid": "9"}))
+    folder, flags, raw = fake.appended[0]
+    assert folder == '"Drafts"' and "Draft" in flags
+    msg = email.message_from_bytes(raw)
+    assert msg["Subject"] == "Re: Termin" and msg["In-Reply-To"] == "<m1@example.org>"
+    assert msg["From"] == "Lutz <lutz@goclan.org>" and "not sent" in out
+    assert not hasattr(tools, "send") and not any(c[0] in ("store", "expunge", "copy") for c in fake.calls)
+
+
+def test_mail_draft_needs_a_recipient() -> None:
+    tools, fake = _mail()
+    out = asyncio.run(tools.call("mail_draft", {"to": ["nobody"], "subject": "x", "body": "y"}))
+    assert out.startswith("Refused") and fake.appended == []
+
+
+def test_mcp_combined_serves_both_sets_and_routes_calls() -> None:
+    tools, _ = _mail()
+    both = mcp_endpoint.Combined(Toolbox(_wiki()), tools, None)
+    _, body = _rpc(both, "tools/list")
+    names = {t["name"] for t in body["result"]["tools"]}
+    assert {"memory_write", "mail_draft"} <= names
+    _, read = _rpc(both, "tools/call", {"name": "mail_read", "arguments": {"uid": "9"}})
+    assert "Passt Donnerstag?" in read["result"]["content"][0]["text"]
 
 
 def main() -> int:

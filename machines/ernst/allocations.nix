@@ -245,6 +245,12 @@
       consumer = "hass";
       purpose = "Home Assistant -> Kodi's HTTP control";
     };
+    mail = {
+      veth = "mail0";
+      prefix = "fdca:fe98::";
+      consumer = "mail";
+      purpose = "IMAP for the agent's mail tools - points INWARD";
+    };
     hermes = {
       veth = "ai4";
       prefix = "fdca:fe97::";
