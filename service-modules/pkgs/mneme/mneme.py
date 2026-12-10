@@ -51,6 +51,7 @@ import aiohttp
 from aiohttp import web
 
 import mcp_endpoint
+from calendar_tools import CalendarTools
 from mail import MailTools
 from memory import Wiki
 from tools import Toolbox
@@ -594,7 +595,16 @@ class Mneme:
                 password=_read_secret(cfg.mail_password_file),
                 sender_name=cfg.mail_sender_name,
             )
-        self.mcp_tools = mcp_endpoint.Combined(self.tools, self.mail)
+        self.calendar = None
+        if cfg.calendar_url:
+            self.calendar = CalendarTools(
+                url=cfg.calendar_url,
+                user=cfg.calendar_user,
+                password=_read_secret(cfg.calendar_password_file),
+                host_header=cfg.calendar_host_header,
+                read_only=[n for n in cfg.calendar_read_only.split(",") if n],
+            )
+        self.mcp_tools = mcp_endpoint.Combined(self.tools, self.mail, self.calendar)
 
     def context_for(self, messages: list[dict[str, Any]]) -> str:
         return build_context(
@@ -1007,6 +1017,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--mail-user", default="")
     parser.add_argument("--mail-password-file", default="")
     parser.add_argument("--mail-sender-name", default="")
+    parser.add_argument("--calendar-url", default="", help="CalDAV URL for the MCP-only calendar tools. Empty: none.")
+    parser.add_argument("--calendar-user", default="")
+    parser.add_argument("--calendar-password-file", default="")
+    parser.add_argument("--calendar-host-header", default="", help="Host header to send (server reached by address).")
+    parser.add_argument("--calendar-read-only", default="", help="Comma-separated calendar names never written.")
 
     # ── M29b: memory, web search, images ────────────────────────────────────
     #
@@ -1054,6 +1069,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--image-timeout", type=float, default=600.0)
 
     args = parser.parse_args(argv)
+    if args.calendar_url and not (args.mcp and args.calendar_user and args.calendar_password_file):
+        parser.error("--calendar-url requires --mcp, --calendar-user and --calendar-password-file")
     if args.mail_host and not (args.mcp and args.mail_user and args.mail_password_file):
         parser.error("--mail-host requires --mcp, --mail-user and --mail-password-file")
     if args.documents_url and not args.documents_token_file:
@@ -1088,6 +1105,7 @@ def main(argv: list[str] | None = None) -> None:
                 ("image-gen", bool(cfg.image_url)),
                 ("mcp", cfg.mcp),
                 ("mail", bool(cfg.mail_host)),
+                ("calendar", bool(cfg.calendar_url)),
             )
             if on
         ]
