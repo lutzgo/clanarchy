@@ -119,6 +119,8 @@ in {
           allow_announcements_check = false;
           allow_registration = true;
           registration_token_file = "/run/continuwuity/registration-token";
+          # Element X refuses a server without /.well-known/matrix/client.
+          well_known.client = "https://${serverName}";
         };
       };
       systemd.services.continuwuity = {
