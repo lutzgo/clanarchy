@@ -52,6 +52,7 @@ from aiohttp import web
 
 import mcp_endpoint
 from calendar_tools import CalendarTools
+from finance import FinanceTools
 from mail import MailTools
 from memory import Wiki
 from tools import Toolbox
@@ -606,8 +607,17 @@ class Mneme:
                 host_header=cfg.calendar_host_header,
                 read_only=[n for n in cfg.calendar_read_only.split(",") if n],
             )
+        self.finance = None
+        if cfg.finance_url:
+            self.finance = FinanceTools(
+                url=cfg.finance_url,
+                token=_read_secret(cfg.finance_token_file),
+                host_header=cfg.finance_host_header,
+                session_factory=lambda: self.session,
+            )
         # Hermes is the MCP client; it must not hand tasks to itself.
-        self.mcp_tools = mcp_endpoint.Combined(self.tools, self.mail, self.calendar, exclude=("hand_to_hermes",))
+        self.mcp_tools = mcp_endpoint.Combined(
+            self.tools, self.mail, self.calendar, self.finance, exclude=("hand_to_hermes",))
 
     def context_for(self, messages: list[dict[str, Any]]) -> str:
         return build_context(
@@ -1026,6 +1036,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--calendar-user", default="")
     parser.add_argument("--calendar-password-file", default="")
     parser.add_argument("--calendar-host-header", default="", help="Host header to send (server reached by address).")
+    parser.add_argument("--finance-url", default="", help="Firefly III base URL for the MCP-only finance tools. Empty: none.")
+    parser.add_argument("--finance-token-file", default="")
+    parser.add_argument("--finance-host-header", default="", help="Host header to send (server reached by address).")
     parser.add_argument("--calendar-read-only", default="", help="Comma-separated calendar names never written.")
 
     # ── M29b: memory, web search, images ────────────────────────────────────
@@ -1076,6 +1089,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.calendar_url and not (args.mcp and args.calendar_user and args.calendar_password_file):
         parser.error("--calendar-url requires --mcp, --calendar-user and --calendar-password-file")
+    if args.finance_url and not (args.mcp and args.finance_token_file):
+        parser.error("--finance-url requires --mcp and --finance-token-file")
     if args.mail_host and not (args.mcp and args.mail_user and args.mail_password_file):
         parser.error("--mail-host requires --mcp, --mail-user and --mail-password-file")
     if args.documents_url and not args.documents_token_file:
@@ -1111,6 +1126,7 @@ def main(argv: list[str] | None = None) -> None:
                 ("mcp", cfg.mcp),
                 ("mail", bool(cfg.mail_host)),
                 ("calendar", bool(cfg.calendar_url)),
+                ("finance", bool(cfg.finance_url)),
             )
             if on
         ]

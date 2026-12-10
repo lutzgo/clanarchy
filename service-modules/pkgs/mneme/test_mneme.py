@@ -813,6 +813,93 @@ def test_hand_to_hermes_is_absent_without_a_key_and_refuses_empty_tasks() -> Non
     assert "HTTP 401" in asyncio.run(tools.call("hand_to_hermes", {"task": "x"}))
 
 
+class _FakeFirefly:
+    """Stands in for aiohttp against the Firefly API; records requests."""
+
+    def __init__(self, status=200):
+        self.status, self.calls = status, []
+
+    def get(self, url, headers=None, params=None, timeout=None):
+        self.calls.append(("GET", url, params, headers))
+        if url.endswith("/api/v1/accounts"):
+            return _FakeResponse(self.status, {"data": [
+                {"id": "1", "attributes": {"name": "Giro", "current_balance": "1234.5", "currency_code": "EUR"}},
+                {"id": "2", "attributes": {"name": "Alt", "active": False}}]})
+        if url.endswith("/summary/basic"):
+            return _FakeResponse(self.status, {"spent-in-EUR": {"title": "Ausgaben (EUR)", "value_parsed": "-300,00 €"},
+                                               "bills-paid-in-EUR": {"title": "x", "value_parsed": "y"}})
+        if url.endswith("/insight/expense/category"):
+            return _FakeResponse(self.status, [{"name": "Haus", "difference_float": -50, "currency_code": "EUR"},
+                                               {"name": "Essen", "difference_float": -250, "currency_code": "EUR"}])
+        tx = {"type": "withdrawal", "date": "2026-12-09T00:00:00+01:00", "amount": "12.5", "currency_code": "EUR",
+              "description": "Rewe", "source_name": "Giro", "destination_name": "Rewe", "category_name": "Essen"}
+        return _FakeResponse(self.status, {"data": [{"attributes": {"transactions": [tx]}}]})
+
+    def post(self, url, headers=None, json=None, timeout=None):
+        self.calls.append(("POST", url, json, headers))
+        return _FakeResponse(self.status, {"data": {"id": "7"}} if self.status == 200 else {"message": "bad date"})
+
+
+def _finance(session, **over):
+    import finance
+    cfg = {"url": "http://[fdca:fe9a::2]/", "token": "tok", "host_header": "finance.goclan.org"}
+    return finance.FinanceTools(session_factory=lambda: session, **{**cfg, **over})
+
+
+def test_finance_amounts_parse_german_and_english_and_refuse_negatives() -> None:
+    import finance
+    assert [finance.parse_amount(v) for v in ("12,50 €", "1.234,56", "1,234.56", 3, "7.5")] == \
+        ["12.50", "1234.56", "1234.56", "3.00", "7.50"]
+    for bad in ("-4", "0"):
+        try:
+            finance.parse_amount(bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
+
+
+def test_finance_reads_with_a_bearer_token_and_the_host_header() -> None:
+    s = _FakeFirefly()
+    tools = _finance(s)
+    assert asyncio.run(tools.call("finance_accounts", {})) == "- Giro · 1234.50 EUR"
+    _, url, _, headers = s.calls[-1]
+    assert url == "http://[fdca:fe9a::2]/api/v1/accounts"
+    assert headers["Authorization"] == "Bearer tok" and headers["Host"] == "finance.goclan.org"
+    out = asyncio.run(tools.call("finance_transactions", {"start": "2026-12-01", "end": "2026-12-10", "query": "Rewe"}))
+    assert out == "- 2026-12-09 · -12.50 EUR · Rewe · Giro → Rewe · Essen", out
+    assert s.calls[-1][2]["query"] == "Rewe date_after:2026-12-01 date_before:2026-12-10"
+    out = asyncio.run(tools.call("finance_spending", {"start": "2026-12-01", "end": "2026-12-31"}))
+    assert out.splitlines() == ["Ausgaben (EUR): -300,00 €", "- Essen: -250.00 EUR", "- Haus: -50.00 EUR"], out
+
+
+def test_finance_record_posts_one_split_and_never_edits() -> None:
+    s = _FakeFirefly()
+    tools = _finance(s)
+    out = asyncio.run(tools.call("finance_record", {"kind": "withdrawal", "amount": "12,50", "description": " Bäcker ",
+                                                    "date": "2026-12-10", "counterparty": "Bäckerei", "category": "Essen"}))
+    _, url, body, _ = s.calls[-1]
+    assert url.endswith("/api/v1/transactions")
+    assert body["transactions"] == [{"type": "withdrawal", "date": "2026-12-10", "amount": "12.50", "description": "Bäcker",
+                                     "source_name": "Giro", "destination_name": "Bäckerei", "category_name": "Essen"}]
+    assert out.startswith("Recorded: 2026-12-10 · -12.50"), out
+    asyncio.run(tools.call("finance_record", {"kind": "deposit", "amount": "100", "description": "Gehalt",
+                                              "account": "Giro", "counterparty": "Arbeitgeber"}))
+    assert (s.calls[-1][2]["transactions"][0]["source_name"], s.calls[-1][2]["transactions"][0]["destination_name"]) == \
+        ("Arbeitgeber", "Giro")
+    assert {c[0] for c in s.calls} == {"GET", "POST"}
+    assert all(c[1].endswith(("/api/v1/transactions", "/api/v1/accounts")) for c in s.calls)
+    assert "transfer needs" in asyncio.run(tools.call("finance_record", {"kind": "transfer", "amount": "5", "description": "x"}))
+
+
+def test_finance_errors_are_tool_answers_and_absent_without_token() -> None:
+    assert _finance(None, token="").schemas() == []
+    out = asyncio.run(_finance(_FakeFirefly(status=401)).call("finance_accounts", {}))
+    assert "refused the access token" in out, out
+    out = asyncio.run(_finance(_FakeFirefly(status=422)).call(
+        "finance_record", {"kind": "deposit", "amount": "1", "description": "x", "account": "Giro"}))
+    assert "bad date" in out, out
+
+
 def main() -> int:
     failures = 0
     for name, fn in sorted(globals().items()):

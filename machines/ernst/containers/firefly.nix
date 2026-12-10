@@ -48,9 +48,21 @@ in {
       hostPath = stateRoot;
       isReadOnly = false;
     };
+    # mneme's leg for the agent's finance tools (API with a personal access token).
+    ula = [
+      {
+        veth = "fin0";
+        hostAddress6 = "fdca:fe9a::1";
+        localAddress6 = "fdca:fe9a::2";
+      }
+    ];
     allowFrom = [
       {
         peer = traefikAddr;
+        inherit port;
+      }
+      {
+        peer = "fdca:fe9a::1";
         inherit port;
       }
     ];
