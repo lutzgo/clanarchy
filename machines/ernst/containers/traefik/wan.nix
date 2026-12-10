@@ -253,6 +253,9 @@
     # Same three separate acts as every other name here: this entry, a public A
     # record, and the ledger row (L25) in docs/ledger.md.
     "mass"
+
+    # Ovumcy: Authelia with 2FA, Sarinah only (personalHosts); ledger row L27.
+    "cycle"
   ];
 
   # ── THE LOGIN PATHS, PER SERVICE, AND WHAT THIS DOES NOT COVER ────────────
@@ -563,6 +566,7 @@
         && !(lib.elem host ingressPolicy.appApiHosts)
         && !(lib.elem host ingressPolicy.protectedHosts)
         && !(lib.elem host ingressPolicy.householdHosts)
+        && !(lib.elem host ingressPolicy.personalHostNames)
         && host != ingressPolicy.portalHost)
       names;
 
@@ -580,7 +584,8 @@
         host
         != null
         && (lib.elem host ingressPolicy.protectedHosts
-          || lib.elem host ingressPolicy.householdHosts)
+          || lib.elem host ingressPolicy.householdHosts
+          || lib.elem host ingressPolicy.personalHostNames)
         && !(hasAuth n))
       names;
 

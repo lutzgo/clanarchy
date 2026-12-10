@@ -253,6 +253,7 @@
     policy.appApiHosts
     ++ policy.protectedHosts
     ++ policy.householdHosts
+    ++ policy.personalHostNames
     ++ [policy.portalHost];
 
   ############################################################################

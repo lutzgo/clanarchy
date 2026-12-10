@@ -506,4 +506,11 @@ in rec {
   # exception it has to special-case silently.
   ############################################################################
   portalHost = h "auth";
+
+  # Hosts for named people only: Authelia (2FA) admits exactly these users.
+  personalHosts = {
+    # Ovumcy, Sarinah's cycle tracker (health data).
+    ${h "cycle"} = ["sgo"];
+  };
+  personalHostNames = builtins.attrNames personalHosts;
 }

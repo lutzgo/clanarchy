@@ -172,6 +172,11 @@
       ip = "10.0.90.35";
       kind = "nspawn";
     };
+    ovumcy = {
+      seq = 29;
+      ip = "10.0.90.37";
+      kind = "nspawn";
+    };
   };
 
   # 08 and 09 lapsed and were never reclaimed; 0d was taken back by CWA. 22
@@ -523,6 +528,11 @@
       uid = 3046;
       gid = 3046;
       where = "containers/matrix.nix";
+    };
+    ovumcy = {
+      uid = 3048;
+      gid = 3048;
+      where = "containers/ovumcy.nix";
     };
 
     # Upstream-static, recorded so they are never renumbered into the block.
