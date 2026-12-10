@@ -96,6 +96,20 @@
       description = "Hermes API on its leg, for the voice tool `hand_to_hermes`. The key is the `hermes-api` var. Empty: none.";
     };
 
+    finance = {
+      url = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        example = "http://[fdca:fe9a::2]";
+        description = "Firefly III base URL for the finance tools (read, record), offered over MCP only. Prompts for a personal access token. Empty: none.";
+      };
+      hostHeader = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Host header to send when the server is reached by address.";
+      };
+    };
+
     calendar = {
       url = lib.mkOption {
         type = lib.types.str;
@@ -377,6 +391,24 @@
             '';
           };
 
+          clan.core.vars.generators.mneme-firefly = lib.mkIf (settings.finance.url != "") {
+            files."token" = {
+              secret = true;
+              restartUnits = ["mneme.service"];
+            };
+            prompts."token" = {
+              description = "Firefly III personal access token for the agent's finance tools (person icon -> OAuth-Token)";
+              type = "hidden";
+            };
+            runtimeInputs = [pkgs.coreutils];
+            script = ''
+              set -euo pipefail
+              t=$(tr -d '\n' < "$prompts/token")
+              [ -n "$t" ] || { echo "empty token" >&2; exit 1; }
+              printf '%s' "$t" > "$out/token"
+            '';
+          };
+
           systemd.services.mneme = {
             description = "mneme — household agent daemon";
             wantedBy = ["multi-user.target"];
@@ -394,6 +426,8 @@
                 lib.optional (settings.mail.host != "") "mail-password:${settings.mail.passwordFile}"
                 ++ lib.optional (settings.calendar.url != "")
                 "calendar-password:${config.clan.core.vars.generators.mneme-caldav.files."app-password".path}"
+                ++ lib.optional (settings.finance.url != "")
+                "finance-token:${config.clan.core.vars.generators.mneme-firefly.files."token".path}"
                 ++ lib.optional (settings.hermes.url != "")
                 "hermes-key:${config.clan.core.vars.generators.hermes-api.files."key".path}";
               ExecStart = lib.concatStringsSep " " ([
@@ -417,6 +451,11 @@
                 ++ lib.optionals (settings.hermes.url != "") [
                   "--hermes-url ${settings.hermes.url}"
                   "--hermes-key-file %d/hermes-key"
+                ]
+                ++ lib.optionals (settings.finance.url != "") [
+                  "--finance-url ${settings.finance.url}"
+                  "--finance-token-file %d/finance-token"
+                  "--finance-host-header ${settings.finance.hostHeader}"
                 ]
                 ++ lib.optionals (settings.calendar.url != "") [
                   "--calendar-url ${settings.calendar.url}"
@@ -522,6 +561,8 @@
                   ++ lib.optional (settings.mail.host != "") "${settings.mail.host}/128"
                   ++ lib.optional (settings.calendar.url != "")
                   (hostOfUrl "calendar" settings.calendar.url)
+                  ++ lib.optional (settings.finance.url != "")
+                  (hostOfUrl "finance" settings.finance.url)
                   ++ lib.optional (settings.hermes.url != "")
                   (hostOfUrl "hermes" settings.hermes.url);
               in

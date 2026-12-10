@@ -267,6 +267,12 @@
       consumer = "nextcloud";
       purpose = "CalDAV for the agent's calendar tools - points INWARD";
     };
+    firefly = {
+      veth = "fin0";
+      prefix = "fdca:fe9a::";
+      consumer = "firefly";
+      purpose = "Firefly API for the agent's finance tools - points INWARD";
+    };
     hermes = {
       veth = "ai4";
       prefix = "fdca:fe97::";
