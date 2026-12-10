@@ -254,6 +254,9 @@
     # record, and the ledger row (L25) in docs/ledger.md.
     "mass"
 
+    # Firefly III: Authelia with 2FA, lgo and sgo (personalHosts); ledger row L26.
+    "finance"
+
     # Ovumcy: Authelia with 2FA, Sarinah only (personalHosts); ledger row L27.
     "cycle"
   ];

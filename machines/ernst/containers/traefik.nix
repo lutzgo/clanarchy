@@ -314,6 +314,8 @@
     matrixPort
     ovumcyAddr
     ovumcyPort
+    fireflyAddr
+    fireflyPort
     massAddr
     massPort
     paperlessAddr
