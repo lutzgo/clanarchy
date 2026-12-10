@@ -156,8 +156,16 @@ in {
           base=http://127.0.0.1:${toString port}
           for _ in $(seq 60); do curl -sf -o /dev/null $base/_matrix/client/versions && break; sleep 1; done
           id=$(systemctl show -p InvocationID --value continuwuity)
-          first=$(journalctl -o cat _SYSTEMD_INVOCATION_ID="$id" | sed 's/\x1b\[[0-9;]*m//g' \
-            | grep -o 'using the registration token [A-Za-z0-9]*' | tail -n1 | sed 's/.* //' || true)
+          # The banner with that token is logged a moment after the API answers: wait for it
+          # while @lgo does not exist yet.
+          first=""
+          for _ in $(seq 60); do
+            curl -s "$base/_matrix/client/v3/register/available?username=lgo" | grep -q M_USER_IN_USE && break
+            first=$(journalctl -o cat _SYSTEMD_INVOCATION_ID="$id" | sed 's/\x1b\[[0-9;]*m//g' \
+              | grep -o 'using the registration token [A-Za-z0-9]*' | tail -n1 | sed 's/.* //' || true)
+            [ -n "$first" ] && break
+            sleep 1
+          done
           ${registerFn}
           register lgo "$LGO_PASSWORD" "$first" "$REGISTRATION_TOKEN"
           register hermes "$HERMES_PASSWORD" "$REGISTRATION_TOKEN"

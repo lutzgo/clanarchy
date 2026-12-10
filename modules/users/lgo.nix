@@ -678,6 +678,9 @@ in {
           lazyjj # jj TUI — g in yazi
           lazygit # git TUI — kept as the git-side escape hatch, now unbound
 
+          # Matrix client for matrix.goclan.org (GTK, end-to-end encryption)
+          fractal
+
           # GPG / YubiKey
           gnupg
           yubikey-manager
