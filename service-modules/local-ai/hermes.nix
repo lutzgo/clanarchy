@@ -298,6 +298,10 @@
                     MATRIX_USER_ID = settings.matrix.userId;
                     MATRIX_ALLOWED_USERS = lib.concatStringsSep "," settings.matrix.allowedUsers;
                     MATRIX_E2EE_MODE = "optional";
+                    # One stable device; on first start Hermes creates cross-signing keys, signs it
+                    # and writes the recovery key here once (0600, never overwritten).
+                    MATRIX_DEVICE_ID = "HERMESAGENT";
+                    MATRIX_RECOVERY_KEY_OUTPUT_FILE = "/var/lib/hermes/matrix-recovery-key";
                   }
                   // lib.optionalAttrs hass {
                     HASS_URL = settings.homeAssistant.url;
