@@ -57,6 +57,8 @@ in {
 
     config = {lib, ...}: {
       time.timeZone = "Europe/Berlin";
+      # Firefly formats amounts with setlocale(de_DE); without it every page warns.
+      i18n.supportedLocales = ["en_US.UTF-8/UTF-8" "de_DE.UTF-8/UTF-8"];
       users.users.firefly-iii.uid = uid;
       users.groups.firefly-iii.gid = uid;
 
