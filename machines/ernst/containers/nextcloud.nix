@@ -437,11 +437,24 @@ in {
       };
     };
 
+    # mneme's leg for the agent's calendar and task tools (CalDAV).
+    ula = [
+      {
+        veth = "dav0";
+        hostAddress6 = "fdca:fe99::1";
+        localAddress6 = "fdca:fe99::2";
+      }
+    ];
+
     allowFrom = [
       {
         peer = traefikAddr;
         port = nextcloudPort;
       } # every client arrives through the proxy
+      {
+        peer = "fdca:fe99::1";
+        port = nextcloudPort;
+      } # mneme's calendar tools
     ];
 
     config = {

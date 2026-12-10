@@ -251,6 +251,12 @@
       consumer = "mail";
       purpose = "IMAP for the agent's mail tools - points INWARD";
     };
+    nextcloud = {
+      veth = "dav0";
+      prefix = "fdca:fe99::";
+      consumer = "nextcloud";
+      purpose = "CalDAV for the agent's calendar tools - points INWARD";
+    };
     hermes = {
       veth = "ai4";
       prefix = "fdca:fe97::";

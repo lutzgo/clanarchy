@@ -807,6 +807,12 @@
             }
           ];
           mcp.enable = true;
+          # Calendar and task tools for Hermes; the app password stays with mneme.
+          calendar = {
+            url = "http://[fdca:fe99::2]/remote.php/dav/";
+            hostHeader = "cloud.goclan.org";
+            user = "lgo";
+          };
           # Mail tools for Hermes: the password stays with mneme on the host.
           mail = {
             host = "fdca:fe98::2";

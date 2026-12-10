@@ -180,6 +180,7 @@ import asyncio
 
 import email
 
+import calendar_tools as calmod
 import mail as mailmod
 import mcp_endpoint
 import media as mediamod
@@ -687,6 +688,88 @@ def test_mcp_combined_serves_both_sets_and_routes_calls() -> None:
     assert {"memory_write", "mail_draft"} <= names
     _, read = _rpc(both, "tools/call", {"name": "mail_read", "arguments": {"uid": "9"}})
     assert "Passt Donnerstag?" in read["result"]["content"][0]["text"]
+
+
+class _FakeComp(dict):
+    pass
+
+
+class _FakeCal:
+    def __init__(self, name, comps):
+        self.name, self.comps, self.saved, self.items = name, comps, [], []
+
+    def get_display_name(self):
+        return self.name
+
+    def get_supported_components(self):
+        return self.comps
+
+    def save_event(self, **kw):
+        self.saved.append(("event", kw))
+
+    def save_todo(self, **kw):
+        self.saved.append(("todo", kw))
+
+    def search(self, **kw):
+        return self.items
+
+    def todos(self, include_completed=False):
+        return self.items
+
+
+def _calendar(read_only=("lgo",)):
+    cals = [_FakeCal("Persönlich", ["VEVENT"]), _FakeCal("Aufgaben", ["VTODO"]), _FakeCal("lgo", ["VTODO"])]
+
+    class Principal:
+        def calendars(self):
+            return cals
+
+    class Client:
+        def principal(self):
+            return Principal()
+
+    tools = calmod.CalendarTools(url="http://x/", user="lgo", password="pw", read_only=list(read_only),
+                                 client_factory=Client)
+    return tools, cals
+
+
+def test_calendar_times_are_local_and_all_day_end_is_inclusive() -> None:
+    tools, cals = _calendar()
+    asyncio.run(tools.call("calendar_add_event", {"title": "Zahnarzt", "start": "2026-12-15T09:00", "end": "2026-12-15T10:00"}))
+    asyncio.run(tools.call("calendar_add_event", {"title": "Urlaub", "start": "2026-12-28", "end": "2026-12-31"}))
+    timed, allday = cals[0].saved[0][1], cals[0].saved[1][1]
+    assert str(timed["dtstart"].tzinfo) == "Europe/Berlin" and timed["dtstart"].hour == 9
+    assert str(allday["dtend"]) == "2027-01-01" and not hasattr(allday["dtstart"], "hour")
+
+
+def test_calendar_event_lines_read_like_people_speak() -> None:
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    class V:
+        def __init__(self, d):
+            self.dt = d
+
+    utc = dt.timezone.utc
+    timed = _FakeComp(dtstart=V(dt.datetime(2026, 12, 15, 8, 0, tzinfo=utc)), dtend=V(dt.datetime(2026, 12, 15, 9, 0, tzinfo=utc)), summary="Zahnarzt")
+    allday = _FakeComp(dtstart=V(dt.date(2026, 12, 21)), dtend=V(dt.date(2026, 12, 22)), summary="Ferien")
+    assert calmod.event_line(timed, "P") == "- 2026-12-15 09:00–10:00 · Zahnarzt · P"
+    assert calmod.event_line(allday, "P") == "- 2026-12-21 (all day) · Ferien · P"
+
+
+def test_calendar_never_writes_a_read_only_list() -> None:
+    tools, cals = _calendar()
+    out = asyncio.run(tools.call("todo_add", {"title": "x", "list": "lgo"}))
+    assert out.startswith("The tool failed: PermissionError") and cals[2].saved == []
+    ok = asyncio.run(tools.call("todo_add", {"title": "Steuer", "due": "2026-12-31", "priority": "high"}))
+    assert "Aufgaben" in ok and cals[1].saved[0][1]["priority"] == 1
+
+
+def test_calendar_tools_need_url_user_and_password() -> None:
+    assert calmod.CalendarTools(url="http://x/", user="lgo").schemas() == []
+    tools, _ = _calendar()
+    names = {s["function"]["name"] for s in tools.schemas()}
+    assert names == {"calendar_events", "calendar_add_event", "todo_list", "todo_add", "todo_complete"}
 
 
 def main() -> int:

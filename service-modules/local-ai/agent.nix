@@ -89,6 +89,30 @@
       };
     };
 
+    calendar = {
+      url = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        example = "http://[fdca:fe99::2]/remote.php/dav/";
+        description = "CalDAV URL for the calendar and task tools, offered over MCP only. Prompts for an app password. Empty: none.";
+      };
+      hostHeader = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "Host header to send when the server is reached by address.";
+      };
+      user = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        description = "CalDAV login.";
+      };
+      readOnly = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [];
+        description = "Calendar or task list names the tools never write (e.g. one owned by a sync job).";
+      };
+    };
+
     mcp.enable = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -327,6 +351,25 @@
             }
           ];
 
+          # A Nextcloud app password (revocable on its own), kept by mneme, never by the agent.
+          clan.core.vars.generators.mneme-caldav = lib.mkIf (settings.calendar.url != "") {
+            files."app-password" = {
+              secret = true;
+              restartUnits = ["mneme.service"];
+            };
+            prompts."app-password" = {
+              description = "Nextcloud app password of ${settings.calendar.user} for the agent's calendar tools (Settings -> Security -> Devices & sessions)";
+              type = "hidden";
+            };
+            runtimeInputs = [pkgs.coreutils];
+            script = ''
+              set -euo pipefail
+              pw=$(tr -d '\n' < "$prompts/app-password")
+              [ -n "$pw" ] || { echo "empty app password" >&2; exit 1; }
+              printf '%s' "$pw" > "$out/app-password"
+            '';
+          };
+
           systemd.services.mneme = {
             description = "mneme — household agent daemon";
             wantedBy = ["multi-user.target"];
@@ -340,7 +383,10 @@
             path = lib.optional mem.enable pkgs.git;
 
             serviceConfig = {
-              LoadCredential = lib.optional (settings.mail.host != "") "mail-password:${settings.mail.passwordFile}";
+              LoadCredential =
+                lib.optional (settings.mail.host != "") "mail-password:${settings.mail.passwordFile}"
+                ++ lib.optional (settings.calendar.url != "")
+                "calendar-password:${config.clan.core.vars.generators.mneme-caldav.files."app-password".path}";
               ExecStart = lib.concatStringsSep " " ([
                   (lib.getExe mneme)
                   "--listen 127.0.0.1"
@@ -358,6 +404,13 @@
                   "--mail-user ${settings.mail.user}"
                   "--mail-password-file %d/mail-password"
                   "--mail-sender-name ${lib.escapeShellArg settings.mail.senderName}"
+                ]
+                ++ lib.optionals (settings.calendar.url != "") [
+                  "--calendar-url ${settings.calendar.url}"
+                  "--calendar-user ${settings.calendar.user}"
+                  "--calendar-password-file %d/calendar-password"
+                  "--calendar-host-header ${settings.calendar.hostHeader}"
+                  "--calendar-read-only ${lib.escapeShellArg (lib.concatStringsSep "," settings.calendar.readOnly)}"
                 ]
                 ++ lib.optionals mem.enable [
                   "--wiki ${wikiDir}"
@@ -453,7 +506,9 @@
                   (hostOfUrl "webSearch" settings.webSearch.url)
                   ++ lib.optional settings.documents.enable
                   (hostOfUrl "documents" settings.documents.url)
-                  ++ lib.optional (settings.mail.host != "") "${settings.mail.host}/128";
+                  ++ lib.optional (settings.mail.host != "") "${settings.mail.host}/128"
+                  ++ lib.optional (settings.calendar.url != "")
+                  (hostOfUrl "calendar" settings.calendar.url);
               in
                 ["localhost"] ++ peers;
             };
