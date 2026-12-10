@@ -772,6 +772,47 @@ def test_calendar_tools_need_url_user_and_password() -> None:
     assert names == {"calendar_events", "calendar_add_event", "todo_list", "todo_add", "todo_complete"}
 
 
+class _FakeHermes:
+    def __init__(self, status=200):
+        self.status, self.posts = status, []
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.posts.append((url, json, headers))
+        return _FakeResponse(self.status, {"job": {"id": "j1"}})
+
+
+def test_hand_to_hermes_creates_a_one_off_job_delivered_to_matrix() -> None:
+    import datetime as dt
+
+    fake = _FakeHermes()
+    tools = Toolbox(None, hermes_url="http://[fdca:fe97::2]:8642/", hermes_key="k", session_factory=lambda: fake)
+    assert "hand_to_hermes" in {s["function"]["name"] for s in tools.schemas()}
+    out = asyncio.run(tools.call("hand_to_hermes", {"task": "Plane  das Wochenende"}))
+    url, body, headers = fake.posts[0]
+    assert url == "http://[fdca:fe97::2]:8642/api/jobs" and headers == {"Authorization": "Bearer k"}
+    assert body["deliver"] == "matrix" and "Plane das Wochenende" in body["prompt"]
+    due = dt.datetime.fromisoformat(body["schedule"])
+    assert due.tzinfo is not None and 0 < (due - dt.datetime.now(dt.timezone.utc)).total_seconds() <= 11
+    assert out.startswith("Handed to Hermes")
+
+
+def test_mcp_never_offers_hand_to_hermes() -> None:
+    tools = Toolbox(None, hermes_url="http://x", hermes_key="k", session_factory=lambda: _FakeHermes())
+    both = mcp_endpoint.Combined(tools, exclude=("hand_to_hermes",))
+    _, listed = _rpc(both, "tools/list")
+    assert "hand_to_hermes" not in {t["name"] for t in listed["result"]["tools"]}
+    _, called = _rpc(both, "tools/call", {"name": "hand_to_hermes", "arguments": {"task": "x"}})
+    assert called["error"]["code"] == -32602
+
+
+def test_hand_to_hermes_is_absent_without_a_key_and_refuses_empty_tasks() -> None:
+    assert "hand_to_hermes" not in {s["function"]["name"] for s in Toolbox(None, hermes_url="http://x").schemas()}
+    fake = _FakeHermes(status=401)
+    tools = Toolbox(None, hermes_url="http://x", hermes_key="k", session_factory=lambda: fake)
+    assert asyncio.run(tools.call("hand_to_hermes", {"task": "  "})).startswith("Refused") and fake.posts == []
+    assert "HTTP 401" in asyncio.run(tools.call("hand_to_hermes", {"task": "x"}))
+
+
 def main() -> int:
     failures = 0
     for name, fn in sorted(globals().items()):

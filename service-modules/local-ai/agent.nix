@@ -89,6 +89,13 @@
       };
     };
 
+    hermes.url = lib.mkOption {
+      type = lib.types.str;
+      default = "";
+      example = "http://[fdca:fe97::2]:8643";
+      description = "Hermes API on its leg, for the voice tool `hand_to_hermes`. The key is the `hermes-api` var. Empty: none.";
+    };
+
     calendar = {
       url = lib.mkOption {
         type = lib.types.str;
@@ -386,7 +393,9 @@
               LoadCredential =
                 lib.optional (settings.mail.host != "") "mail-password:${settings.mail.passwordFile}"
                 ++ lib.optional (settings.calendar.url != "")
-                "calendar-password:${config.clan.core.vars.generators.mneme-caldav.files."app-password".path}";
+                "calendar-password:${config.clan.core.vars.generators.mneme-caldav.files."app-password".path}"
+                ++ lib.optional (settings.hermes.url != "")
+                "hermes-key:${config.clan.core.vars.generators.hermes-api.files."key".path}";
               ExecStart = lib.concatStringsSep " " ([
                   (lib.getExe mneme)
                   "--listen 127.0.0.1"
@@ -404,6 +413,10 @@
                   "--mail-user ${settings.mail.user}"
                   "--mail-password-file %d/mail-password"
                   "--mail-sender-name ${lib.escapeShellArg settings.mail.senderName}"
+                ]
+                ++ lib.optionals (settings.hermes.url != "") [
+                  "--hermes-url ${settings.hermes.url}"
+                  "--hermes-key-file %d/hermes-key"
                 ]
                 ++ lib.optionals (settings.calendar.url != "") [
                   "--calendar-url ${settings.calendar.url}"
@@ -508,7 +521,9 @@
                   (hostOfUrl "documents" settings.documents.url)
                   ++ lib.optional (settings.mail.host != "") "${settings.mail.host}/128"
                   ++ lib.optional (settings.calendar.url != "")
-                  (hostOfUrl "calendar" settings.calendar.url);
+                  (hostOfUrl "calendar" settings.calendar.url)
+                  ++ lib.optional (settings.hermes.url != "")
+                  (hostOfUrl "hermes" settings.hermes.url);
               in
                 ["localhost"] ++ peers;
             };

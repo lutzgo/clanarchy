@@ -807,6 +807,8 @@
             }
           ];
           mcp.enable = true;
+          # Voice requests that need several steps go to Hermes, which answers in Matrix.
+          hermes.url = "http://[fdca:fe97::2]:8643";
           # Calendar and task tools for Hermes; the app password stays with mneme.
           calendar = {
             url = "http://[fdca:fe99::2]/remote.php/dav/";

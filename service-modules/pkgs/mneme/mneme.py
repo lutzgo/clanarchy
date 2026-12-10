@@ -583,6 +583,8 @@ class Mneme:
             documents_url=documents_url,
             documents_token=documents_token,
             session_factory=lambda: self.session,
+            hermes_url=cfg.hermes_url,
+            hermes_key=_read_secret(cfg.hermes_key_file),
         )
         # Mail is offered to MCP clients only, never in the voice loop.
         self.mail = None
@@ -604,7 +606,8 @@ class Mneme:
                 host_header=cfg.calendar_host_header,
                 read_only=[n for n in cfg.calendar_read_only.split(",") if n],
             )
-        self.mcp_tools = mcp_endpoint.Combined(self.tools, self.mail, self.calendar)
+        # Hermes is the MCP client; it must not hand tasks to itself.
+        self.mcp_tools = mcp_endpoint.Combined(self.tools, self.mail, self.calendar, exclude=("hand_to_hermes",))
 
     def context_for(self, messages: list[dict[str, Any]]) -> str:
         return build_context(
@@ -1017,6 +1020,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--mail-user", default="")
     parser.add_argument("--mail-password-file", default="")
     parser.add_argument("--mail-sender-name", default="")
+    parser.add_argument("--hermes-url", default="", help="Hermes API base for the hand_to_hermes tool. Empty: none.")
+    parser.add_argument("--hermes-key-file", default="")
     parser.add_argument("--calendar-url", default="", help="CalDAV URL for the MCP-only calendar tools. Empty: none.")
     parser.add_argument("--calendar-user", default="")
     parser.add_argument("--calendar-password-file", default="")
