@@ -47,6 +47,11 @@
         default = [];
         description = "VLAN addresses that may reach the API server (Open WebUI). Empty: nobody.";
       };
+      legPort = lib.mkOption {
+        type = lib.types.port;
+        default = 8643;
+        description = "Port on the container end of the leg, proxied to the API server, for mneme's handoff.";
+      };
     };
     media = {
       jellyfinUrl = lib.mkOption {
@@ -273,11 +278,36 @@
                 inherit peer;
                 inherit (settings.api) port;
               })
-              settings.api.allowFrom;
+              settings.api.allowFrom
+              ++ [
+                {
+                  peer = settings.leg.hostAddress6;
+                  port = settings.api.legPort;
+                }
+              ];
 
             config = {lib, ...}: {
               imports = [inputs.hermes-agent.nixosModules.default];
               time.timeZone = "Europe/Berlin";
+
+              # The API server binds IPv4 only (Open WebUI uses it); mneme on the host reaches it
+              # over the IPv6 leg through this proxy.
+              systemd.sockets.hermes-api-leg = {
+                wantedBy = ["sockets.target"];
+                socketConfig = {
+                  ListenStream = "[${settings.leg.localAddress6}]:${toString settings.api.legPort}";
+                  FreeBind = true;
+                };
+              };
+              systemd.services.hermes-api-leg = {
+                requires = ["hermes-api-leg.socket"];
+                after = ["hermes-api-leg.socket"];
+                serviceConfig = {
+                  ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd 127.0.0.1:${toString settings.api.port}";
+                  DynamicUser = true;
+                  PrivateTmp = true;
+                };
+              };
 
               # The module creates the user; the ids must be the ones that own the state on zdata.
               users.users.hermes.uid = settings.uid;

@@ -23,14 +23,15 @@ _FAILED = ("Refused: ", "The tool failed: ", "Unknown tool ")
 class Combined:
     """Several tool sets served as one: names must not overlap."""
 
-    def __init__(self, *sets: Any) -> None:
+    def __init__(self, *sets: Any, exclude: tuple[str, ...] = ()) -> None:
         self.sets = [t for t in sets if t is not None]
+        self.exclude = set(exclude)
 
     def schemas(self) -> list[dict]:
-        return [s for t in self.sets for s in t.schemas()]
+        return [s for t in self.sets for s in t.schemas() if s["function"]["name"] not in self.exclude]
 
     def owns(self, name: str) -> bool:
-        return any(t.owns(name) for t in self.sets)
+        return name not in self.exclude and any(t.owns(name) for t in self.sets)
 
     async def call(self, name: str, args: dict[str, Any], *, source: str = "") -> str:
         for t in self.sets:

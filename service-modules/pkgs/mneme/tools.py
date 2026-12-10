@@ -23,6 +23,7 @@ does not know an action is expensive will take it for a whim.
 from __future__ import annotations
 
 import asyncio
+import datetime as _dt
 import json
 import logging
 import os
@@ -71,6 +72,8 @@ class Toolbox:
         documents_url: str = "",
         documents_token: str = "",
         session_factory=None,
+        hermes_url: str = "",
+        hermes_key: str = "",
     ) -> None:
         self.wiki = wiki
         self.search_url = search_url.rstrip("/")
@@ -82,6 +85,8 @@ class Toolbox:
         # /api/document_types/, which a household has a handful of.  The search
         # response carries ids, not names, and an id is no use to the model.
         self._doc_names: dict[str, dict[int, str]] = {}
+        self.hermes_url = hermes_url.rstrip("/")
+        self.hermes_key = hermes_key
 
     # ── declaration ─────────────────────────────────────────────────────────
     def schemas(self) -> list[dict]:
@@ -220,6 +225,23 @@ class Toolbox:
                     ["prompt"],
                 )
             )
+        if self.hermes_url and self.hermes_key:
+            out.append(
+                _fn(
+                    "hand_to_hermes",
+                    "Hand a longer task to Hermes, the household's chat agent. It works on it in "
+                    "the background and answers in the household's Matrix chat; you get no result "
+                    "back. Use it for tasks with several steps or a written result (mail, planning, "
+                    "research, summaries), never for controlling the house.",
+                    {
+                        "task": {
+                            "type": "string",
+                            "description": "The complete task in the person's words, with every detail they gave.",
+                        }
+                    },
+                    ["task"],
+                )
+            )
         return out
 
     def owns(self, name: str) -> bool:
@@ -260,6 +282,8 @@ class Toolbox:
                 return await self._document_read(
                     int(args.get("document_id") or 0), int(args.get("part") or 1)
                 )
+            if name == "hand_to_hermes":
+                return await self._hand_to_hermes(args.get("task", ""), source)
             if name == "generate_image":
                 return await self._generate_image(args.get("prompt", ""))
         except MemoryError as err:
@@ -420,6 +444,29 @@ class Toolbox:
         return head + "\n\n" + text + tail
 
     # ── web ─────────────────────────────────────────────────────────────────
+    async def _hand_to_hermes(self, task: str, source: str) -> str:
+        """A one-off Hermes job due in a few seconds, delivered to its Matrix home channel."""
+        task = " ".join(task.split())
+        if not task:
+            return "Refused: the task is empty."
+        due = (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(seconds=10)).isoformat(timespec="seconds")
+        body = {
+            "name": f"Sprachauftrag: {task[:60]}",
+            "schedule": due,
+            "deliver": "matrix",
+            "prompt": "A household member asked this by voice through Home Assistant. Do it, "
+                      f"then reply with the result in a few sentences.\n\nTask: {task}",
+        }
+        session = self._session_factory()
+        async with session.post(
+            f"{self.hermes_url}/api/jobs", json=body,
+            headers={"Authorization": f"Bearer {self.hermes_key}"},
+            timeout=aiohttp.ClientTimeout(total=20),
+        ) as resp:
+            if resp.status != 200:
+                return f"The tool failed: Hermes answered HTTP {resp.status}."
+        return "Handed to Hermes. The answer will arrive in the Matrix chat."
+
     async def _web_search(self, query: str, count: int) -> str:
         """SearXNG's JSON API.
 
