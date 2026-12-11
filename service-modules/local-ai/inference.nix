@@ -153,12 +153,32 @@
         else "${m.subdir}/${file}";
       fileOf = name: let m = declared.${name}; in "${modelsDir}/${relOf m m.filename}";
 
+      # Refuses a load the card cannot hold right now (the TV session playing a film takes more than its
+      # reserve). Without it llama-server sat 5 min in the health check per request, thrashing the GPU
+      # under Kodi, and every client retry started another one (2026-12-10: 53 times in one evening).
+      vramGuard = pkgs.writeShellScript "llama-vram-guard" ''
+        need=$1; shift
+        for d in /sys/class/drm/card*/device; do
+          [ -r "$d/mem_info_vram_total" ] || continue
+          total=$(( $(cat "$d/mem_info_vram_total") / 1048576 ))
+          [ "$total" -eq ${toString (settings.vram.totalMiB or 0)} ] || continue
+          free=$(( total - $(cat "$d/mem_info_vram_used") / 1048576 ))
+          if [ "$free" -lt "$need" ]; then
+            echo "llama-vram-guard: $free MiB VRAM free, $need needed; not loading" >&2
+            exit 1
+          fi
+        done
+        exec "$@"
+      '';
+
       # One llama-server per model; ${PORT} is llama-swap's macro.
       # --jinja uses the GGUF's chat template (needed for tools); -fa on saves ~1.7 GiB at 32K.
       llamaCmd = name: let
         m = declared.${name};
       in
-        lib.concatStringsSep " " ([
+        lib.concatStringsSep " " (lib.optional (settings.vram.totalMiB != null && m.residentVramMiB != null)
+          "${vramGuard} ${toString m.residentVramMiB}"
+          ++ [
             "${llamaCpp}/bin/llama-server"
             "--host 127.0.0.1 --port \${PORT}"
             "-m ${fileOf name}"
