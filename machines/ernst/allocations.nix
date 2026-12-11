@@ -550,6 +550,11 @@
       gid = 3048;
       where = "containers/ovumcy.nix";
     };
+    firefly-iii-data-importer = {
+      uid = 3049;
+      gid = 3049;
+      where = "containers/firefly.nix";
+    };
 
     # Upstream-static, recorded so they are never renumbered into the block.
     # (`hass` = 286 was here until Home Assistant left the nspawn tier; the

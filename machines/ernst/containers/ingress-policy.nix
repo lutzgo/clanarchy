@@ -513,6 +513,8 @@ in rec {
     ${h "finance"} = ["lgo" "sgo"];
     # Ovumcy, Sarinah's cycle tracker (health data).
     ${h "cycle"} = ["sgo"];
+    # Firefly's data importer: links the bank accounts (Enable Banking). LAN only.
+    ${h "finance-import"} = ["lgo"];
   };
   personalHostNames = builtins.attrNames personalHosts;
 }
