@@ -787,6 +787,15 @@
       service = "finance";
     };
 
+    # Firefly data importer: Authelia (lgo, personalHosts). LAN only; the bank's redirect lands
+    # here in the same browser.
+    finance-import = {
+      rule = "Host(`finance-import.${baseDomain}`)";
+      entryPoints = ["websecure"];
+      middlewares = ["authelia"];
+      service = "finance";
+    };
+
     # Ovumcy: Authelia admits only the person named in personalHosts.
     cycle = {
       rule = "Host(`cycle.${baseDomain}`)";
