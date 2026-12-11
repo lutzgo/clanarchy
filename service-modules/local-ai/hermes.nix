@@ -322,6 +322,8 @@
                 environment =
                   {
                     API_SERVER_ENABLED = "true";
+                    # No plugin preflight: it fetches Nous's plugin catalog on every start. Plugins come from Nix.
+                    HERMES_DISABLE_LAZY_INSTALLS = "1";
                     API_SERVER_HOST = "0.0.0.0";
                     API_SERVER_PORT = toString settings.api.port;
                   }
@@ -377,7 +379,12 @@
                     cron_mode = "deny";
                     deny = settings.denyCommands;
                   };
-                  skills.write_approval = true;
+                  skills = {
+                    write_approval = true;
+                    # Bundled skills that compete with the house tools (calendar, mail): the model loaded
+                    # google-workspace for "Was steht heute im Kalender?" and offered a Google OAuth setup.
+                    disabled = ["google-workspace" "himalaya" "email-inbox-triage" "microsoft-office"];
+                  };
                   # Directory plugins are opt-in; no update checks against Nous's catalog.
                   plugins = {
                     enabled = lib.optional hass "homeassistant";

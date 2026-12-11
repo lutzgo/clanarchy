@@ -444,8 +444,8 @@ in {
           # Qwen3.6-35B-A3B is multimodal, so the same resident model answers
           # both.  The eviction is not mitigated, it is GONE: there is no
           # second model to swap to.
-          INFERENCE_TEXT_MODEL = "qwen3.6-35b-a3b";
-          INFERENCE_IMAGE_MODEL = "qwen3.6-35b-a3b";
+          INFERENCE_TEXT_MODEL = "qwen3.6-35b-a3b-64k";
+          INFERENCE_IMAGE_MODEL = "qwen3.6-35b-a3b-64k";
 
           INFERENCE_ENABLE_AUTO_TAGGING = "true";
           INFERENCE_ENABLE_AUTO_SUMMARIZATION = "true";
