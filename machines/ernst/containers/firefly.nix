@@ -57,7 +57,8 @@ in {
     };
     prompts."eb-key" = {
       description = "Enable Banking private key: the whole .pem file downloaded when the application was created";
-      type = "multiline-hidden";
+      # Not hidden: the hidden variant wants the PEM pasted twice and identical.
+      type = "multiline";
     };
     prompts."token" = {
       description = "Firefly III personal access token for the data importer (finance.goclan.org: person icon -> OAuth-Token, name it importer)";
