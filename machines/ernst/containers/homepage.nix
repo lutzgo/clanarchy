@@ -812,6 +812,14 @@ in {
                   siteMonitor = local binderyPort;
                 };
               }
+              {
+                # Not behind Traefik by design (ledger: the qBittorrent WebUI row); LAN and Servers only.
+                "qBittorrent" = {
+                  icon = "qbittorrent.png";
+                  href = "http://10.0.90.11:8080/";
+                  description = "Downloads, in the VPN microvm (LAN only)";
+                };
+              }
             ];
           }
 
@@ -1009,6 +1017,27 @@ in {
                 };
               }
               {
+                "Firefly III" = {
+                  icon = "firefly-iii.png";
+                  href = pub "finance";
+                  description = "Haushaltsbuch";
+                };
+              }
+              {
+                "Firefly Import" = {
+                  icon = "mdi-bank-transfer";
+                  href = pub "finance-import";
+                  description = "DKB-Abgleich und Freigaben (Lutz)";
+                };
+              }
+              {
+                "Ovumcy" = {
+                  icon = "mdi-calendar-heart";
+                  href = pub "cycle";
+                  description = "Zyklus (Sarinah)";
+                };
+              }
+              {
                 "RomM" = {
                   icon = "romm.png";
                   href = pub "romm";
@@ -1130,7 +1159,7 @@ in {
                 "Open WebUI" = {
                   icon = "open-webui.png";
                   href = pub "chat";
-                  description = "The local model";
+                  description = "The local model, and Hermes (also in Element)";
                 };
               }
               {
