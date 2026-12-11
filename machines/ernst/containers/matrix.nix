@@ -121,6 +121,10 @@ in {
           registration_token_file = "/run/continuwuity/registration-token";
           # Element X refuses a server without /.well-known/matrix/client.
           well_known.client = "https://${serverName}";
+          # Password login only. With OAuth ("hybrid", the default) Element X and Fractal log in via
+          # OAuth, and resetting cross-signing then wants a browser step (auth/m.oauth/fallback/web)
+          # this server does not implement: 404, and no client could verify (2026-12-11).
+          oauth.compatibility_mode = "disabled";
         };
       };
       systemd.services.continuwuity = {
