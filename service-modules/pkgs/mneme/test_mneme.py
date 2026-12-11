@@ -947,6 +947,16 @@ def test_a_failed_voice_turn_speaks_german_not_the_error_text() -> None:
     assert "upstream" not in spoken and "llama" not in spoken
 
 
+def test_a_handed_over_task_carries_todays_date() -> None:
+    import datetime as dt
+    assert toolsmod._today(dt.datetime(2026, 12, 11, 13, 0)) == "Freitag, 2026-12-11 (Europe/Berlin)"
+    fake = _FakeHermes()
+    tools = Toolbox(None, hermes_url="http://x", hermes_key="k", session_factory=lambda: fake)
+    asyncio.run(tools.call("hand_to_hermes", {"task": "Ausgaben diese Woche"}))
+    _, body, _ = fake.posts[-1]
+    assert "Today is " in body["prompt"] and "Ausgaben diese Woche" in body["prompt"], body
+
+
 def main() -> int:
     failures = 0
     for name, fn in sorted(globals().items()):

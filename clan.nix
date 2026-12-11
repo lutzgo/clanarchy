@@ -1095,6 +1095,8 @@
             homeserver = "https://matrix.goclan.org";
             userId = "@hermes:matrix.goclan.org";
             allowedUsers = ["@lgo:matrix.goclan.org"];
+            # lgo's DM with @hermes.
+            homeRoom = "!e3NFW9PWsdFqqYQypSK53njuPidLXUfSuhM5VRd5WgE";
           };
           media.jellyfinUrl = "https://jellyfin.goclan.org";
           media.immichUrl = "https://photos.goclan.org";
