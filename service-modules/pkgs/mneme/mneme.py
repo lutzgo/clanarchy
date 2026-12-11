@@ -615,6 +615,9 @@ class Mneme:
                 host_header=cfg.finance_host_header,
                 session_factory=lambda: self.session,
             )
+        # Voice: the house's own tools plus the calendar (the household decided calendar and tasks
+        # act directly). Mail and finances stay with Hermes, reached through hand_to_hermes.
+        self.voice_tools = mcp_endpoint.Combined(self.tools, self.calendar)
         # Hermes is the MCP client; it must not hand tasks to itself.
         self.mcp_tools = mcp_endpoint.Combined(
             self.tools, self.mail, self.calendar, self.finance, exclude=("hand_to_hermes",))
@@ -704,7 +707,7 @@ class Mneme:
         ollama_messages = body.get("messages") or []
         context = self.context_for(ollama_messages)
         payload = ollama_to_openai(
-            body, self.cfg.model, context, self.tools.schemas()
+            body, self.cfg.model, context, self.voice_tools.schemas()
         )
 
         # Provenance for anything the model writes to memory this turn: the
@@ -749,8 +752,8 @@ class Mneme:
                 await response.write_eof()
                 return response
 
-            mine = [c for c in calls if self.tools.owns(c["name"])]
-            theirs = [c for c in calls if not self.tools.owns(c["name"])]
+            mine = [c for c in calls if self.voice_tools.owns(c["name"])]
+            theirs = [c for c in calls if not self.voice_tools.owns(c["name"])]
 
             # HA's tools win a mixed round. Executing ours as well would strand
             # their results: HA replies with its own tool result and no memory
@@ -814,7 +817,7 @@ class Mneme:
                 }
             )
             for c in mine:
-                result = await self.tools.call(
+                result = await self.voice_tools.call(
                     c["name"], _args_obj(c["arguments"], c["name"]), source=source
                 )
                 _LOG.info("tool %s -> %d chars", c["name"], len(result))
@@ -1032,7 +1035,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--mail-sender-name", default="")
     parser.add_argument("--hermes-url", default="", help="Hermes API base for the hand_to_hermes tool. Empty: none.")
     parser.add_argument("--hermes-key-file", default="")
-    parser.add_argument("--calendar-url", default="", help="CalDAV URL for the MCP-only calendar tools. Empty: none.")
+    parser.add_argument("--calendar-url", default="", help="CalDAV URL for the calendar and task tools (voice and MCP). Empty: none.")
     parser.add_argument("--calendar-user", default="")
     parser.add_argument("--calendar-password-file", default="")
     parser.add_argument("--calendar-host-header", default="", help="Host header to send (server reached by address).")
