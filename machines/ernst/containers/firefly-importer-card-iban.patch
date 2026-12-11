@@ -1,0 +1,24 @@
+--- a/app/Services/EnableBanking/Model/Transaction.php
++++ b/app/Services/EnableBanking/Model/Transaction.php
+@@ -96,6 +96,10 @@
+         $transaction->creditorIban          = '';
+         if (array_key_exists('creditor_account', $array) && is_array($array['creditor_account']) && array_key_exists('iban', $array['creditor_account'])) {
+             $transaction->creditorIban = $array['creditor_account']['iban'] ?? '';
++            // DKB books all card payments against one clearing IBAN; it identifies no payee.
++            if ('DE96120300009005290904' === $transaction->creditorIban) {
++                $transaction->creditorIban = '';
++            }
+         }
+         // creditor bban
+         $transaction->creditorBban          = '';
+@@ -123,6 +127,10 @@
+         $transaction->debtorIban            = '';
+         if (array_key_exists('debtor_account', $array) && is_array($array['debtor_account']) && array_key_exists('iban', $array['debtor_account'])) {
+             $transaction->debtorIban = $array['debtor_account']['iban'] ?? '';
++            // DKB books all card payments against one clearing IBAN; it identifies no payee.
++            if ('DE96120300009005290904' === $transaction->debtorIban) {
++                $transaction->debtorIban = '';
++            }
+         }
+         // debtor bban
+         $transaction->debtorBban            = '';
