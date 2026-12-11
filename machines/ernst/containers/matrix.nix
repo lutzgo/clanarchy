@@ -1,5 +1,6 @@
-# Matrix homeserver (continuwuity) for the household and the Hermes agent. No federation:
-# accounts exist only here. Reached through Traefik at matrix.goclan.org (an API-token host).
+# Matrix homeserver (continuwuity) for the household and the Hermes agent. Federated: other servers
+# reach only /_matrix/federation, /_matrix/key and /.well-known/matrix/server from the internet;
+# clients log in on the LAN only. Reached through Traefik at matrix.goclan.org (an API-token host).
 # On first start `matrix-accounts` creates @lgo (the first account becomes server admin)
 # and then the agent's @hermes; further accounts register with the registration token.
 {
@@ -114,8 +115,17 @@ in {
           server_name = serverName;
           address = ["0.0.0.0"];
           port = [port];
-          allow_federation = false;
+          allow_federation = true;
+          # Keys are fetched from each server directly, so no notary learns who we talk to.
           trusted_servers = [];
+          # Federation on :443 through Traefik's `wan` entrypoint; no :8448.
+          well_known.server = "${serverName}:443";
+          # Nothing about our users to strangers: no profile lookups from other servers, no
+          # unauthenticated profile reads, no device names, no public room directory.
+          allow_inbound_profile_lookup_federation_requests = false;
+          require_auth_for_profile_requests = true;
+          allow_device_name_federation = false;
+          allow_public_room_directory_over_federation = false;
           allow_announcements_check = false;
           allow_registration = true;
           registration_token_file = "/run/continuwuity/registration-token";
