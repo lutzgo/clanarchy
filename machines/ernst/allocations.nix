@@ -555,6 +555,11 @@
       gid = 3049;
       where = "containers/firefly.nix";
     };
+    mautrix-signal = {
+      uid = 3050;
+      gid = 3050;
+      where = "containers/matrix.nix";
+    };
 
     # Upstream-static, recorded so they are never renumbered into the block.
     # (`hass` = 286 was here until Home Assistant left the nspawn tier; the
