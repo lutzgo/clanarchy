@@ -23,7 +23,128 @@
   keyGen = config.clan.core.vars.generators.firefly-app-key;
   impGen = config.clan.core.vars.generators.firefly-importer;
   restart = ["firefly-secrets.service" "container@firefly.service"];
+
+  # Bank consents (PSD2) end after 90 days. The check asks Enable Banking for each saved import's
+  # session and reminds over ntfy; a renewed configuration dropped into inboxDir replaces the old one.
+  autoDirHost = "${importerState}/auto";
+  inboxDir = "${importerState}/inbox";
+  owners = {
+    dkb = "Lutz";
+    sgo = "Sarinah";
+  };
+  ntfy = config.clanarchy.zfs.ntfy;
+  ntfyEnv = ''
+    NTFY_SPLIT=${ntfy.splitScript}
+    NTFY_URL_FILE=${config.clan.core.vars.generators.zfs-ntfy.files."url".path}
+    NTFY_TOKEN_FILE=${lib.optionalString ntfy.auth.enable config.clan.core.vars.generators.zfs-ntfy-token.files."token".path}
+    notify() {
+      local title=$1 msg=$2 split base topic auth=()
+      [ -r "$NTFY_URL_FILE" ] || { echo "(no ntfy) $title: $msg"; return 0; }
+      split=$("$NTFY_SPLIT" "$NTFY_URL_FILE") || { echo "(ntfy url unusable) $title"; return 0; }
+      base=''${split% *}; topic=''${split#* }
+      [ -n "$NTFY_TOKEN_FILE" ] && [ -r "$NTFY_TOKEN_FILE" ] && auth=(-H "Authorization: Bearer $(tr -d '[:space:]' < "$NTFY_TOKEN_FILE")")
+      curl -fsS -m 15 --retry 3 --retry-all-errors --retry-delay 5 "''${auth[@]}" -H "Title: $title" -H "Tags: bank" \
+        --data-binary "$msg" "$base/$topic" > /dev/null || echo "ntfy publish failed: $title"
+    }
+    owner() {
+      case "$(basename "$1" .json)" in
+        ${lib.concatStrings (lib.mapAttrsToList (k: v: "${k}) echo ${lib.escapeShellArg v} ;; ") owners)}
+        *) basename "$1" .json ;;
+      esac
+    }
+  '';
+  renewSteps = owner: ''
+    1. finance-import.goclan.org → Start over → Enable Banking → DKB; ${owner} meldet sich bei DKB an.
+    2. Bisherige Konten wählen (kein neues Konto, kein Saldo) bis „Submit the data“ – dort NICHT „Start job“.
+    3. „Download configuration file“, dann: scp <Datei> root@ernst:${inboxDir}/'';
 in {
+  systemd.tmpfiles.rules = ["d ${inboxDir} 0700 root root -"];
+
+  systemd.services.firefly-consent-check = {
+    description = "Remind before the bank consents of the Firefly import expire";
+    after = ["network-online.target"];
+    wants = ["network-online.target"];
+    path = [pkgs.openssl pkgs.jq pkgs.curl pkgs.coreutils];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      set -euo pipefail
+      ${ntfyEnv}
+      shopt -s nullglob
+      t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+      umask 077
+      app=$(cat ${impGen.files."eb-app-id".path})
+      { echo "-----BEGIN PRIVATE KEY-----"; fold -w64 ${impGen.files."eb-key".path}; echo; echo "-----END PRIVATE KEY-----"; } > "$t/key.pem"
+      b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+      now=$(date +%s)
+      head=$(printf '{"typ":"JWT","alg":"RS256","kid":"%s"}' "$app" | b64url)
+      body=$(printf '{"iss":"enablebanking.com","aud":"api.enablebanking.com","iat":%d,"exp":%d}' "$now" $((now + 3600)) | b64url)
+      jwt="$head.$body.$(printf '%s.%s' "$head" "$body" | openssl dgst -sha256 -sign "$t/key.pem" -binary | b64url)"
+      for f in ${autoDirHost}/*.json; do
+        who=$(owner "$f")
+        sid=$(jq -r '.enable_banking_sessions[0] // empty' "$f")
+        session=$(curl -fsS -m 30 -H "Authorization: Bearer $jwt" "https://api.enablebanking.com/sessions/$sid" || echo '{}')
+        status=$(jq -r '.status // "UNKNOWN"' <<< "$session")
+        until=$(jq -r '.access.valid_until // empty' <<< "$session")
+        days=-1
+        [ -n "$until" ] && days=$(( ($(date -d "$until" +%s) - now) / 86400 ))
+        echo "$who: $status, valid until ''${until:-?}, $days days"
+        steps="${renewSteps "$who"}"
+        if [ "$status" != AUTHORIZED ] || [ "$days" -lt 1 ]; then
+          notify "DKB-Zugang $who abgelaufen" "Der Bankimport für $who läuft nicht mehr ($status). Erneuern:
+      $steps"
+        else
+          case "$days" in 14 | 7 | 3 | 1)
+            notify "DKB-Zugang $who: noch $days Tage" "Läuft am $(date -d "$until" +%d.%m.%Y) ab. Erneuern:
+      $steps" ;;
+          esac
+        fi
+      done
+    '';
+  };
+  systemd.timers.firefly-consent-check = {
+    wantedBy = ["timers.target"];
+    timerConfig = {
+      OnCalendar = "*-*-* 09:00";
+      Persistent = true;
+    };
+  };
+
+  # A renewed configuration: its accounts map to the same Firefly accounts as one saved file, so that
+  # file takes over the new consent and mapping and keeps its own date range and duplicate settings.
+  systemd.paths.firefly-consent-inbox = {
+    wantedBy = ["paths.target"];
+    pathConfig.DirectoryNotEmpty = inboxDir;
+  };
+  systemd.services.firefly-consent-inbox = {
+    description = "Take a renewed bank consent into the Firefly auto-import";
+    path = [pkgs.jq pkgs.curl pkgs.coreutils];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      set -euo pipefail
+      ${ntfyEnv}
+      shopt -s nullglob
+      for new in ${inboxDir}/*; do
+        target=""
+        if jq -e '.enable_banking_sessions | length > 0' "$new" > /dev/null 2>&1; then
+          for f in ${autoDirHost}/*.json; do
+            if jq -e --slurpfile n "$new" '[.accounts[]] as $old | ($old - [$n[0].accounts[]] | length) < ($old | length)' "$f" > /dev/null; then
+              target=$f
+            fi
+          done
+        fi
+        if [ -z "$target" ]; then
+          notify "DKB-Erneuerung nicht übernommen" "$(basename "$new") passt zu keinem gespeicherten Import (keine Enable-Banking-Sitzung oder andere Firefly-Konten)."
+          rm -f "$new"; continue
+        fi
+        jq --slurpfile n "$new" '.accounts = $n[0].accounts | . + ($n[0] | with_entries(select(.key | startswith("enable_banking_"))))' \
+          "$target" > "$target.new"
+        install -m 0600 -o ${toString importerUid} -g ${toString importerUid} "$target.new" "$target"
+        rm -f "$target.new" "$new"
+        notify "DKB-Zugang $(owner "$target") erneuert" "Der tägliche Import nutzt ab morgen 06:30 die neue Freigabe."
+      done
+    '';
+  };
+
   # Generated once; changing it makes the stored data undecryptable.
   clan.core.vars.generators.firefly-app-key = {
     files."app-key" = {
@@ -194,12 +315,28 @@ in {
           Group = "firefly-iii-data-importer";
           WorkingDirectory = config.services.firefly-iii-data-importer.package;
         };
+        # The importer exits 1 whenever any line was refused, and it refuses every transaction it
+        # already has (a115) and DKB's zero-amount statement notices. Success = every file converted
+        # and every reported error one of those two.
+        path = [pkgs.gnugrep pkgs.gawk pkgs.findutils];
         script = ''
-          if [ -z "$(find ${importDir} -maxdepth 1 -name '*.json' -print -quit)" ]; then
+          files=$(find ${importDir} -maxdepth 1 -name '*.json' | wc -l)
+          if [ "$files" -eq 0 ]; then
             echo "no saved import configuration in ${importDir}"
             exit 0
           fi
-          exec ${config.services.firefly-iii-data-importer.package}/artisan importer:auto-import ${importDir}
+          rc=0
+          out=$(${config.services.firefly-iii-data-importer.package}/artisan importer:auto-import ${importDir} 2>&1) || rc=$?
+          printf '%s\n' "$out" | grep -v 'production.DEBUG' || true
+          [ "$rc" -eq 0 ] && exit 0
+          converted=$(printf '%s\n' "$out" | grep -c '^Done converting from file' || true)
+          reported=$(printf '%s\n' "$out" | awk '/Array contains [0-9]+ error/ {n += $(NF-1)} END {print n + 0}')
+          known=$(printf '%s\n' "$out" | grep -cE '^Import index [0-9]+: \[a115\]: There is already a transaction' || true)
+          conv=$(printf '%s\n' "$out" | grep -cE '^Conversion index \(error\)' || true)
+          notices=$(printf '%s\n' "$out" | grep -cE '^Conversion index \(error\) .*(Pflichtinformation|Entgeltinformation)' || true)
+          echo "files $files/$converted converted; import errors $reported, already booked $known; conversion errors $conv, statement notices $notices"
+          [ "$converted" -eq "$files" ] && [ "$reported" -eq "$known" ] && [ "$conv" -eq "$notices" ] && exit 0
+          exit "$rc"
         '';
       };
       systemd.timers.firefly-importer-auto = {
