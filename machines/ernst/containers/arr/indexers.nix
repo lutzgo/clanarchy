@@ -563,6 +563,13 @@ in {
       # tmpfiles on every deploy.
       StateDirectoryMode = "0700";
 
+      # It leaks (211 GB on 2026-12-11 before the host OOM-killed it). Normal use is a few hundred MB;
+      # past the cap systemd kills it alone and restarts it.
+      MemoryHigh = "3G";
+      MemoryMax = "4G";
+      Restart = lib.mkForce "always";
+      RestartSec = 10;
+
       # Restoring what DynamicUser=true had been implying.
       NoNewPrivileges = true;
       PrivateTmp = true;
