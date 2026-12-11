@@ -1,0 +1,19 @@
+--- a/app/Services/EnableBanking/Conversion/Routine/GenerateTransactions.php
++++ b/app/Services/EnableBanking/Conversion/Routine/GenerateTransactions.php
+@@ -82,7 +82,15 @@
+ 
+             foreach ($entries as $index => $entry) {
+                 Log::debug(sprintf('[%s] [%d/%d] Parsing transaction', config('importer.version'), $index + 1, $total));
+-                $return[] = $this->generateTransaction($accountUid, $entry);
++                $generated = $this->generateTransaction($accountUid, $entry);
++                // Incoming transfer from another own account: that account's import books it as an outgoing
++                // transfer, so this side would count it twice.
++                if ('transfer' === $generated['transactions'][0]['type'] && 1 === bccomp($entry->transactionAmount, '0')) {
++                    Log::debug(sprintf('Skip incoming transfer "%s": booked from the sending account.', $entry->getTransactionId()));
++
++                    continue;
++                }
++                $return[] = $generated;
+                 Log::debug(sprintf('[%s] [%d/%d] Done parsing transaction.', config('importer.version'), $index + 1, $total));
+             }
+         }
