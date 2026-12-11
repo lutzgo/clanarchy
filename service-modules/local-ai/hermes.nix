@@ -87,6 +87,12 @@
         default = [];
         description = "Matrix accounts the agent answers. Everyone else is ignored.";
       };
+      homeRoom = lib.mkOption {
+        type = lib.types.str;
+        default = "";
+        example = "!abc:matrix.goclan.org";
+        description = "Room scheduled jobs and voice handoffs deliver to. Element swallows /sethome, so it is set here.";
+      };
     };
     homeAssistant = {
       url = lib.mkOption {
@@ -331,6 +337,7 @@
                     MATRIX_HOMESERVER = settings.matrix.homeserver;
                     MATRIX_USER_ID = settings.matrix.userId;
                     MATRIX_ALLOWED_USERS = lib.concatStringsSep "," settings.matrix.allowedUsers;
+                    MATRIX_HOME_ROOM = settings.matrix.homeRoom;
                     MATRIX_E2EE_MODE = "optional";
                     # One stable device; on first start Hermes creates cross-signing keys, signs it
                     # and writes the recovery key here once (0600, never overwritten).

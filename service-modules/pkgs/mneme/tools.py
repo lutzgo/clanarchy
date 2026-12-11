@@ -457,7 +457,7 @@ class Toolbox:
             "schedule": due,
             "deliver": "matrix",
             "prompt": "A household member asked this by voice through Home Assistant. Do it, "
-                      f"then reply with the result in a few sentences.\n\nTask: {task}",
+                      f"then reply with the result in a few sentences.\nToday is {_today()}.\n\nTask: {task}",
         }
         session = self._session_factory()
         async with session.post(
@@ -698,6 +698,16 @@ def page_of(content: str, part: int) -> tuple[str, int, int] | None:
         return None
     start = (part - 1) * DOC_PAGE_CHARS
     return content[start : start + DOC_PAGE_CHARS], part, total
+
+
+_WEEKDAYS = ("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+
+
+def _today(now: _dt.datetime | None = None) -> str:
+    """'Freitag, 2026-12-11 (Europe/Berlin)': a handed-over task has no other clock."""
+    from zoneinfo import ZoneInfo
+    now = now or _dt.datetime.now(ZoneInfo("Europe/Berlin"))
+    return f"{_WEEKDAYS[now.weekday()]}, {now.date().isoformat()} (Europe/Berlin)"
 
 
 def _clip(text: str, limit: int = MAX_RESULT_CHARS) -> str:
