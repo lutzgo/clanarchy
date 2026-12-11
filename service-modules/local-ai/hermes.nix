@@ -378,8 +378,22 @@
                     deny = settings.denyCommands;
                   };
                   skills.write_approval = true;
-                  # Directory plugins are opt-in.
-                  plugins.enabled = lib.optional hass "homeassistant";
+                  # Directory plugins are opt-in; no update checks against Nous's catalog.
+                  plugins = {
+                    enabled = lib.optional hass "homeassistant";
+                    auto_update_check_hours = 0;
+                  };
+                  # Nothing leaves the house: no anonymous Nous identity, no hosted connectors (the
+                  # model asked those for "Google calendar" instead of using the house's own tools),
+                  # no catalog fetches.
+                  nous.guest = false;
+                  model_catalog.enabled = false;
+                  tools = {
+                    connectors.enabled = false;
+                    # Every tool in the prompt: behind tool_search the model searched by vendor
+                    # name and missed mcp__house__calendar_events.
+                    tool_search.enabled = "off";
+                  };
                 };
               };
             };

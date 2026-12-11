@@ -900,6 +900,29 @@ def test_finance_errors_are_tool_answers_and_absent_without_token() -> None:
     assert "bad date" in out, out
 
 
+def test_voice_gets_the_calendar_and_the_handoff_but_never_mail_or_finances() -> None:
+    import os
+    import tempfile
+    d = tempfile.mkdtemp()
+    for n in ("mail", "cal", "fin", "hermes"):
+        with open(os.path.join(d, n), "w") as f:
+            f.write("secret")
+    soul = os.path.join(os.path.dirname(os.path.abspath(__file__)), "soul")
+    cfg = mneme.parse_args([
+        "--model", "m", "--soul-dir", soul, "--mcp",
+        "--mail-host", "fdca::2", "--mail-user", "u", "--mail-password-file", os.path.join(d, "mail"),
+        "--calendar-url", "http://cal/", "--calendar-user", "u", "--calendar-password-file", os.path.join(d, "cal"),
+        "--finance-url", "http://ff", "--finance-token-file", os.path.join(d, "fin"),
+        "--hermes-url", "http://hermes", "--hermes-key-file", os.path.join(d, "hermes"),
+    ])
+    m = mneme.Mneme(cfg)
+    voice = {t["function"]["name"] for t in m.voice_tools.schemas()}
+    mcp = {t["function"]["name"] for t in m.mcp_tools.schemas()}
+    assert {"calendar_events", "calendar_add_event", "todo_list", "todo_add", "hand_to_hermes"} <= voice, voice
+    assert not any(n.startswith(("mail_", "finance_")) for n in voice), voice
+    assert "hand_to_hermes" not in mcp and {"finance_accounts", "calendar_events"} <= mcp, mcp
+
+
 def main() -> int:
     failures = 0
     for name, fn in sorted(globals().items()):

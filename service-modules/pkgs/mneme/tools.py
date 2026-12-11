@@ -231,8 +231,10 @@ class Toolbox:
                     "hand_to_hermes",
                     "Hand a longer task to Hermes, the household's chat agent. It works on it in "
                     "the background and answers in the household's Matrix chat; you get no result "
-                    "back. Use it for tasks with several steps or a written result (mail, planning, "
-                    "research, summaries), never for controlling the house.",
+                    "back. Use it for anything about mail or the household finances (balances, "
+                    "spending, bookings), and for tasks with several steps or a written result "
+                    "(planning, research, summaries). Never for controlling the house or for the "
+                    "calendar and task list, which you can read and change yourself.",
                     {
                         "task": {
                             "type": "string",
