@@ -457,6 +457,9 @@ def _ollama_chunk(model: str, message: dict[str, Any], done: bool, reason: str |
     return (json.dumps(payload) + "\n").encode("utf-8")
 
 
+SPOKEN_ERROR = "Das Sprachmodell ist gerade nicht erreichbar. Versuch es bitte gleich noch einmal."
+
+
 class _ToolCallAccumulator:
     """Reassemble OpenAI's streamed tool calls.
 
@@ -741,10 +744,12 @@ class Mneme:
             calls, finish, error = await self._pump(payload, response)
 
             if error:
+                # Spoken by the speaker: the detail is in the log, not in the room.
+                _LOG.warning("voice turn failed: %s", error)
                 await response.write(
                     _ollama_chunk(
                         self.cfg.model,
-                        {"role": "assistant", "content": f"[mneme] {error}"},
+                        {"role": "assistant", "content": SPOKEN_ERROR},
                         done=True,
                         reason="error",
                     )

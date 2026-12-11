@@ -790,7 +790,7 @@
           # -7.4% decode for a model two generations newer that also has a
           # vision tower.  It is still an MoE with ~3B active, which is why the
           # speed holds — the dense 27B sibling would have cost roughly 3x.
-          model = "qwen3.6-35b-a3b";
+          model = "qwen3.6-35b-a3b-64k";
 
           exposeOn = [
             # ai3, one /64 beyond karakeep's.  The hub's conversation agent.
@@ -1118,7 +1118,7 @@
               id = "ernst";
               label = "llama.cpp (ernst, 32768)";
               port = 11435; # the tunnel's local end
-              models = ["qwen3.6-35b-a3b" "qwen3-coder-30b"];
+              models = ["qwen3.6-35b-a3b-64k" "qwen3-coder-30b"];
             }
             {
               id = "local";
@@ -1128,7 +1128,7 @@
             }
           ];
 
-          defaultModel = "ernst/qwen3.6-35b-a3b";
+          defaultModel = "ernst/qwen3.6-35b-a3b-64k";
 
           # miralda keeps its own ollama (above) AND now reaches ernst, which
           # is why the two ports differ: 11434 is already taken locally, so the
@@ -1156,11 +1156,11 @@
               id = "ernst";
               label = "llama.cpp (ernst, 32768)";
               port = 11435;
-              models = ["qwen3.6-35b-a3b" "qwen3-coder-30b"];
+              models = ["qwen3.6-35b-a3b-64k" "qwen3-coder-30b"];
             }
           ];
 
-          defaultModel = "ernst/qwen3.6-35b-a3b";
+          defaultModel = "ernst/qwen3.6-35b-a3b-64k";
           tunnel.enable = true;
 
           # ernst serves this model at 32768 (roles.models above), so the

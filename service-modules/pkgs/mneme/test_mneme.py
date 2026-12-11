@@ -923,6 +923,30 @@ def test_voice_gets_the_calendar_and_the_handoff_but_never_mail_or_finances() ->
     assert "hand_to_hermes" not in mcp and {"finance_accounts", "calendar_events"} <= mcp, mcp
 
 
+def test_a_failed_voice_turn_speaks_german_not_the_error_text() -> None:
+    import os
+    from aiohttp import web
+    from aiohttp.test_utils import TestClient, TestServer
+
+    async def failing(request):
+        return web.json_response({"src": "llama-swap", "error": {"message": "upstream command exited prematurely"}}, status=500)
+
+    async def run():
+        upstream = web.Application()
+        upstream.router.add_post("/v1/chat/completions", failing)
+        async with TestServer(upstream) as up:
+            soul = os.path.join(os.path.dirname(os.path.abspath(__file__)), "soul")
+            cfg = mneme.parse_args(["--model", "m", "--soul-dir", soul, "--upstream", str(up.make_url("/v1"))])
+            async with TestClient(TestServer(mneme.build_app(cfg))) as client:
+                resp = await client.post("/api/chat", json={"model": "m", "messages": [{"role": "user", "content": "Hallo"}]})
+                lines = [json.loads(l) for l in (await resp.text()).splitlines() if l.strip()]
+        return "".join((l.get("message") or {}).get("content", "") for l in lines)
+
+    spoken = asyncio.run(run())
+    assert spoken == mneme.SPOKEN_ERROR, spoken
+    assert "upstream" not in spoken and "llama" not in spoken
+
+
 def main() -> int:
     failures = 0
     for name, fn in sorted(globals().items()):

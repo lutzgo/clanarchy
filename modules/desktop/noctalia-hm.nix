@@ -59,7 +59,7 @@
   #     tunnel to ernst's llama.cpp — and its model, read back from config.json;
   #   - a user ON the machine running llama-swap (go on ernst): straight to
   #     llama-swap's loopback port. The model is the fleet's default
-  #     (clan.nix, roles.opencode defaultModel "ernst/qwen3.6-35b-a3b").
+  #     (clan.nix, roles.opencode defaultModel "ernst/qwen3.6-35b-a3b-64k").
   #   - anyone else: no Mimir. birte could only reach ernst
   #     through the opencode role's tunnel, which brings its own key — a
   #     `clan vars generate` — and the OpenCode CLI with it.
@@ -81,7 +81,7 @@
     }
     else {
       endpoint = "http://127.0.0.1:${toString osConfig.services.llama-swap.port}/v1";
-      model = "qwen3.6-35b-a3b";
+      model = "qwen3.6-35b-a3b-64k";
     };
   # Bar instances in the AI capsule (g3), OpenCode then Mimir.
   aiWidgets = lib.optional hasOpencode "opencode" ++ lib.optional hasMimir "mimir";

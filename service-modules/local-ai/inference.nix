@@ -157,12 +157,18 @@
       # reserve). Without it llama-server sat 5 min in the health check per request, thrashing the GPU
       # under Kodi, and every client retry started another one (2026-12-10: 53 times in one evening).
       vramGuard = pkgs.writeShellScript "llama-vram-guard" ''
+        # Waits up to 30 s: on a swap the previous model's memory is released a moment after its
+        # process is stopped, and refusing in that gap failed a voice request (2026-12-11).
         need=$1; shift
         for d in /sys/class/drm/card*/device; do
           [ -r "$d/mem_info_vram_total" ] || continue
           total=$(( $(cat "$d/mem_info_vram_total") / 1048576 ))
           [ "$total" -eq ${toString (settings.vram.totalMiB or 0)} ] || continue
-          free=$(( total - $(cat "$d/mem_info_vram_used") / 1048576 ))
+          for _ in $(seq 60); do
+            free=$(( total - $(cat "$d/mem_info_vram_used") / 1048576 ))
+            [ "$free" -ge "$need" ] && break
+            sleep 0.5
+          done
           if [ "$free" -lt "$need" ]; then
             echo "llama-vram-guard: $free MiB VRAM free, $need needed; not loading" >&2
             exit 1
