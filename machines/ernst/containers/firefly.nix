@@ -151,8 +151,9 @@ in {
         enable = true;
         # DKB books every card payment against one clearing IBAN, and Firefly matches payees by IBAN
         # first: all merchants collapsed into the first one created. Dropped, the merchant name decides.
+        # A transfer between two imported own accounts arrives from both; only the sender books it.
         package = pkgs.firefly-iii-data-importer.overrideAttrs (old: {
-          patches = (old.patches or []) ++ [./firefly-importer-card-iban.patch];
+          patches = (old.patches or []) ++ [./firefly-importer-card-iban.patch ./firefly-importer-own-transfers.patch];
         });
         enableNginx = true;
         virtualHost = importHost;
