@@ -81,6 +81,7 @@ nav:
     - Ripping discs: guides/disc-ripping.md
     - Navidrome clients: guides/navidrome-clients.md
     - The document store: guides/document-store.md
+    - Household finances: guides/finance.md
     - Video courses in Jellyfin: guides/courses.md
   - Machines:
     - HTPC / Plasma Bigscreen: guides/htpc-bigscreen.md
