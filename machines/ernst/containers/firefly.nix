@@ -149,6 +149,11 @@ in {
 
       services.firefly-iii-data-importer = {
         enable = true;
+        # DKB books every card payment against one clearing IBAN, and Firefly matches payees by IBAN
+        # first: all merchants collapsed into the first one created. Dropped, the merchant name decides.
+        package = pkgs.firefly-iii-data-importer.overrideAttrs (old: {
+          patches = (old.patches or []) ++ [./firefly-importer-card-iban.patch];
+        });
         enableNginx = true;
         virtualHost = importHost;
         settings = {
