@@ -331,7 +331,7 @@ in {
           [ "$rc" -eq 0 ] && exit 0
           converted=$(printf '%s\n' "$out" | grep -c '^Done converting from file' || true)
           reported=$(printf '%s\n' "$out" | awk '/Array contains [0-9]+ error/ {n += $(NF-1)} END {print n + 0}')
-          known=$(printf '%s\n' "$out" | grep -cE '^Import index [0-9]+: \[a115\]: There is already a transaction' || true)
+          known=$(printf '%s\n' "$out" | grep -cE '^Import index [0-9]+: \[a115\]: There is already a (\(deleted\) )?transaction' || true)
           conv=$(printf '%s\n' "$out" | grep -cE '^Conversion index \(error\)' || true)
           notices=$(printf '%s\n' "$out" | grep -cE '^Conversion index \(error\) .*(Pflichtinformation|Entgeltinformation)' || true)
           echo "files $files/$converted converted; import errors $reported, already booked $known; conversion errors $conv, statement notices $notices"
