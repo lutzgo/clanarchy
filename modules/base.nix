@@ -41,6 +41,8 @@
   clanarchy.users.admin.enable = lib.mkDefault true;
 
   boot.loader.systemd-boot.enable = true;
+  # /boot is 1 GiB; nearly every generation adds a ~70 MB initrd. Older ones stay in the profile.
+  boot.loader.systemd-boot.configurationLimit = 8;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.plymouth.enable = true;
   boot.kernelParams = ["quiet" "splash"];
