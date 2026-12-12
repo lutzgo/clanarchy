@@ -259,6 +259,10 @@
 
     # Ovumcy: Authelia with 2FA, Sarinah only (personalHosts); ledger row L27.
     "cycle"
+
+    # Matrix federation: server-to-server and key paths only (router `matrix-federation`); the
+    # client API stays on the LAN. Ledger row L28.
+    "matrix-federation"
   ];
 
   # ── THE LOGIN PATHS, PER SERVICE, AND WHAT THIS DOES NOT COVER ────────────
