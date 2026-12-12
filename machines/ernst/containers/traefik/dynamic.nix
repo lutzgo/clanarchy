@@ -804,18 +804,10 @@
       service = "cycle";
     };
 
-    # Matrix: no forward-auth, clients authenticate with access tokens. The client API is LAN only.
+    # Matrix: no forward-auth, clients authenticate with access tokens; also on the WAN (wan.nix).
     matrix = {
       rule = "Host(`matrix.${baseDomain}`)";
       entryPoints = ["websecure"];
-      service = "matrix";
-    };
-    # The server-to-server part, the only Matrix paths in `wanExposed`. Other servers sign every
-    # request with their server key; there is no login here.
-    matrix-federation = {
-      rule = "Host(`matrix.${baseDomain}`) && (PathPrefix(`/_matrix/federation/`) || PathPrefix(`/_matrix/key/`) || Path(`/.well-known/matrix/server`))";
-      entryPoints = ["websecure"];
-      priority = 500;
       service = "matrix";
     };
 
