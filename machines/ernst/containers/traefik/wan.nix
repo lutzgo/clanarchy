@@ -260,9 +260,10 @@
     # Ovumcy: Authelia with 2FA, Sarinah only (personalHosts); ledger row L27.
     "cycle"
 
-    # Matrix federation: server-to-server and key paths only (router `matrix-federation`); the
-    # client API stays on the LAN. Ledger row L28.
-    "matrix-federation"
+    # Matrix: Element X on the phone away from home, and federation. Continuwuity's own accounts are
+    # the boundary (generated passwords, token-only registration); see `wanLoginPaths.matrix`.
+    # Ledger row L28.
+    "matrix"
   ];
 
   # ── THE LOGIN PATHS, PER SERVICE, AND WHAT THIS DOES NOT COVER ────────────
@@ -395,6 +396,10 @@
     # neither is a distinct path.  There, MA's own per-username backoff and
     # CrowdSec are what limit guessing, not this matcher.
     mass = "(PathPrefix(`/auth/login`) || PathPrefix(`/setup`))";
+
+    # Matrix password login, registration (token-only) and password change, under every client
+    # API version prefix. Clients then carry an access token.
+    matrix = "PathRegexp(`^/_matrix/client/[^/]+/(login|register|account/password)`)";
 
     # ── MINIFLUX IS STILL ABSENT FROM THIS MAP, FOR A NEW REASON (M27) ─────
     #

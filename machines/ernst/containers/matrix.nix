@@ -1,6 +1,5 @@
-# Matrix homeserver (continuwuity) for the household and the Hermes agent. Federated: other servers
-# reach only /_matrix/federation, /_matrix/key and /.well-known/matrix/server from the internet;
-# clients log in on the LAN only. Reached through Traefik at matrix.goclan.org (an API-token host).
+# Matrix homeserver (continuwuity) for the household and the Hermes agent. Federated, and reached
+# from the LAN and the internet through Traefik at matrix.goclan.org (an API-token host; ledger L28).
 # On first start `matrix-accounts` creates @lgo (the first account becomes server admin)
 # and then the agent's @hermes; further accounts register with the registration token.
 {
@@ -151,13 +150,30 @@ in {
               "@lgo:${serverName}" = "admin";
             };
           };
-          # The bridge decrypts Signal on this server anyway; Matrix-side encryption would add keys
-          # to manage, not secrecy.
+          # Element X only creates encrypted DMs, and an unencrypting bridge refuses them. The bot
+          # logs in as an appservice user and cross-signs its own device, so clients trust it.
           encryption = {
-            allow = false;
-            default = false;
+            allow = true;
+            default = true;
+            self_sign = true;
+            pickle_key = "$ENCRYPTION_PICKLE_KEY";
           };
         };
+        # Encrypts the bot's crypto store; losing it means a new bot device. Kept with the state.
+        environmentFile = "/var/lib/mautrix-signal/pickle.env";
+      };
+      systemd.services.mautrix-signal-pickle = {
+        description = "Create the mautrix-signal pickle key once";
+        wantedBy = ["mautrix-signal.service"];
+        before = ["mautrix-signal.service"];
+        unitConfig.ConditionPathExists = "!/var/lib/mautrix-signal/pickle.env";
+        serviceConfig.Type = "oneshot";
+        script = ''
+          umask 077
+          printf 'ENCRYPTION_PICKLE_KEY=%s\n' "$(${pkgs.openssl}/bin/openssl rand -hex 32)" \
+            > /var/lib/mautrix-signal/pickle.env
+          chown mautrix-signal:mautrix-signal /var/lib/mautrix-signal/pickle.env
+        '';
       };
 
       services.matrix-continuwuity = {
