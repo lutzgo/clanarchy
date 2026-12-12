@@ -14,6 +14,11 @@
   uid = 3046;
   serverName = "matrix.goclan.org";
   stateRoot = "/srv/state/matrix";
+  # Signal bridge: a linked device of the person's Signal account; its chats become Matrix rooms.
+  # Registered once with `!admin appservices register` (continuwuity has no registration file).
+  signalUid = 3050;
+  signalState = "/srv/state/matrix-signal";
+  signalPort = 29328;
   secretsDir = "/run/matrix-secrets";
   gen = config.clan.core.vars.generators.matrix-accounts;
   restart = ["matrix-secrets.service" "container@matrix.service"];
@@ -74,6 +79,12 @@ in {
         group = uid;
         mode = "0700";
       }
+      {
+        path = signalState;
+        owner = signalUid;
+        group = signalUid;
+        mode = "0700";
+      }
     ];
     secrets."matrix.env" = {
       REGISTRATION_TOKEN = {
@@ -93,6 +104,10 @@ in {
       hostPath = stateRoot;
       isReadOnly = false;
     };
+    bindMounts."/var/lib/mautrix-signal" = {
+      hostPath = signalState;
+      isReadOnly = false;
+    };
     allowFrom = [
       {
         peer = traefikAddr;
@@ -108,6 +123,42 @@ in {
       time.timeZone = "Europe/Berlin";
       users.users.continuwuity.uid = uid;
       users.groups.continuwuity.gid = uid;
+      users.users.mautrix-signal.uid = signalUid;
+      users.groups.mautrix-signal.gid = signalUid;
+
+      services.mautrix-signal = {
+        enable = true;
+        # goolm (pure Go) instead of libolm, which nixpkgs marks insecure.
+        package = pkgs.mautrix-signal.override {withGoolm = true;};
+        registerToSynapse = false;
+        serviceDependencies = ["continuwuity.service"];
+        settings = {
+          homeserver = {
+            address = "http://127.0.0.1:${toString port}";
+            domain = serverName;
+          };
+          appservice = {
+            address = "http://127.0.0.1:${toString signalPort}";
+            hostname = "127.0.0.1";
+            port = signalPort;
+          };
+          bridge = {
+            # Household accounts may use it, lgo administers it; nobody relays through it.
+            relay.enabled = false;
+            permissions = {
+              "*" = "block";
+              ${serverName} = "user";
+              "@lgo:${serverName}" = "admin";
+            };
+          };
+          # The bridge decrypts Signal on this server anyway; Matrix-side encryption would add keys
+          # to manage, not secrecy.
+          encryption = {
+            allow = false;
+            default = false;
+          };
+        };
+      };
 
       services.matrix-continuwuity = {
         enable = true;
