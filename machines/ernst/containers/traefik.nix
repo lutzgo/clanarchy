@@ -821,6 +821,12 @@ in {
               port = immichBookPort;
             }
           ];
+          # Relative Location: an absolute one would carry nginx's own
+          # http://…:8100, which is not what the browser came in on.
+          locations."= /book".extraConfig = ''
+            absolute_redirect off;
+            return 301 /book/;
+          '';
           locations."/book/" = {
             alias = "${immichBook}/";
             tryFiles = "$uri $uri/ /book/index.html";
