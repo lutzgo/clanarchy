@@ -53,9 +53,15 @@
     targets.plymouth.enable = true;
   };
 
-  # Nobody runs rofi (Noctalia's launcher replaced it), but Stylix's rofi
-  # target still defines `programs.rofi.font`, which Home Manager renamed —
-  # one deprecation warning per user on every evaluation.  Off until rofi is
-  # used again.
-  home-manager.sharedModules = [{stylix.targets.rofi.enable = false;}];
+  # Nobody runs rofi (Noctalia's launcher replaced it) or river, but Stylix's
+  # targets still define options Home Manager renamed — `programs.rofi.font`,
+  # and `wayland.windowManager.river.settings` (now `river-classic`, Home
+  # Manager 2026-12) — one deprecation warning per user on every evaluation.
+  # Off until either is used again.
+  home-manager.sharedModules = [
+    {
+      stylix.targets.rofi.enable = false;
+      stylix.targets.river.enable = false;
+    }
+  ];
 }
