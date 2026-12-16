@@ -604,8 +604,9 @@
     # Immich Book (pkgs/immich-book.nix) under the photos host, so it is
     # same-origin with Immich's API.  LAN only: not in `wanExposed`, so off
     # the LAN /book/ falls through to Immich.  The priority beats `immich`.
+    # Bare `/book` must match too, or Immich answers it with a 404 page.
     immich-book = {
-      rule = "Host(`photos.${baseDomain}`) && PathPrefix(`/book/`)";
+      rule = "Host(`photos.${baseDomain}`) && (Path(`/book`) || PathPrefix(`/book/`))";
       entryPoints = ["websecure"];
       priority = 500;
       service = "immich-book";
