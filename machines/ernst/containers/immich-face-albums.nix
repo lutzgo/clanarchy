@@ -23,6 +23,14 @@
   # { name; album; faces = [ … ]; extraArgs = [ ]; } — faces are OR-ed;
   # extraArgs takes the CLI's flags, e.g. "--require-all-faces".
   faceAlbums = [
+    {
+      name = "gofamily"; # album "GoFamily", owned by lgo
+      album = "8f68a948-4343-4e09-8938-ec960ab3a6f9";
+      faces = [
+        "2c584684-10e4-4994-a5a5-56391a6f4853" # Lutz
+        "4e895e15-aa5a-4bb0-9367-be8a826ba7af" # Sarinah
+      ];
+    }
   ];
 
   pkg = pkgs.callPackage ./pkgs/immich-face-to-album.nix {};
