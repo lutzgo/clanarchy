@@ -560,6 +560,11 @@
       gid = 3050;
       where = "containers/matrix.nix";
     };
+    mautrix-gmessages = {
+      uid = 3051;
+      gid = 3051;
+      where = "containers/matrix.nix";
+    };
 
     # Upstream-static, recorded so they are never renumbered into the block.
     # (`hass` = 286 was here until Home Assistant left the nspawn tier; the
