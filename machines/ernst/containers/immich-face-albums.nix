@@ -29,6 +29,7 @@
       faces = [
         "2c584684-10e4-4994-a5a5-56391a6f4853" # Lutz
         "4e895e15-aa5a-4bb0-9367-be8a826ba7af" # Sarinah
+        "73c1becd-b284-4a47-b39f-fd12aa87f4f0" # Max
       ];
     }
   ];
