@@ -254,6 +254,39 @@
   officeUrl = "https://office.${baseDomain}";
   collaboraAddr = "10.0.90.38";
 
+  # ── Local AI for the Assistant (integration_openai) ──────────────────────
+  #
+  # llama-swap on the host, reached over dav0's host end (`exposeOn` entry `nextcloud` in
+  # clan.nix). No API key: the listener's only permitted peer is this container.
+  #
+  # THE MODEL NAMES ARE THE ONES ALREADY IN USE, ON PURPOSE. The GPU group is exclusive and the
+  # card is shared with the TV, so naming any other text model would evict Hermes's and
+  # Karakeep's model on every summary. `qwen3.6-35b-a3b-64k` is roles.agent's model in clan.nix;
+  # `whisper` is roles.speech's, outside the GPU group. Change them only together with those.
+  #
+  # Declared whole on every provisioning run: an edit in Administration → Artificial
+  # intelligence is put back on the next deploy, which is the point.
+  aiServices = builtins.toJSON [
+    {
+      id = "s1";
+      name = "ernst (local)";
+      url = "http://[fdca:fe99::1]:11434/v1";
+      api_key = "";
+      # A cold model swap takes ~15 s and a long summary several minutes.
+      request_timeout = 600;
+      chat_endpoint_enabled = true;
+      text_enabled = true;
+      translation_enabled = true;
+      stt_enabled = true;
+      image_enabled = false; # ComfyUI does not speak the OpenAI images API
+      tts_enabled = false;
+      text_models = ["qwen3.6-35b-a3b-64k"];
+      stt_models = ["whisper"];
+      # The model has a vision tower (mmproj), so "describe this image" works too.
+      multimodal_image_enabled = true;
+    }
+  ];
+
   # The mail server (M31).  Reached BY NAME and not by address, because the
   # certificate is issued for `mail.goclan.org` and Technitium resolves it to
   # 10.0.90.31 from inside this container (verified) — pointed at the bare
@@ -736,6 +769,7 @@ in {
             files_automatedtagging # Flow rules that tag files on upload
             richdocuments # Nextcloud Office, editing in containers/collabora.nix
             whiteboard # Excalidraw boards as files; live collaboration via the server below
+            integration_openai # the AI provider: llama-swap on ernst, see `aiServices`
             ;
 
           # ── Pinned from the app store's NC 35 entries, by hash ───────────
@@ -781,6 +815,14 @@ in {
             appVersion = "1.9.2";
             url = "https://github.com/eldertek/duplicatefinder/releases/download/v1.9.2/duplicatefinder-v1.9.2.tar.gz";
             hash = "sha256-liD6tAwAvbbLaVpDWlguL/y5QMzO1NAwL/LzrJpUAxg=";
+            license = "agpl3Plus";
+          };
+          # The Assistant UI: summarise, translate, transcribe, chat. Nextcloud GmbH's.
+          assistant = pkgs.fetchNextcloudApp {
+            appName = "assistant";
+            appVersion = "4.3.0";
+            url = "https://github.com/nextcloud-releases/assistant/releases/download/v4.3.0/assistant-v4.3.0.tar.gz";
+            hash = "sha256-Jxde6Qn8G+M4tRsG1xqL8LQFL+cn8mLHsC/LgztnP6I=";
             license = "agpl3Plus";
           };
           # A theme on trial: delete this entry to go back to the stock look.
@@ -1191,6 +1233,12 @@ in {
           nextcloud-occ config:app:set richdocuments wopi_url --value='${officeUrl}'
           nextcloud-occ config:app:set richdocuments public_wopi_url --value='${officeUrl}'
           nextcloud-occ config:app:set richdocuments wopi_allowlist --value='${collaboraAddr}'
+          # ── Assistant → llama-swap (see `aiServices`) ─────────────────────
+          # Lazy and sensitive, as the app stores it itself (ServicesService::storeServices).
+          nextcloud-occ config:app:set integration_openai services --lazy --sensitive \
+            --value=${lib.escapeShellArg aiServices}
+          nextcloud-occ config:app:set integration_openai service_id_counter --type=integer --value=1
+
           # ── Whiteboard → its collaboration server ─────────────────────────
           # The key passes through argv for the life of one occ call, as the OIDC secret above.
           nextcloud-occ config:app:set whiteboard collabBackendUrl --value='https://${hostName}/whiteboard'

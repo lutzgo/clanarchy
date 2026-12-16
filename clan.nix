@@ -564,6 +564,14 @@
               address = "fdca:fe97::1";
               allowedSource = "fdca:fe97::2";
             }
+            # Nextcloud Assistant (integration_openai), over the container's existing dav0 leg —
+            # the same /64 mneme uses the other way round for CalDAV. It names the resident
+            # model and whisper only, so it evicts nothing (containers/nextcloud.nix).
+            {
+              name = "nextcloud";
+              address = "fdca:fe99::1";
+              allowedSource = "fdca:fe99::2";
+            }
           ];
         };
 
