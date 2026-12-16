@@ -32,6 +32,11 @@
         "73c1becd-b284-4a47-b39f-fd12aa87f4f0" # Max
       ];
     }
+    {
+      name = "max"; # album "Max", owned by lgo
+      album = "cacb9c16-7dc5-4df6-b9cd-c8ad9d75fae9";
+      faces = ["73c1becd-b284-4a47-b39f-fd12aa87f4f0"];
+    }
   ];
 
   pkg = pkgs.callPackage ./pkgs/immich-face-to-album.nix {};
