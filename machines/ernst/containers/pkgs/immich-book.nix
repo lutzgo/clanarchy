@@ -20,7 +20,13 @@ buildNpmPackage {
     hash = "sha256-kxQ25fqeidIDIx7j5XCXhIqwF6BVa9VJLP7iyvk8EsI=";
   };
 
-  npmDepsHash = "sha256-ZvIKIr63ysDhfQMW8UvlERxOdGe28b6ZVfdKGeFpHSQ=";
+  # Upstream PR #9 (open), the API half only: Immich 3 no longer returns an album's assets from
+  # GET /albums/:id ("Cannot read properties of undefined (reading 'sort')") and renamed the
+  # shared-albums query to `isShared`. Album contents are read through the search API instead,
+  # with @immich/sdk 3. Drop the patch once upstream has it.
+  patches = [./immich-book-album-assets.patch];
+
+  npmDepsHash = "sha256-98hVsolQKQFKepcHtkNT1bXVUBYAYlQAF/JepH3K0uY=";
 
   # vite.config.js reads this into `base`; assets resolve under /book/.
   env.VITE_BASE_PATH = "/book/";

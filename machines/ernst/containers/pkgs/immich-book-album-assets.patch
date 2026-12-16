@@ -1,0 +1,113 @@
+diff --git a/package-lock.json b/package-lock.json
+index 29cceb4..3a60b6b 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -11,7 +11,7 @@
+       "dependencies": {
+         "@fontsource/roboto": "^5.2.8",
+         "@immich/justified-layout-wasm": "^0.4.3",
+-        "@immich/sdk": "^2.2.3",
++        "@immich/sdk": "^3.1.0",
+         "@mdi/js": "^7.4.47",
+         "@mdi/react": "^1.6.1",
+         "@react-pdf/renderer": "^4.3.1",
+@@ -791,9 +791,9 @@
+       "license": "AGPL-3"
+     },
+     "node_modules/@immich/sdk": {
+-      "version": "2.2.3",
+-      "resolved": "https://registry.npmjs.org/@immich/sdk/-/sdk-2.2.3.tgz",
+-      "integrity": "sha512-zpTJ/qQLF/Om2UhnHb3OgoqVKZ5AoA4ix2kL+/rYy9LjFchVxHBEv6853qIroX6ec2aWC6Pur6DqUA3kf37CxQ==",
++      "version": "3.1.0",
++      "resolved": "https://registry.npmjs.org/@immich/sdk/-/sdk-3.1.0.tgz",
++      "integrity": "sha512-VP6FwQzAcjNF2NsKQD47yKhHtWaHioii0qLDkoGNH/ZvZEnVlXXlu1zejT62lXLDilMrkbYLWRSE+xYlzElNOw==",
+       "license": "GNU Affero General Public License version 3",
+       "dependencies": {
+         "@oazapfts/runtime": "^1.0.2"
+diff --git a/package.json b/package.json
+index 427ff8a..fdc838f 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+   "dependencies": {
+     "@fontsource/roboto": "^5.2.8",
+     "@immich/justified-layout-wasm": "^0.4.3",
+-    "@immich/sdk": "^2.2.3",
++    "@immich/sdk": "^3.1.0",
+     "@mdi/js": "^7.4.47",
+     "@mdi/react": "^1.6.1",
+     "@react-pdf/renderer": "^4.3.1",
+diff --git a/src/components/AlbumSelector.tsx b/src/components/AlbumSelector.tsx
+index 9e89808..8d92b3a 100644
+--- a/src/components/AlbumSelector.tsx
++++ b/src/components/AlbumSelector.tsx
+@@ -24,7 +24,7 @@ function AlbumSelector({ immichConfig, onSelectAlbum }: AlbumSelectorProps) {
+       // Fetch both owned and shared albums concurrently
+       const [ownedAlbums, sharedAlbums] = await Promise.all([
+         getAllAlbums({}),
+-        getAllAlbums({ shared: true }),
++        getAllAlbums({ isShared: true }),
+       ]);
+ 
+       // Combine and deduplicate by album ID using Map
+diff --git a/src/components/PhotoGrid.tsx b/src/components/PhotoGrid.tsx
+index 4984c1f..5cceefa 100644
+--- a/src/components/PhotoGrid.tsx
++++ b/src/components/PhotoGrid.tsx
+@@ -1,6 +1,6 @@
+ import { useState, useEffect, useMemo } from "react";
+ import {
+-  getAlbumInfo,
++  searchAssets,
+   type AlbumResponseDto,
+   type AssetResponseDto,
+ } from "@immich/sdk";
+@@ -257,6 +257,36 @@ const createWebStyles = (fontSize: number) => {
+   };
+ };
+ 
++// The album endpoint no longer returns its assets, so album contents are read
++// through the search API, which pages at this many assets per request.
++const ALBUM_SEARCH_PAGE_SIZE = 1000;
++
++/** All assets of an album, with the EXIF data the layout is based on. */
++async function fetchAlbumAssets(albumId: string): Promise<AssetResponseDto[]> {
++  // Keyed by id, because paging over a large album can repeat an asset.
++  const assets = new Map<string, AssetResponseDto>();
++  let page: number | undefined = 1;
++
++  while (page !== undefined) {
++    const { assets: result } = await searchAssets({
++      metadataSearchDto: {
++        albumIds: [albumId],
++        withExif: true,
++        size: ALBUM_SEARCH_PAGE_SIZE,
++        page,
++      },
++    });
++
++    for (const asset of result.items) {
++      assets.set(asset.id, asset);
++    }
++
++    page = result.nextPage ? Number(result.nextPage) : undefined;
++  }
++
++  return [...assets.values()];
++}
++
+ function PhotoGrid({ immichConfig, album, onBack }: PhotoGridProps) {
+   const [assets, setAssets] = useState<AssetResponseDto[]>([]);
+   const [isLoading, setIsLoading] = useState(true);
+@@ -436,9 +466,9 @@ function PhotoGrid({ immichConfig, album, onBack }: PhotoGridProps) {
+     try {
+       setIsLoading(true);
+       setError(null);
+-      const albumData = await getAlbumInfo({ id: album.id });
++      const albumAssets = await fetchAlbumAssets(album.id);
+       // Sort assets by creation date ascending
+-      const sorted = albumData.assets.sort((a, b) => {
++      const sorted = albumAssets.sort((a, b) => {
+         return (
+           new Date(a.fileCreatedAt).getTime() -
+           new Date(b.fileCreatedAt).getTime()
