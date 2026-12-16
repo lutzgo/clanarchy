@@ -665,7 +665,7 @@ in {
           "overwrite.cli.url" = "https://${hostName}";
         };
 
-        # ── The apps, from nixpkgs' curated set ───────────────────────────
+        # ── The apps, from nixpkgs' curated set (one pinned exception) ────
         #
         # NOT the in-app appstore, which is left at its default (off when
         # `extraApps` is set): an app store that can install code into
@@ -688,6 +688,18 @@ in {
             groupfolders # the shared `Go` Team Folder — see nextcloud-provision
             deck # kanban boards; citizengo.io had two (imported with `occ deck:import`)
             ;
+
+          # NOT in the curated set, so pinned here by hash.  Still a pull
+          # request, still no appstore; a bump is this url and hash.  The app
+          # talks to Immich SERVER-SIDE through photos.goclan.org (Traefik),
+          # which `allow_local_remote_servers` above is what permits.
+          integration_immich = pkgs.fetchNextcloudApp {
+            appName = "integration_immich";
+            appVersion = "1.8.0";
+            url = "https://github.com/xXRoxXeRXx/integration_immich/releases/download/v1.8.0/integration_immich.tar.gz";
+            hash = "sha256-mo3UCAHB4OxUCPiojkbWX7/W9K31sKTGj0t5IbRgoRo=";
+            license = "agpl3Plus";
+          };
         };
         extraAppsEnable = true;
       };
@@ -1043,6 +1055,11 @@ in {
           # An upsert: it adds the group if absent and (re)sets permissions
           # either way, so a permission narrowed in the admin UI is put back.
           nextcloud-occ groupfolders:group "$go_id" '${goGroup}' write share delete
+
+          # Pre-fills the Immich settings page; each person still pastes their
+          # OWN Immich API key, so no credential is shared between accounts.
+          nextcloud-occ config:app:set integration_immich default_server_url --value='https://photos.${baseDomain}'
+          nextcloud-occ config:app:set integration_immich default_auth_method --value=api_key
         '';
       };
 
