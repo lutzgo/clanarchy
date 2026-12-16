@@ -239,6 +239,12 @@
   # pairs in containers/authelia.nix.
   systemSenderGen = config.clan.core.vars.generators.mail-system-sender;
 
+  # Collabora Online (containers/collabora.nix). The browser loads the editor from the public
+  # name; WOPI callbacks arrive through Traefik, which `trusted_proxies` resolves back to the
+  # container's own address — the one address `wopi_allowlist` admits.
+  officeUrl = "https://office.${baseDomain}";
+  collaboraAddr = "10.0.90.38";
+
   # The mail server (M31).  Reached BY NAME and not by address, because the
   # certificate is issued for `mail.goclan.org` and Technitium resolves it to
   # 10.0.90.31 from inside this container (verified) — pointed at the bare
@@ -696,6 +702,7 @@ in {
             collectives # the household wiki: Markdown pages in a Team-Folder-like space
             tables # structured lists — the stock/inventory use case
             files_automatedtagging # Flow rules that tag files on upload
+            richdocuments # Nextcloud Office, editing in containers/collabora.nix
             ;
 
           # ── Pinned from the app store's NC 35 entries, by hash ───────────
@@ -1126,6 +1133,18 @@ in {
 
           # Share-by-mail ships in the tarball; SMTP above is what makes it send.
           nextcloud-occ app:enable sharebymail
+
+          # ── Nextcloud Office → Collabora ─────────────────────────────────
+          #
+          # The allowlist is what keeps WOPI (read and WRITE any file a token names) to the one
+          # caller that should hold tokens. activate-config fetches office.goclan.org's discovery;
+          # a cold boot can lose that race against container@collabora, so its failure warns
+          # instead of failing the whole unit — richdocuments retries discovery on first use.
+          nextcloud-occ config:app:set richdocuments wopi_url --value='${officeUrl}'
+          nextcloud-occ config:app:set richdocuments public_wopi_url --value='${officeUrl}'
+          nextcloud-occ config:app:set richdocuments wopi_allowlist --value='${collaboraAddr}'
+          nextcloud-occ richdocuments:activate-config \
+            || echo "nextcloud-provision: Collabora discovery not reachable yet (${officeUrl})" >&2
         '';
       };
 

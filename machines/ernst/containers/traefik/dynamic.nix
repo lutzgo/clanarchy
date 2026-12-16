@@ -64,6 +64,8 @@
   matrixPort,
   ovumcyAddr,
   ovumcyPort,
+  collaboraAddr,
+  collaboraPort,
   fireflyAddr,
   fireflyPort,
   massAddr,
@@ -823,6 +825,15 @@
       service = "matrix";
     };
 
+    # Collabora Online: no forward-auth (the Nextcloud app's webview), WOPI tokens are the
+    # boundary — see containers/collabora.nix. Never routed: the admin console and its socket,
+    # and the unauthenticated document conversion API. Also on the WAN (wan.nix).
+    office = {
+      rule = "Host(`office.${baseDomain}`) && !PathPrefix(`/browser/dist/admin`) && !PathPrefix(`/cool/adminws`) && !PathPrefix(`/cool/convert-to`) && !PathPrefix(`/lool/convert-to`)";
+      entryPoints = ["websecure"];
+      service = "office";
+    };
+
     # ── Music Assistant (M30) — the player controller ──────────────
     #
     # NO `authelia` MIDDLEWARE, AND IT SHIPPED WITH ONE.  The original
@@ -1077,6 +1088,7 @@
     matrix.loadBalancer.servers = [{url = "http://${matrixAddr}:${toString matrixPort}/";}];
     finance.loadBalancer.servers = [{url = "http://${fireflyAddr}:${toString fireflyPort}/";}];
     cycle.loadBalancer.servers = [{url = "http://${ovumcyAddr}:${toString ovumcyPort}/";}];
+    office.loadBalancer.servers = [{url = "http://${collaboraAddr}:${toString collaboraPort}/";}];
 
     # M31 — nginx inside the MAIL container, serving one static file.
     # The only backend on this proxy that is not a web application;

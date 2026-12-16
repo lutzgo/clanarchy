@@ -314,6 +314,8 @@
     matrixPort
     ovumcyAddr
     ovumcyPort
+    collaboraAddr
+    collaboraPort
     fireflyAddr
     fireflyPort
     massAddr
