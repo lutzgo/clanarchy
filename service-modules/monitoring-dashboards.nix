@@ -477,10 +477,12 @@ in {
       ] {unit = "bytes";})
       (row "Indexers (Prowlarr)")
       (timeseries "Grabs and failed queries" [
-        (t ''increase(prowlarr_grabs_by_indexer_total[1h])'' "grabs / h")
-        (t ''increase(prowlarr_failed_queries_by_indexer_total[1h])'' "failed queries / h")
+        # Already per hour: Scraparr asks Prowlarr for the last hour only
+        # (see pkgs/scraparr.nix), so these gauges are not running totals.
+        (t ''prowlarr_grabs_by_indexer_total'' "grabs / h")
+        (t ''prowlarr_failed_queries_by_indexer_total'' "failed queries / h")
       ] {})
-      (timeseries "Queries" [(t ''increase(prowlarr_queries_by_indexer_total[1h])'' "queries / h")] {})
+      (timeseries "Queries" [(t ''prowlarr_queries_by_indexer_total'' "queries / h")] {})
       (row "qBittorrent")
       (timeseries "Transfer" [
         (t ''qbittorrent_global_download_speed_bytes'' "down")

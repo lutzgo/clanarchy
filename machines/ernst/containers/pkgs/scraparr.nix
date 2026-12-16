@@ -57,6 +57,25 @@ python3Packages.buildPythonApplication rec {
     hash = "sha256-3VtZJNwjUfOw/nlA4J5NG/RdakYp0Hk84rmY286isWg=";
   };
 
+  # Prowlarr's stats for the LAST HOUR, not for all time.
+  #
+  # Upstream calls /api/v1/indexerstats with no dates. Prowlarr then takes
+  # startDate = DateTime.MinValue and loads its whole History table into
+  # memory (HistoryRepository.Between → List<History>). On 2026-12-16 that was
+  # 1.6 M rows, and one call ran for more than 3 minutes. Scraparr gives up
+  # after 20 s, logs it at DEBUG only, and asks again 30 s later. So several
+  # full loads ran at once, all the time. That was Prowlarr's "leak": 4 GB,
+  # 9 GB of swap and an OOM kill every few hours. The same call for the last
+  # hour answers in 0.2 s.
+  #
+  # The gauges now hold the last hour's counts, so the dashboard reads them
+  # as they are, without increase(); see monitoring-dashboards.nix.
+  postPatch = ''
+    substituteInPlace src/scraparr/connectors/prowlarr.py \
+      --replace-fail 'res = self.get("/indexerstats")' \
+        'res = self.get("/indexerstats?startDate=" + time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600)))'
+  '';
+
   build-system = [python3Packages.setuptools];
 
   dependencies = with python3Packages; [

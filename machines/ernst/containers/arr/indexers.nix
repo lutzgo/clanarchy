@@ -563,8 +563,10 @@ in {
       # tmpfiles on every deploy.
       StateDirectoryMode = "0700";
 
-      # It leaks (211 GB on 2026-12-11 before the host OOM-killed it). Normal use is a few hundred MB;
-      # past the cap systemd kills it alone and restarts it.
+      # It looked like a leak (211 GB on 2026-12-11 before the host OOM-killed
+      # it). The cause was Scraparr asking for all-time stats every 30 s; see
+      # pkgs/scraparr.nix. Normal use is a few hundred MB. The cap stays as a
+      # backstop: past it, systemd kills Prowlarr alone and restarts it.
       #
       # No MemoryHigh and no swap: with MemoryHigh=3G it spent hours throttled
       # and paging (9 GB swap peak, ~1 TB of disk I/O per leak cycle) before the
@@ -578,6 +580,24 @@ in {
       TimeoutStopSec = 20;
       Restart = lib.mkForce "always";
       RestartSec = 10;
+
+      # 7 days of History, not the default 30. Anything that asks for
+      # all-time stats loads the whole table: Homepage's widget on every page
+      # view, and Prowlarr's own Stats page. Bindery's backlog put 76k rows
+      # into one day (2026-12-09), and 30 days of that was 1.6 M rows, 600 MB.
+      # The value lives in the Config table, not config.xml, so it is written
+      # before Prowlarr opens the database (keys are stored lower-case). The
+      # daily Housekeeping task does the deleting. "-" because a first start
+      # has no database yet.
+      ExecStartPre = [
+        "-${pkgs.writeShellScript "prowlarr-history-retention" ''
+          db=/var/lib/prowlarr/prowlarr.db
+          [ -f "$db" ] || exit 0
+          exec ${lib.getExe pkgs.sqlite} "$db" \
+            "INSERT INTO Config (Key, Value) VALUES ('historycleanupdays', '7')
+             ON CONFLICT(Key) DO UPDATE SET Value = excluded.Value;"
+        ''}"
+      ];
 
       # Restoring what DynamicUser=true had been implying.
       NoNewPrivileges = true;
