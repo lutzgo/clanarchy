@@ -842,6 +842,8 @@
             url = "http://[fdca:fe99::2]/remote.php/dav/";
             hostHeader = "cloud.goclan.org";
             user = "lgo";
+            # lgo's Nextcloud notes (append, never edit) and files (read-only text) for Hermes.
+            notesAndFiles = true;
           };
           # Mail tools for Hermes: the password stays with mneme on the host.
           mail = {
