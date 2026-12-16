@@ -89,7 +89,8 @@ assert lib.assertMsg (!swapInLuks || builtins.match "[a-z0-9]+" diskName != null
 assert lib.assertMsg (diskName != "main") ''
   modules/disko/btrfs.nix: diskName must not be "main" — it collides with the
   Clan installer USB's partition labels during `clan machines install`.
-''; let
+'';
+let
   # Mirrors the ZFS template's rootFsOptions (compression = zstd,
   # atime = off) so both backends behave the same way.
   commonOpts = ["compress=zstd" "noatime"];

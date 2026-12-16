@@ -137,4 +137,3 @@ in
 # Not in the environment: comfy-angle (binary wheel, one GLSL node pack),
 # spandrel_extra_arches (non-commercial licence), ComfyUI-Manager (runtime pip installs;
 # a wanted node becomes a derivation).
-

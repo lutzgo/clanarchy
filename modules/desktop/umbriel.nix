@@ -140,9 +140,10 @@ in {
     # this seat already has the keyboard in front of them.
     # A convertible, or anyone here on the mouse flavour: every user (the
     # rule from when the flavour was a machine setting).
-    users.groups.input.members = lib.mkIf (convertible
-      || lib.any (u: (config.home-manager.users.${u}.clanarchy.umbriel.flavour or "keyboard") == "mouse") desktopUsers)
-    desktopUsers;
+    users.groups.input.members =
+      lib.mkIf (convertible
+        || lib.any (u: (config.home-manager.users.${u}.clanarchy.umbriel.flavour or "keyboard") == "mouse") desktopUsers)
+      desktopUsers;
 
     # V4L2 loopback — the virtual camera behind OBS's "Start Virtual Camera".
     # exclusive_caps=1 makes apps (Meet, Zoom, …) enumerate it as a capture

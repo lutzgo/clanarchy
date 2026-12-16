@@ -601,57 +601,57 @@
 
       # Taps are netdevs here; nothing else creates them.
       systemd.network.netdevs = lib.listToAttrs (map (n:
-        lib.nameValuePair "40-${n.tap}" {
-          netdevConfig = {
-            Name = n.tap;
-            Kind = "tap";
-          };
-          tapConfig = {
-            User = user;
-            Group = user;
-            VNetHeader = true;
-            MultiQueue = queuesFor n > 1;
-          };
-        })
-      s.nics);
+          lib.nameValuePair "40-${n.tap}" {
+            netdevConfig = {
+              Name = n.tap;
+              Kind = "tap";
+            };
+            tapConfig = {
+              User = user;
+              Group = user;
+              VNetHeader = true;
+              MultiQueue = queuesFor n > 1;
+            };
+          })
+        s.nics);
 
       systemd.network.networks =
         lib.listToAttrs (map (n:
-          lib.nameValuePair "60-${n.tap}" {
-            matchConfig.Name = n.tap;
-            networkConfig = {
-              Bridge = n.bridge;
-              LinkLocalAddressing = "no";
-              IPv6AcceptRA = false;
-              # A tap has no carrier until qemu opens it.
-              ConfigureWithoutCarrier = true;
-            };
-            bridgeVLANs = lib.optionals (n.vlan != null) [
-              {
-                VLAN = n.vlan;
-                PVID = n.vlan;
-                EgressUntagged = n.vlan;
-              }
-            ];
-            linkConfig.RequiredForOnline = "no";
-          })
-        bridged)
+            lib.nameValuePair "60-${n.tap}" {
+              matchConfig.Name = n.tap;
+              networkConfig = {
+                Bridge = n.bridge;
+                LinkLocalAddressing = "no";
+                IPv6AcceptRA = false;
+                # A tap has no carrier until qemu opens it.
+                ConfigureWithoutCarrier = true;
+              };
+              bridgeVLANs = lib.optionals (n.vlan != null) [
+                {
+                  VLAN = n.vlan;
+                  PVID = n.vlan;
+                  EgressUntagged = n.vlan;
+                }
+              ];
+              linkConfig.RequiredForOnline = "no";
+            })
+          bridged)
         // lib.listToAttrs (map (n:
-          lib.nameValuePair "60-${n.tap}" {
-            matchConfig.Name = n.tap;
-            address = ["${n.hostAddress6}/128"];
-            routes = [{Destination = "${n.guestAddress6}/128";}];
-            networkConfig = {
-              # IPv6 link-local stays on: the guest finds the host end by neighbour discovery.
-              # No RA, no DAD: the address must exist before the guest does.
-              LinkLocalAddressing = "ipv6";
-              IPv6AcceptRA = false;
-              IPv6DuplicateAddressDetection = 0;
-              ConfigureWithoutCarrier = true;
-            };
-            linkConfig.RequiredForOnline = "no";
-          })
-        p2p);
+            lib.nameValuePair "60-${n.tap}" {
+              matchConfig.Name = n.tap;
+              address = ["${n.hostAddress6}/128"];
+              routes = [{Destination = "${n.guestAddress6}/128";}];
+              networkConfig = {
+                # IPv6 link-local stays on: the guest finds the host end by neighbour discovery.
+                # No RA, no DAD: the address must exist before the guest does.
+                LinkLocalAddressing = "ipv6";
+                IPv6AcceptRA = false;
+                IPv6DuplicateAddressDetection = 0;
+                ConfigureWithoutCarrier = true;
+              };
+              linkConfig.RequiredForOnline = "no";
+            })
+          p2p);
 
       # Every tap, p2p ones included: reflected mDNS makes the guest see its own name claimed
       # and rename itself in a loop.

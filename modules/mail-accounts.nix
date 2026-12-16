@@ -152,11 +152,11 @@ in {
       # sixth mailbox is one line in one place and cannot half-land.
       files = lib.listToAttrs (
         (map (m:
-          lib.nameValuePair "${m.key}.hash" {
-            secret = true;
-            restartUnits = ["mail-secrets.service" "container@mail.service"];
-          })
-        mailboxes)
+            lib.nameValuePair "${m.key}.hash" {
+              secret = true;
+              restartUnits = ["mail-secrets.service" "container@mail.service"];
+            })
+          mailboxes)
         ++
         # Consumed by aerc on miralda and jens — see
         # modules/users/lgo/console-desktop.nix.  No restartUnits:
@@ -171,11 +171,11 @@ in {
       );
 
       prompts = lib.listToAttrs (map (m:
-        lib.nameValuePair m.key {
-          description = "Password for ${m.address} — ${m.note} (min 12 chars)";
-          type = "hidden";
-        })
-      mailboxes);
+          lib.nameValuePair m.key {
+            description = "Password for ${m.address} — ${m.note} (min 12 chars)";
+            type = "hidden";
+          })
+        mailboxes);
 
       runtimeInputs = [pkgs.mkpasswd pkgs.coreutils];
 

@@ -54,8 +54,8 @@ in {
 
   clanarchy.containers.immich = {
     secrets."month-albums.env" = lib.listToAttrs (map (a:
-      lib.nameValuePair (keyEnv a) {file = gen.files.${a}.path;})
-    accounts);
+        lib.nameValuePair (keyEnv a) {file = gen.files.${a}.path;})
+      accounts);
 
     config = {...}: {
       environment.systemPackages = [tool cleanup];

@@ -540,40 +540,40 @@
     # --network-veth-extra names both ends identically.
     systemd.network.networks =
       lib.listToAttrs (map (v:
-        lib.nameValuePair "60-${v.veth}" {
-          matchConfig.Name = v.veth;
-          networkConfig = {
-            Bridge = bridge;
-            LinkLocalAddressing = "no";
-            IPv6AcceptRA = false;
-          };
-          bridgeVLANs = [
-            {
-              VLAN = v.vlan;
-              PVID = v.vlan;
-              EgressUntagged = v.vlan;
-            }
-          ];
-          # A bridge port's terminal state is "enslaved"; it never becomes
-          # routable.
-          linkConfig.RequiredForOnline = "enslaved";
-        })
-      c.vlanLegs)
+          lib.nameValuePair "60-${v.veth}" {
+            matchConfig.Name = v.veth;
+            networkConfig = {
+              Bridge = bridge;
+              LinkLocalAddressing = "no";
+              IPv6AcceptRA = false;
+            };
+            bridgeVLANs = [
+              {
+                VLAN = v.vlan;
+                PVID = v.vlan;
+                EgressUntagged = v.vlan;
+              }
+            ];
+            # A bridge port's terminal state is "enslaved"; it never becomes
+            # routable.
+            linkConfig.RequiredForOnline = "enslaved";
+          })
+        c.vlanLegs)
       # Host side of each leg on another bridge. `Bridge =`, not `KeepMaster`:
       # nspawn only enslaves the primary veth, so for this one networkd is the
       # only thing that will. No [BridgeVLAN] either — a dedicated segment has
       # one port pair and nothing to filter.
       // lib.listToAttrs (map (b:
-        lib.nameValuePair "60-${b.veth}" {
-          matchConfig.Name = b.veth;
-          networkConfig = {
-            Bridge = b.bridge;
-            LinkLocalAddressing = "no";
-            IPv6AcceptRA = false;
-          };
-          linkConfig.RequiredForOnline = b.requiredForOnline;
-        })
-      c.bridgeLegs)
+          lib.nameValuePair "60-${b.veth}" {
+            matchConfig.Name = b.veth;
+            networkConfig = {
+              Bridge = b.bridge;
+              LinkLocalAddressing = "no";
+              IPv6AcceptRA = false;
+            };
+            linkConfig.RequiredForOnline = b.requiredForOnline;
+          })
+        c.bridgeLegs)
       // {
         "60-${vethHost}" = {
           matchConfig.Name = vethHost;
@@ -621,10 +621,10 @@
       # 2026-10-05, four restarts). Only VLAN legs take a `60-*` network.
       extraVeths =
         lib.listToAttrs (map (u:
-          lib.nameValuePair u.veth {
-            inherit (u) hostAddress6 localAddress6;
-          })
-        c.ula)
+            lib.nameValuePair u.veth {
+              inherit (u) hostAddress6 localAddress6;
+            })
+          c.ula)
         # A VLAN leg takes no addresses here: nspawn creates the pair and
         # the container end gets its address from DHCP.
         // lib.listToAttrs (map (v: lib.nameValuePair v.veth {}) c.vlanLegs)
@@ -688,21 +688,21 @@
           # own boot — so wait-online would be waiting on an event its own
           # completion gates.
           // lib.listToAttrs (map (u:
-            lib.nameValuePair "20-${u.veth}" {
-              matchConfig.Name = u.veth;
-              address = ["${u.localAddress6}/128"];
-              routes =
-                [
-                  {
-                    Destination = "${u.hostAddress6}/128";
-                    Scope = "link";
-                  }
-                ]
-                ++ u.routes;
-              networkConfig.IPv6AcceptRA = false;
-              linkConfig.RequiredForOnline = "no";
-            })
-          c.ula)
+              lib.nameValuePair "20-${u.veth}" {
+                matchConfig.Name = u.veth;
+                address = ["${u.localAddress6}/128"];
+                routes =
+                  [
+                    {
+                      Destination = "${u.hostAddress6}/128";
+                      Scope = "link";
+                    }
+                  ]
+                  ++ u.routes;
+                networkConfig.IPv6AcceptRA = false;
+                linkConfig.RequiredForOnline = "no";
+              })
+            c.ula)
           # A VLAN leg takes DHCP like the primary one, with two differences
           # that both matter. `UseGateway`/`UseRoutes` are off by default
           # because two leases each offering a default route leaves the
@@ -710,25 +710,25 @@
           # And the MAC is pinned HERE because `extraVeths` has no option for
           # it, while the DHCP reservation must key on a value this repo chose.
           // lib.listToAttrs (map (v:
-            lib.nameValuePair "20-${v.veth}" {
-              matchConfig.Name = v.veth;
-              networkConfig = {
-                DHCP = "ipv4";
-                IPv6AcceptRA = false;
-                LinkLocalAddressing = "no";
-              };
-              dhcpV4Config = {
-                UseDNS = false;
-                UseDomains = false;
-                UseGateway = v.useGateway;
-                UseRoutes = v.useGateway;
-              };
-              linkConfig = {
-                MACAddress = v.mac;
-                RequiredForOnline = v.requiredForOnline;
-              };
-            })
-          c.vlanLegs)
+              lib.nameValuePair "20-${v.veth}" {
+                matchConfig.Name = v.veth;
+                networkConfig = {
+                  DHCP = "ipv4";
+                  IPv6AcceptRA = false;
+                  LinkLocalAddressing = "no";
+                };
+                dhcpV4Config = {
+                  UseDNS = false;
+                  UseDomains = false;
+                  UseGateway = v.useGateway;
+                  UseRoutes = v.useGateway;
+                };
+                linkConfig = {
+                  MACAddress = v.mac;
+                  RequiredForOnline = v.requiredForOnline;
+                };
+              })
+            c.vlanLegs)
           # A secondary-bridge leg: static by default, no gateway and no DNS.
           # The leg exists to reach something on-link, and taking a default
           # route from a segment we do not administer is how a container
@@ -736,29 +736,29 @@
           # IPv6AcceptRA = false is here to prevent on a FRITZ!Box segment
           # that advertises one over RA.
           // lib.listToAttrs (map (b:
-            lib.nameValuePair "20-${b.veth}" {
-              matchConfig.Name = b.veth;
-              networkConfig =
-                {
-                  IPv6AcceptRA = false;
-                  LinkLocalAddressing = "no";
-                }
-                // (
-                  if b.address != null
-                  then {Address = b.address;}
-                  else {DHCP = "ipv4";}
-                );
-              dhcpV4Config = lib.optionalAttrs (b.address == null) {
-                UseDNS = false;
-                UseDomains = false;
-                UseGateway = false;
-                UseRoutes = false;
-              };
-              linkConfig =
-                lib.optionalAttrs (b.mac != null) {MACAddress = b.mac;}
-                // {RequiredForOnline = b.requiredForOnline;};
-            })
-          c.bridgeLegs);
+              lib.nameValuePair "20-${b.veth}" {
+                matchConfig.Name = b.veth;
+                networkConfig =
+                  {
+                    IPv6AcceptRA = false;
+                    LinkLocalAddressing = "no";
+                  }
+                  // (
+                    if b.address != null
+                    then {Address = b.address;}
+                    else {DHCP = "ipv4";}
+                  );
+                dhcpV4Config = lib.optionalAttrs (b.address == null) {
+                  UseDNS = false;
+                  UseDomains = false;
+                  UseGateway = false;
+                  UseRoutes = false;
+                };
+                linkConfig =
+                  lib.optionalAttrs (b.mac != null) {MACAddress = b.mac;}
+                  // {RequiredForOnline = b.requiredForOnline;};
+              })
+            c.bridgeLegs);
 
         # A DHCP failure must leave a RUNNING container with one failed unit,
         # not a host-side restart loop.

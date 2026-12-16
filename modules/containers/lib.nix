@@ -183,16 +183,16 @@
           ${lib.concatStrings (lib.mapAttrsToList (envFile: vars: ''
               {
               ${lib.concatStrings (lib.mapAttrsToList (k: v:
-                # A key is either read from a var file or a literal constant.
-                # Both end up in the same env file, because systemd reads one
-                # `EnvironmentFile=` per service and splitting a client id from
-                # its secret would mean two files for one consumer.
-                # An ASSIGNMENT, then printf: `exit 1` inside a "$(…)" that is
-                # an ARGUMENT only leaves the subshell — printf succeeds,
-                # `set -e` never fires, and the key is staged EMPTY. That is
-                # what `required` shipped as until tests/vm/containers.nix
-                # caught it. A failing substitution in an assignment does
-                # stop the script.
+                  # A key is either read from a var file or a literal constant.
+                  # Both end up in the same env file, because systemd reads one
+                  # `EnvironmentFile=` per service and splitting a client id from
+                  # its secret would mean two files for one consumer.
+                  # An ASSIGNMENT, then printf: `exit 1` inside a "$(…)" that is
+                  # an ARGUMENT only leaves the subshell — printf succeeds,
+                  # `set -e` never fires, and the key is staged EMPTY. That is
+                  # what `required` shipped as until tests/vm/containers.nix
+                  # caught it. A failing substitution in an assignment does
+                  # stop the script.
                   if v.file != null && v.required
                   then ''
                     val=$(needvar ${lib.escapeShellArg k} ${v.file})
@@ -205,7 +205,7 @@
                   else ''
                     printf '%s=%s\n' ${lib.escapeShellArg k} ${lib.escapeShellArg v.value}
                   '')
-              vars)}
+                vars)}
               } > ${secretsDir}/${envFile}.tmp
               chmod 0400 ${secretsDir}/${envFile}.tmp
               mv -f ${secretsDir}/${envFile}.tmp ${secretsDir}/${envFile}

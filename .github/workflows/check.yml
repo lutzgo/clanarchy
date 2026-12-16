@@ -53,8 +53,11 @@ jobs:
       # PATH or it SKIPS rather than fails — so CI provides it explicitly
       # instead of relying on the runner image. A skipped format check that
       # reads as a pass is the failure mode worth avoiding here.
+      # `--inputs-from .`: the alejandra of OUR flake.lock, the one `fmt` and
+      # the devShell use. The runner's registry `nixpkgs` is unpinned, and a
+      # different alejandra major reformats files nobody touched.
       - name: Evaluate all machine toplevels (and check formatting)
-        run: nix shell nixpkgs#alejandra -c bash scripts/check.sh
+        run: nix shell --inputs-from . nixpkgs#alejandra -c bash scripts/check.sh
 
       # `checks.scripts` is the one that would have caught the 2026-10-14
       # deploy failure: shellcheck runs at BUILD time, and nothing in the eval

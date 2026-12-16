@@ -121,8 +121,8 @@
         checks = {
           eval-machines = pkgs.runCommand "eval-machines" {} ''
             ${pkgs.lib.concatMapStringsSep "\n" (m: "echo ${m}: ${builtins.unsafeDiscardStringContext
-              inputs.self.nixosConfigurations.${m}.config.system.build.toplevel.drvPath}")
-            ["miralda" "jens" "biene" "birte" "ernst"]}
+                inputs.self.nixosConfigurations.${m}.config.system.build.toplevel.drvPath}")
+              ["miralda" "jens" "biene" "birte" "ernst"]}
             touch $out
           '';
 
