@@ -134,7 +134,7 @@ two passes, and why the albums one is second
 
   Nextcloud albums are database rows that REFERENCE files in the file tree, so
   the albums endpoint serves the same bytes a second time. Import the file tree
-  first (every photograph, foldered by PATH), then the albums (the curated
+  first (every photograph, no albums), then the albums (the curated
   membership, named by FOLDER). The second pass uploads almost nothing — those
   assets are already there — but immich-go still performs album assignment for
   an asset it recognises, which is exactly the enrichment wanted.
@@ -288,12 +288,11 @@ cmd_import() {
   #   what you select in the UI to undo a bad run.  A tag that names the wrong
   #   origin is worse than no tag, because it will be trusted.
   #
-  #   THE ALBUM MODE IS THE SHAPE OF THE SOURCE.  PATH is right for a folder
-  #   tree, where the leaf alone (`2019`) collides with every other year
-  #   directory in the corpus.  FOLDER is right for the Nextcloud albums
-  #   endpoint, where each directory IS an album and already carries the name
-  #   a human gave it — PATH there would produce `albums / Hochzeit` instead
-  #   of `Hochzeit`.
+  #   THE ALBUM MODE IS THE SHAPE OF THE SOURCE.  A folder tree gets NONE:
+  #   its PATH albums ("Bilder / 2024 / 05") were retired for the capture-date
+  #   months kept by containers/immich-month-albums.  FOLDER is right for the
+  #   Nextcloud albums endpoint, where each directory IS an album and already
+  #   carries the name a human gave it.
   #
   # Sources stay on the Nix side (they are the reviewed decision about whose
   # photographs go where); the tag and mode live here because they are a
@@ -303,13 +302,13 @@ cmd_import() {
   case "$setname" in
     lgo)
       lines_to_array "$SRC_LGO"
-      tag="import/server001"; albummode="PATH" ;;
+      tag="import/server001"; albummode="NONE" ;;
     sgo)
       lines_to_array "$SRC_SGO"
-      tag="import/server001"; albummode="PATH" ;;
+      tag="import/server001"; albummode="NONE" ;;
     lgo-nextcloud)
       lines_to_array "$SRC_LGO_NEXTCLOUD"
-      tag="import/nextcloud"; albummode="PATH" ;;
+      tag="import/nextcloud"; albummode="NONE" ;;
     lgo-nextcloud-albums)
       lines_to_array "$SRC_LGO_NEXTCLOUD_ALBUMS"
       tag="import/nextcloud"; albummode="FOLDER" ;;
@@ -320,7 +319,7 @@ cmd_import() {
     # his.  Her photographs carry folder structure and nothing else.
     sgo-nextcloud)
       lines_to_array "$SRC_SGO_NEXTCLOUD"
-      tag="import/nextcloud"; albummode="PATH" ;;
+      tag="import/nextcloud"; albummode="NONE" ;;
     *)
       die "unknown set '$setname' (expected lgo, sgo, lgo-nextcloud,
   lgo-nextcloud-albums or sgo-nextcloud)" ;;
@@ -355,7 +354,7 @@ cmd_import() {
     # photographs throughout, so this is not a hypothetical.
     --include-extensions "$EXTENSIONS"
 
-    # PATH or FOLDER, chosen by the set — see the case statement above.
+    # NONE or FOLDER, chosen by the set — see the case statement above.
     --folder-as-album "$albummode"
 
     # Provenance, and an undo.  Everything this tool uploads carries one tag,

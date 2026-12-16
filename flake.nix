@@ -496,6 +496,7 @@
             # Immich: public without forward-auth (phone apps, TV add-on, shared links).
             ./machines/ernst/containers/immich.nix
             ./machines/ernst/containers/immich-face-albums.nix
+            ./machines/ernst/containers/immich-month-albums
             # Nextcloud: public without forward-auth (WebDAV clients cannot follow a 302).
             ./machines/ernst/containers/nextcloud.nix
             # gethomepage. It co-defines containers.arr, where the *arr API keys are staged.
