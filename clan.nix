@@ -28,6 +28,13 @@
     meta.name = "clanarchy";
     meta.domain = "goclan.org";
 
+    # Deploy over ZeroTier (900) first, iroh only as the fallback.  clan-core
+    # hardcodes iroh at 3000, above ZeroTier, but dumbpipe's listener exits
+    # whenever any one tunnelled connection closes, cutting every other ssh
+    # through it: 2026-12-16 a `clan machines update jens` died at exit 255
+    # mid-build while short sessions came and went.
+    exports."clan-core/p2p-ssh-iroh:iroh::".networking.priority = inputs.nixpkgs.lib.mkForce 500;
+
     # ── Custom clan service modules ──────────────────────────────────────────
     # Registered here so they can be referenced by module.name in inventory.
     # Other clans can consume these by adding clanarchy as a flake input and
@@ -98,6 +105,12 @@
         roles.controller.machines."ernst" = {};
         # ernst is the controller AND a peer.
         roles.peer.tags.all = {};
+        # A deploy rides on this unit (and on iroh below).  If a switch
+        # restarts it, the deploy's ssh dies, switch-to-configuration loses
+        # its stdout and exits 101 between "stop" and "start" — 2026-12-16 the
+        # nixpkgs bump left every ernst container stopped that way.  A changed
+        # transport therefore takes effect at the next reboot, not mid-switch.
+        roles.peer.extraModules = [{systemd.services.zerotierone.restartIfChanged = false;}];
       };
 
       # ── Deploy transport: SSH over iroh ────────────────────────────────────
@@ -110,6 +123,8 @@
       iroh = {
         module.name = "p2p-ssh-iroh";
         roles.server.tags.all = {};
+        # Not restarted by a switch; see the zerotier instance above.
+        roles.server.extraModules = [{systemd.services."p2p-ssh-iroh-iroh".restartIfChanged = false;}];
       };
 
       # ── Shell history: Atuin, synced through ernst ─────────────────────────
