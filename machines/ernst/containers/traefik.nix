@@ -387,6 +387,11 @@
   mnemeImagesHost = "/srv/state/mneme-images";
   mnemeImagesDir = "/srv/mneme-images";
   mnemeImagesPort = 8099;
+
+  # Immich Book's built site (pkgs/immich-book.nix), served the same way at
+  # photos.goclan.org/book/ — same origin as Immich, so no CORS.
+  immichBook = pkgs.callPackage ./pkgs/immich-book.nix {};
+  immichBookPort = 8100;
   mnemeUid = (import ../allocations.nix).ids.mneme.uid;
 in {
   ##############################################################################
@@ -782,7 +787,7 @@ in {
         # argument list names the fifty-two it actually reads, so its
         # dependencies are visible without opening it.
         ########################################################################
-        dynamicConfigOptions = import ./traefik/dynamic.nix ({inherit withWan mnemeImagesPort;} // peers);
+        dynamicConfigOptions = import ./traefik/dynamic.nix ({inherit withWan mnemeImagesPort immichBookPort;} // peers);
       };
 
       # The static server for mneme's pictures.  Loopback only — the
@@ -803,6 +808,23 @@ in {
             extraConfig = ''
               autoindex off;
               add_header Cache-Control "public, max-age=86400" always;
+              add_header X-Content-Type-Options nosniff always;
+            '';
+          };
+          locations."/".return = "404";
+        };
+        # A single-page app: unknown paths under /book/ get its index.html.
+        virtualHosts."immich-book" = {
+          listen = [
+            {
+              addr = "127.0.0.1";
+              port = immichBookPort;
+            }
+          ];
+          locations."/book/" = {
+            alias = "${immichBook}/";
+            tryFiles = "$uri $uri/ /book/index.html";
+            extraConfig = ''
               add_header X-Content-Type-Options nosniff always;
             '';
           };

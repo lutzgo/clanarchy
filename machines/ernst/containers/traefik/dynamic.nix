@@ -12,6 +12,7 @@
 {
   withWan,
   mnemeImagesPort,
+  immichBookPort,
   baseDomain,
   jellyfinAddr,
   arrAddr,
@@ -600,6 +601,16 @@
       service = "immich";
     };
 
+    # Immich Book (pkgs/immich-book.nix) under the photos host, so it is
+    # same-origin with Immich's API.  LAN only: not in `wanExposed`, so off
+    # the LAN /book/ falls through to Immich.  The priority beats `immich`.
+    immich-book = {
+      rule = "Host(`photos.${baseDomain}`) && PathPrefix(`/book/`)";
+      entryPoints = ["websecure"];
+      priority = 500;
+      service = "immich-book";
+    };
+
     # ── Nextcloud (M23) — NO forward-auth, and the reason is in ────
     #    containers/ingress-policy.nix under `(h "cloud")`.
     #
@@ -1055,6 +1066,7 @@
     # no configuration as long as nothing buffers.
     homeassistant.loadBalancer.servers = [{url = "http://${homeassistantAddr}:${toString homeassistantPort}/";}];
     mneme-images.loadBalancer.servers = [{url = "http://127.0.0.1:${toString mnemeImagesPort}/";}];
+    immich-book.loadBalancer.servers = [{url = "http://127.0.0.1:${toString immichBookPort}/";}];
 
     # M27 — two nspawn containers on .28 and .29.  Plain HTTP on both;
     # neither terminates TLS, because the wildcard is terminated once,
