@@ -128,6 +128,8 @@
     # are already safe.  Same three separate acts as every other name here —
     # this entry, a public A record, and the ledger row in docs/ledger.md.
     "nextcloud"
+    # Its Whiteboard websocket (cloud.goclan.org/whiteboard): same hostname, JWT-gated.
+    "whiteboard"
 
     # Home Assistant (M24).  Off-LAN reach is the requirement rather than a
     # side effect, and in a sharper form than Nextcloud's: the companion app is

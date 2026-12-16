@@ -79,6 +79,9 @@
   ...
 }: {
   http.middlewares = {
+    # Nextcloud Whiteboard's collaboration server lives at the root of its own port.
+    whiteboard-strip.stripPrefix.prefixes = ["/whiteboard"];
+
     # ── M7: Authelia forward-auth ──────────────────────────────────
     #
     # Every request to a protected router is paused here while Traefik
@@ -643,6 +646,17 @@
       service = "nextcloud";
     };
 
+    # Whiteboard's live-collaboration websocket, under the Nextcloud hostname so the app needs
+    # no new name. No forward-auth, like its host: the server refuses a socket without a JWT
+    # Nextcloud signed. Also on the WAN (wan.nix), wherever Nextcloud is.
+    whiteboard = {
+      rule = "Host(`cloud.${baseDomain}`) && PathPrefix(`/whiteboard`)";
+      entryPoints = ["websecure"];
+      middlewares = ["whiteboard-strip"];
+      priority = 500;
+      service = "whiteboard";
+    };
+
     # ── Paperless-ngx (M32) — NO forward-auth, and the reason is in ──
     #    containers/ingress-policy.nix under `(h "docs")`.
     #
@@ -1071,6 +1085,7 @@
     # M23 — its own nspawn container on .26, answering on plain 80
     # from the module's own nginx.
     nextcloud.loadBalancer.servers = [{url = "http://${nextcloudAddr}:${toString nextcloudPort}/";}];
+    whiteboard.loadBalancer.servers = [{url = "http://${nextcloudAddr}:3002/";}];
     paperless.loadBalancer.servers = [{url = "http://${paperlessAddr}:${toString paperlessPort}/";}];
 
     # M24 — its own nspawn container on .27.  Plain HTTP, and a
