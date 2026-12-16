@@ -18,6 +18,12 @@
   signalUid = 3050;
   signalState = "/srv/state/matrix-signal";
   signalPort = 29328;
+  # Google Messages bridge: the phone's SMS/RCS, paired like Messages for Web (QR code). The phone
+  # stays the sender and must be online. No NixOS module exists, so the unit is below and follows
+  # nixpkgs' mautrix-signal module; registered once with `!admin appservices register`.
+  gmUid = 3051;
+  gmState = "/srv/state/matrix-gmessages";
+  gmPort = 29336;
   secretsDir = "/run/matrix-secrets";
   gen = config.clan.core.vars.generators.matrix-accounts;
   restart = ["matrix-secrets.service" "container@matrix.service"];
@@ -84,6 +90,12 @@ in {
         group = signalUid;
         mode = "0700";
       }
+      {
+        path = gmState;
+        owner = gmUid;
+        group = gmUid;
+        mode = "0700";
+      }
     ];
     secrets."matrix.env" = {
       REGISTRATION_TOKEN = {
@@ -107,6 +119,10 @@ in {
       hostPath = signalState;
       isReadOnly = false;
     };
+    bindMounts."/var/lib/mautrix-gmessages" = {
+      hostPath = gmState;
+      isReadOnly = false;
+    };
     allowFrom = [
       {
         peer = traefikAddr;
@@ -124,6 +140,13 @@ in {
       users.groups.continuwuity.gid = uid;
       users.users.mautrix-signal.uid = signalUid;
       users.groups.mautrix-signal.gid = signalUid;
+      users.users.mautrix-gmessages = {
+        isSystemUser = true;
+        group = "mautrix-gmessages";
+        uid = gmUid;
+        home = "/var/lib/mautrix-gmessages";
+      };
+      users.groups.mautrix-gmessages.gid = gmUid;
 
       services.mautrix-signal = {
         enable = true;
@@ -174,6 +197,140 @@ in {
             > /var/lib/mautrix-signal/pickle.env
           chown mautrix-signal:mautrix-signal /var/lib/mautrix-signal/pickle.env
         '';
+      };
+
+      # ── Google Messages (SMS/RCS) ──────────────────────────────────────────
+      #
+      # Same shape as services.mautrix-signal: the settings go through the store WITHOUT
+      # secrets, envsubst fills the pickle key from the state dir, and the registration's
+      # tokens are copied into the config on every start. The registration is generated once.
+      # Register it once, as @lgo in #admins:
+      #   !admin appservices register
+      #   ```yaml
+      #   <contents of /srv/state/matrix-gmessages/registration.yaml>
+      #   ```
+      # then DM @gmessagesbot:matrix.goclan.org, send `login`, and scan the QR code with
+      # Google Messages → Device pairing on the phone.
+      systemd.services.mautrix-gmessages-pickle = {
+        description = "Create the mautrix-gmessages pickle key once";
+        wantedBy = ["mautrix-gmessages.service"];
+        before = ["mautrix-gmessages.service"];
+        unitConfig.ConditionPathExists = "!/var/lib/mautrix-gmessages/pickle.env";
+        serviceConfig.Type = "oneshot";
+        script = ''
+          umask 077
+          printf 'ENCRYPTION_PICKLE_KEY=%s\n' "$(${pkgs.openssl}/bin/openssl rand -hex 32)" \
+            > /var/lib/mautrix-gmessages/pickle.env
+          chown mautrix-gmessages:mautrix-gmessages /var/lib/mautrix-gmessages/pickle.env
+        '';
+      };
+      systemd.services.mautrix-gmessages = let
+        dir = "/var/lib/mautrix-gmessages";
+        package = pkgs.mautrix-gmessages.override {withGoolm = true;};
+        settings = (pkgs.formats.json {}).generate "mautrix-gmessages-config.json" {
+          homeserver = {
+            address = "http://127.0.0.1:${toString port}";
+            domain = serverName;
+          };
+          appservice = {
+            address = "http://127.0.0.1:${toString gmPort}";
+            hostname = "127.0.0.1";
+            port = gmPort;
+            id = "gmessages";
+            bot = {
+              username = "gmessagesbot";
+              displayname = "SMS Bridge Bot";
+            };
+            username_template = "gmessages_{{.}}";
+            as_token = "";
+            hs_token = "";
+          };
+          database = {
+            type = "sqlite3-fk-wal";
+            uri = "file:${dir}/mautrix-gmessages.db?_txlock=immediate";
+          };
+          bridge = {
+            command_prefix = "!gm";
+            # Same rule as the Signal bridge: household may use it, lgo administers it.
+            relay.enabled = false;
+            permissions = {
+              "*" = "block";
+              ${serverName} = "user";
+              "@lgo:${serverName}" = "admin";
+            };
+          };
+          # Element X only creates encrypted DMs; see the Signal bridge above.
+          encryption = {
+            allow = true;
+            default = true;
+            self_sign = true;
+            pickle_key = "$ENCRYPTION_PICKLE_KEY";
+          };
+          # `generate` would be rewritten on every start; nothing uses these.
+          provisioning.shared_secret = "disable";
+          public_media.signing_key = "";
+          direct_media.server_key = "";
+          double_puppet = {
+            servers = {};
+            secrets = {};
+          };
+          logging = {
+            min_level = "info";
+            writers = [
+              {
+                type = "stdout";
+                format = "pretty-colored";
+                time_format = " ";
+              }
+            ];
+          };
+        };
+      in {
+        description = "mautrix-gmessages, a Matrix bridge for Google Messages (SMS/RCS)";
+        wantedBy = ["multi-user.target"];
+        wants = ["network-online.target" "continuwuity.service"];
+        after = ["network-online.target" "continuwuity.service"];
+        path = [pkgs.ffmpeg-headless];
+        restartTriggers = [settings];
+        preStart = ''
+          umask 0177
+          ${pkgs.envsubst}/bin/envsubst -o ${dir}/config.yaml -i ${settings}
+          if [ ! -f ${dir}/registration.yaml ]; then
+            ${package}/bin/mautrix-gmessages --generate-registration \
+              --config=${dir}/config.yaml --registration=${dir}/registration.yaml
+          fi
+          ${pkgs.yq}/bin/yq -s '.[0].appservice.as_token = .[1].as_token
+            | .[0].appservice.hs_token = .[1].hs_token | .[0]' \
+            ${dir}/config.yaml ${dir}/registration.yaml > ${dir}/config.yaml.tmp
+          mv ${dir}/config.yaml.tmp ${dir}/config.yaml
+        '';
+        serviceConfig = {
+          User = "mautrix-gmessages";
+          Group = "mautrix-gmessages";
+          EnvironmentFile = "${dir}/pickle.env";
+          WorkingDirectory = dir;
+          ExecStart = "${package}/bin/mautrix-gmessages --config=${dir}/config.yaml --registration=${dir}/registration.yaml";
+          Restart = "on-failure";
+          RestartSec = "30s";
+          LockPersonality = true;
+          NoNewPrivileges = true;
+          PrivateDevices = true;
+          PrivateTmp = true;
+          ProtectClock = true;
+          ProtectControlGroups = true;
+          ProtectHome = true;
+          ProtectHostname = true;
+          ProtectKernelLogs = true;
+          ProtectKernelModules = true;
+          ProtectKernelTunables = true;
+          ProtectSystem = "strict";
+          ReadWritePaths = [dir];
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          SystemCallArchitectures = "native";
+          SystemCallFilter = ["@system-service"];
+          UMask = "0027";
+        };
       };
 
       services.matrix-continuwuity = {
