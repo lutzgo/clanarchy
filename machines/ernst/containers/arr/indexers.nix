@@ -565,8 +565,17 @@ in {
 
       # It leaks (211 GB on 2026-12-11 before the host OOM-killed it). Normal use is a few hundred MB;
       # past the cap systemd kills it alone and restarts it.
-      MemoryHigh = "3G";
+      #
+      # No MemoryHigh and no swap: with MemoryHigh=3G it spent hours throttled
+      # and paging (9 GB swap peak, ~1 TB of disk I/O per leak cycle) before the
+      # 4G kill. A process stuck in reclaim cannot exit on SIGTERM. On
+      # 2026-12-11 and 2026-12-16 its stop ran past the container's own 90 s,
+      # the host SIGKILLed nspawn, and the restart failed on the leftover
+      # vb-arr ("File exists"). So it is killed at 4G straight away, and it gets
+      # 20 s to stop, well under the container's 90 s.
       MemoryMax = "4G";
+      MemorySwapMax = 0;
+      TimeoutStopSec = 20;
       Restart = lib.mkForce "always";
       RestartSec = 10;
 
