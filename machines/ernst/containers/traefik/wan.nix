@@ -264,6 +264,10 @@
     # the boundary (generated passwords, token-only registration); see `wanLoginPaths.matrix`.
     # Ledger row L28.
     "matrix"
+
+    # Collabora Online: wherever Nextcloud is, its editor must be too. WOPI access tokens minted
+    # by Nextcloud are the boundary; admin and convert-to are not routed. Ledger row L29.
+    "office"
   ];
 
   # ── THE LOGIN PATHS, PER SERVICE, AND WHAT THIS DOES NOT COVER ────────────

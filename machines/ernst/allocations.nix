@@ -182,6 +182,11 @@
       ip = "10.0.90.37";
       kind = "nspawn";
     };
+    collabora = {
+      seq = 30;
+      ip = "10.0.90.38";
+      kind = "nspawn";
+    };
   };
 
   # 08 and 09 lapsed and were never reclaimed; 0d was taken back by CWA. 22

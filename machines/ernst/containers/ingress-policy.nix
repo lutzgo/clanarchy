@@ -290,6 +290,11 @@ in rec {
     # login page breaks the client-server API.
     (h "matrix")
 
+    # Collabora Online: the Nextcloud Android app opens documents in a webview that cannot follow
+    # a 302. Every editing session carries a WOPI token Nextcloud minted for a logged-in user,
+    # and Nextcloud answers WOPI only from the Collabora container (containers/collabora.nix).
+    (h "office")
+
     # Music Assistant (M30).  IT SHIPPED IN `protectedHosts` AND MOVED HERE ONE
     # DAY LATER, which is the direction this file's header warns about — so the
     # reason has to be better than "it did not work".
