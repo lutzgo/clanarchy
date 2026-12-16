@@ -391,19 +391,20 @@
       linkConfig.RequiredForOnline = "enslaved";
     };
 
-    virtualisation.oci-containers.containers = lib.mapAttrs (_: image:
-      image
-      // {
-        extraOptions =
-          (image.extraOptions or [])
-          ++ [
-            "--network=ns:/run/netns/${netns}"
-            "--dns=${resolver}"
-            "--dns-search=${searchDomain}"
-          ]
-          ++ lib.optional (c.uidgid != null) "--user=${c.uidgid}";
-      })
-    c.images;
+    virtualisation.oci-containers.containers =
+      lib.mapAttrs (_: image:
+        image
+        // {
+          extraOptions =
+            (image.extraOptions or [])
+            ++ [
+              "--network=ns:/run/netns/${netns}"
+              "--dns=${resolver}"
+              "--dns-search=${searchDomain}"
+            ]
+            ++ lib.optional (c.uidgid != null) "--user=${c.uidgid}";
+        })
+      c.images;
 
     # Unused on this tier — the firewall is iptables inside the namespace,
     # above — but computed so the shape stays identical to nspawn's and a

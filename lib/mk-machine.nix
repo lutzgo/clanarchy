@@ -1,7 +1,9 @@
 # Machine-composition helpers: the `inputs` module arg and the shared module lists.
 {inputs}: rec {
   # `inputs` as a module arg on every machine.
-  mkModuleArgs = {extraArgs ? {}}: {
+  mkModuleArgs = {
+    extraArgs ? {},
+  }: {
     _module.args = {inherit inputs;} // extraArgs;
   };
 

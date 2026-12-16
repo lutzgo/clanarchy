@@ -69,15 +69,16 @@
     };
   };
 
-  images = lib.mapAttrs (id: p:
-    pkgs.fetchurl {
-      name = "hokusai-${lib.toLower id}.jpg";
-      url = commons p.path;
-      inherit (p) hash;
-      # Commons turns away clients that do not name themselves.
-      curlOptsList = ["-A" "nix-wallpaper-fetch/1.0"];
-    })
-  prints;
+  images =
+    lib.mapAttrs (id: p:
+      pkgs.fetchurl {
+        name = "hokusai-${lib.toLower id}.jpg";
+        url = commons p.path;
+        inherit (p) hash;
+        # Commons turns away clients that do not name themselves.
+        curlOptsList = ["-A" "nix-wallpaper-fetch/1.0"];
+      })
+    prints;
 
   package = pkgs.linkFarm "hokusai-wallpapers" (lib.concatLists (lib.mapAttrsToList (id: p: let
       dir = "share/wallpapers/Hokusai-${id}";
@@ -118,9 +119,10 @@ in {
       pathsToLink = ["/share/wallpapers"];
     };
     home-manager.users = lib.genAttrs cfg.users (_: {
-      home.file = lib.mapAttrs' (id: img:
-        lib.nameValuePair "Pictures/Wallpapers/Hokusai-${id}.jpg" {source = img;})
-      images;
+      home.file =
+        lib.mapAttrs' (id: img:
+          lib.nameValuePair "Pictures/Wallpapers/Hokusai-${id}.jpg" {source = img;})
+        images;
     });
   };
 }

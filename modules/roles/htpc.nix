@@ -498,18 +498,19 @@
   sessions =
     (pkgs.symlinkJoin {
       name = "clanarchy-htpc-sessions";
-      paths = lib.mapAttrsToList (id: e:
-        pkgs.writeTextDir "share/wayland-sessions/${id}.desktop" ''
-          [Desktop Entry]
-          Name=${e.name}
-          Exec=${
-            if cfg.autologin.enable
-            then "${sessionSelect}/bin/clanarchy-session-select ${e.mode}"
-            else "${sessionRun} ${e.mode}"
-          }
-          Type=Application
-        '')
-      sessionEntries;
+      paths =
+        lib.mapAttrsToList (id: e:
+          pkgs.writeTextDir "share/wayland-sessions/${id}.desktop" ''
+            [Desktop Entry]
+            Name=${e.name}
+            Exec=${
+              if cfg.autologin.enable
+              then "${sessionSelect}/bin/clanarchy-session-select ${e.mode}"
+              else "${sessionRun} ${e.mode}"
+            }
+            Type=Application
+          '')
+        sessionEntries;
     }).overrideAttrs
     (_: {passthru.providedSessions = lib.attrNames sessionEntries;});
 

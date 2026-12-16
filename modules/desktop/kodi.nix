@@ -1195,8 +1195,8 @@ in {
             ${lib.concatMapStringsSep "\n" (name: "drop ${lib.escapeShellArg name}") cfg.removedFavourites}
 
             ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: f: "ensure ${lib.escapeShellArg name} ${lib.escapeShellArg
-              "    <favourite name=\"${name}\" thumb=\"${f.thumb}\">System.Exec(&quot;${f.command}&quot;)</favourite>"}")
-            cfg.favourites)}
+                "    <favourite name=\"${name}\" thumb=\"${f.thumb}\">System.Exec(&quot;${f.command}&quot;)</favourite>"}")
+              cfg.favourites)}
           '';
         });
       };

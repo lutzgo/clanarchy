@@ -131,13 +131,13 @@
         settings.user == "lgo" && (config.clanarchy.users.lgo.enable or false);
 
       providerAttrs = lib.listToAttrs (map (p:
-        lib.nameValuePair p.id {
-          npm = "@ai-sdk/openai-compatible";
-          name = p.label;
-          options.baseURL = "http://127.0.0.1:${toString p.port}/v1";
-          models = lib.genAttrs p.models (_: {});
-        })
-      settings.providers);
+          lib.nameValuePair p.id {
+            npm = "@ai-sdk/openai-compatible";
+            name = p.label;
+            options.baseURL = "http://127.0.0.1:${toString p.port}/v1";
+            models = lib.genAttrs p.models (_: {});
+          })
+        settings.providers);
 
       declaredModels =
         lib.concatMap (p: map (m: "${p.id}/${m}") p.models) settings.providers;
