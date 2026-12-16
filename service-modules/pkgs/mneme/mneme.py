@@ -53,6 +53,7 @@ from aiohttp import web
 import mcp_endpoint
 from calendar_tools import CalendarTools
 from finance import FinanceTools
+from nextcloud_tools import NextcloudTools
 from mail import MailTools
 from memory import Wiki
 from tools import Toolbox
@@ -610,6 +611,16 @@ class Mneme:
                 host_header=cfg.calendar_host_header,
                 read_only=[n for n in cfg.calendar_read_only.split(",") if n],
             )
+        # Notes and files, with the calendar's Nextcloud login. MCP only (Hermes), like finances.
+        self.nextcloud = None
+        if cfg.calendar_url and cfg.nextcloud_notes_files:
+            self.nextcloud = NextcloudTools(
+                url=cfg.calendar_url,
+                user=cfg.calendar_user,
+                password=_read_secret(cfg.calendar_password_file),
+                host_header=cfg.calendar_host_header,
+                session_factory=lambda: self.session,
+            )
         self.finance = None
         if cfg.finance_url:
             self.finance = FinanceTools(
@@ -623,7 +634,7 @@ class Mneme:
         self.voice_tools = mcp_endpoint.Combined(self.tools, self.calendar)
         # Hermes is the MCP client; it must not hand tasks to itself.
         self.mcp_tools = mcp_endpoint.Combined(
-            self.tools, self.mail, self.calendar, self.finance, exclude=("hand_to_hermes",))
+            self.tools, self.mail, self.calendar, self.nextcloud, self.finance, exclude=("hand_to_hermes",))
 
     def context_for(self, messages: list[dict[str, Any]]) -> str:
         return build_context(
@@ -1047,6 +1058,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--finance-url", default="", help="Firefly III base URL for the MCP-only finance tools. Empty: none.")
     parser.add_argument("--finance-token-file", default="")
     parser.add_argument("--finance-host-header", default="", help="Host header to send (server reached by address).")
+    parser.add_argument("--nextcloud-notes-files", action="store_true",
+                        help="Also offer Nextcloud Notes and read-only Files tools (MCP only), with the calendar's login.")
     parser.add_argument("--calendar-read-only", default="", help="Comma-separated calendar names never written.")
 
     # ── M29b: memory, web search, images ────────────────────────────────────
@@ -1097,6 +1110,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.calendar_url and not (args.mcp and args.calendar_user and args.calendar_password_file):
         parser.error("--calendar-url requires --mcp, --calendar-user and --calendar-password-file")
+    if args.nextcloud_notes_files and not args.calendar_url:
+        parser.error("--nextcloud-notes-files requires --calendar-url")
     if args.finance_url and not (args.mcp and args.finance_token_file):
         parser.error("--finance-url requires --mcp and --finance-token-file")
     if args.mail_host and not (args.mcp and args.mail_user and args.mail_password_file):
@@ -1134,6 +1149,7 @@ def main(argv: list[str] | None = None) -> None:
                 ("mcp", cfg.mcp),
                 ("mail", bool(cfg.mail_host)),
                 ("calendar", bool(cfg.calendar_url)),
+                ("notes-files", bool(cfg.calendar_url and cfg.nextcloud_notes_files)),
                 ("finance", bool(cfg.finance_url)),
             )
             if on

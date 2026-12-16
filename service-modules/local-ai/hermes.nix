@@ -183,7 +183,7 @@
         home. You answer in the language the person used; German and English are mixed here.
         Be brief and concrete. When you do not know, say so.
 
-        The household's memory, its paper archive, web search, lutz's mailbox, calendars, task lists and the household ledger (Firefly) are tools whose names start with `mcp__house__`; the film, music and photo libraries are `mcp__media__`.
+        The household's memory, its paper archive, web search, lutz's mailbox, calendars, task lists, his Nextcloud notes and files, and the household ledger (Firefly) are tools whose names start with `mcp__house__`; the film, music and photo libraries are `mcp__media__`.
         Reach for the memory first for anything about this house or its people.
         You may draft and prepare; sending, deleting, merging and deploying are the person's.
         Mail you write goes to Drafts and is never sent; say so when you have saved one.
@@ -390,7 +390,8 @@
                     write_approval = true;
                     # Bundled skills that compete with the house tools (calendar, mail): the model loaded
                     # google-workspace for "Was steht heute im Kalender?" and offered a Google OAuth setup.
-                    disabled = ["google-workspace" "himalaya" "email-inbox-triage" "microsoft-office"];
+                    # The two note skills would do the same for "schreib auf die Einkaufsliste".
+                    disabled = ["google-workspace" "himalaya" "email-inbox-triage" "microsoft-office" "apple-notes" "obsidian"];
                   };
                   # Directory plugins are opt-in; no update checks against Nous's catalog.
                   plugins = {

@@ -900,6 +900,99 @@ def test_finance_errors_are_tool_answers_and_absent_without_token() -> None:
     assert "bad date" in out, out
 
 
+class _FakeNcResponse(_FakeResponse):
+    def __init__(self, status, data, headers=None, body=b""):
+        super().__init__(status, data)
+        self.headers, self._body = headers or {}, body
+
+        class _Content:
+            async def read(_, n=-1):
+                return self._body if n < 0 else self._body[:n]
+        self.content = _Content()
+
+
+class _FakeNextcloud:
+    """Stands in for aiohttp against Nextcloud's Notes, search and WebDAV endpoints."""
+
+    def __init__(self, status=200, file_type="text/markdown", file_body=b"# Liste\nMilch\n"):
+        self.status, self.calls = status, []
+        self.file_type, self.file_body = file_type, file_body
+        self.notes = {7: {"id": 7, "etag": "e7", "title": "Einkauf", "category": "Haushalt", "readonly": False,
+                          "modified": 2, "content": "Einkauf\nMilch"},
+                      8: {"id": 8, "etag": "e8", "title": "Ideen", "category": "", "readonly": False,
+                          "modified": 1, "content": "Ideen\nUrlaub"}}
+
+    def request(self, method, url, params=None, json=None, headers=None, auth=None, timeout=None):
+        self.calls.append((method, url, params, json, headers, auth))
+        if "/apps/notes/api/v1/notes" in url:
+            tail = url.rsplit("/notes", 1)[1].strip("/")
+            if method == "GET" and not tail:
+                return _FakeNcResponse(self.status, list(self.notes.values()))
+            if method == "GET":
+                return _FakeNcResponse(self.status, self.notes.get(int(tail)))
+            if method == "POST":
+                return _FakeNcResponse(self.status, {"id": 9, "title": json.get("title") or json["content"].split("\n")[0]})
+            if method == "PUT":
+                return _FakeNcResponse(412 if headers.get("If-Match") != '"e7"' else self.status, {})
+        if "/search/providers/files/search" in url:
+            return _FakeNcResponse(self.status, {"ocs": {"data": {"entries": [
+                {"title": "Liste.md", "subline": "in Documents", "attributes": {"path": "/Documents/Liste.md"}}]}}})
+        if "/remote.php/dav/files/" in url:
+            return _FakeNcResponse(self.status, None, {"Content-Type": self.file_type,
+                                                       "Content-Length": str(len(self.file_body))}, self.file_body)
+        raise AssertionError(f"unexpected {method} {url}")
+
+
+def _nextcloud(session, **over):
+    import nextcloud_tools
+    cfg = {"url": "http://[fdca:fe99::2]/remote.php/dav/", "user": "lgo", "password": "pw",
+           "host_header": "cloud.goclan.org"}
+    return nextcloud_tools.NextcloudTools(session_factory=lambda: session, **{**cfg, **over})
+
+
+def test_nextcloud_notes_list_read_add_with_basic_auth_and_host_header() -> None:
+    s = _FakeNextcloud()
+    tools = _nextcloud(s)
+    out = asyncio.run(tools.call("notes_list", {"query": "milch"}))
+    assert out == "- Einkauf · Haushalt · id 7", out
+    method, url, _, _, headers, auth = s.calls[0]
+    assert url == "http://[fdca:fe99::2]/index.php/apps/notes/api/v1/notes", url
+    assert headers["Host"] == "cloud.goclan.org" and auth.login == "lgo" and auth.password == "pw"
+    assert "Urlaub" in asyncio.run(tools.call("notes_read", {"id": 8}))
+    assert "id 9" in asyncio.run(tools.call("notes_add", {"text": "Neu\nText"}))
+    assert asyncio.run(tools.call("notes_add", {"text": "  "})).startswith("Refused")
+
+
+def test_nextcloud_append_keeps_the_text_and_sends_the_etag() -> None:
+    s = _FakeNextcloud()
+    out = asyncio.run(_nextcloud(s).call("notes_append", {"id": 7, "text": "Brot"}))
+    assert out == "Appended to Einkauf.", out
+    put = [c for c in s.calls if c[0] == "PUT"][0]
+    assert put[3] == {"content": "Einkauf\nMilch\nBrot\n"} and put[4]["If-Match"] == '"e7"', put
+    s.notes[7]["etag"] = "changed"
+    assert "changed meanwhile" in asyncio.run(_nextcloud(s).call("notes_append", {"id": 7, "text": "x"}))
+    assert not any(c[0] == "DELETE" for c in s.calls)
+
+
+def test_nextcloud_files_are_searched_and_read_as_text_only() -> None:
+    s = _FakeNextcloud()
+    tools = _nextcloud(s)
+    assert asyncio.run(tools.call("files_search", {"query": "liste"})) == "- Liste.md · Documents/Liste.md"
+    assert asyncio.run(tools.call("files_read", {"path": "Documents/Liste.md"})) == "# Liste\nMilch\n"
+    assert s.calls[-1][1] == "http://[fdca:fe99::2]/remote.php/dav/files/lgo/Documents/Liste.md", s.calls[-1][1]
+    assert asyncio.run(tools.call("files_read", {"path": "../x"})).startswith("Refused")
+    pdf = _nextcloud(_FakeNextcloud(file_type="application/pdf"))
+    assert "not a text file" in asyncio.run(pdf.call("files_read", {"path": "a.pdf"}))
+    big = _nextcloud(_FakeNextcloud(file_body=b"x" * 300_000))
+    assert "limit is 200 KB" in asyncio.run(big.call("files_read", {"path": "big.txt"}))
+
+
+def test_nextcloud_errors_are_tool_answers_and_absent_without_login() -> None:
+    assert _nextcloud(None, password="").schemas() == []
+    out = asyncio.run(_nextcloud(_FakeNextcloud(status=401)).call("notes_list", {}))
+    assert "refused the app password" in out, out
+
+
 def test_voice_gets_the_calendar_and_the_handoff_but_never_mail_or_finances() -> None:
     import os
     import tempfile
@@ -912,6 +1005,7 @@ def test_voice_gets_the_calendar_and_the_handoff_but_never_mail_or_finances() ->
         "--model", "m", "--soul-dir", soul, "--mcp",
         "--mail-host", "fdca::2", "--mail-user", "u", "--mail-password-file", os.path.join(d, "mail"),
         "--calendar-url", "http://cal/", "--calendar-user", "u", "--calendar-password-file", os.path.join(d, "cal"),
+        "--nextcloud-notes-files",
         "--finance-url", "http://ff", "--finance-token-file", os.path.join(d, "fin"),
         "--hermes-url", "http://hermes", "--hermes-key-file", os.path.join(d, "hermes"),
     ])
@@ -919,8 +1013,8 @@ def test_voice_gets_the_calendar_and_the_handoff_but_never_mail_or_finances() ->
     voice = {t["function"]["name"] for t in m.voice_tools.schemas()}
     mcp = {t["function"]["name"] for t in m.mcp_tools.schemas()}
     assert {"calendar_events", "calendar_add_event", "todo_list", "todo_add", "hand_to_hermes"} <= voice, voice
-    assert not any(n.startswith(("mail_", "finance_")) for n in voice), voice
-    assert "hand_to_hermes" not in mcp and {"finance_accounts", "calendar_events"} <= mcp, mcp
+    assert not any(n.startswith(("mail_", "finance_", "notes_", "files_")) for n in voice), voice
+    assert "hand_to_hermes" not in mcp and {"finance_accounts", "calendar_events", "notes_append", "files_read"} <= mcp, mcp
 
 
 def test_a_failed_voice_turn_speaks_german_not_the_error_text() -> None:

@@ -132,6 +132,15 @@
         default = [];
         description = "Calendar or task list names the tools never write (e.g. one owned by a sync job).";
       };
+      notesAndFiles = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Also offer Nextcloud Notes (list, read, add, append — never edit or delete) and read-only
+          Files tools (search, read text files), over MCP only, with the same login. Needs the
+          Notes app on that Nextcloud.
+        '';
+      };
     };
 
     mcp.enable = lib.mkOption {
@@ -463,6 +472,9 @@
                   "--calendar-password-file %d/calendar-password"
                   "--calendar-host-header ${settings.calendar.hostHeader}"
                   "--calendar-read-only ${lib.escapeShellArg (lib.concatStringsSep "," settings.calendar.readOnly)}"
+                ]
+                ++ lib.optionals (settings.calendar.url != "" && settings.calendar.notesAndFiles) [
+                  "--nextcloud-notes-files"
                 ]
                 ++ lib.optionals mem.enable [
                   "--wiki ${wikiDir}"
