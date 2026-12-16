@@ -687,7 +687,70 @@ in {
             integration_paperless # "send to Paperless" in the Files menu (M32)
             groupfolders # the shared `Go` Team Folder — see nextcloud-provision
             deck # kanban boards; citizengo.io had two (imported with `occ deck:import`)
+            forms # household surveys and sign-up lists
+            checksum # "Checksum" tab in a file's details sidebar
+            gpoddersync # AntennaPod subscription and episode sync (gpodder.net API)
+            nextpod # web view of what gpoddersync stores
+            maps # favourite places, tracks and photos on OpenStreetMap
+            phonetrack # Android location history (PhoneTrack/OsmAnd logging), GPX export
+            collectives # the household wiki: Markdown pages in a Team-Folder-like space
+            tables # structured lists — the stock/inventory use case
+            files_automatedtagging # Flow rules that tag files on upload
             ;
+
+          # ── Pinned from the app store's NC 35 entries, by hash ───────────
+          #
+          # Each is either Nextcloud GmbH's own (`nextcloud-releases/…`) or a
+          # long-maintained app; an app is PHP in this server's process with
+          # the database and every file, so a young single-author app is not
+          # added however small it looks. Bump: url + version + hash together.
+          integration_openstreetmap = pkgs.fetchNextcloudApp {
+            appName = "integration_openstreetmap";
+            appVersion = "4.3.1";
+            url = "https://github.com/nextcloud-releases/integration_openstreetmap/releases/download/v4.3.1/integration_openstreetmap-v4.3.1.tar.gz";
+            hash = "sha256-I742sporrzlV2SSzkxgmfjDDu+nMWVvqtnHrtf36aFg=";
+            license = "agpl3Plus";
+          };
+          # Matrix rooms in unified search and the dashboard; Element X stays the client.
+          integration_matrix = pkgs.fetchNextcloudApp {
+            appName = "integration_matrix";
+            appVersion = "1.2.0";
+            url = "https://github.com/nextcloud-releases/integration_matrix/releases/download/v1.2.0/integration_matrix-v1.2.0.tar.gz";
+            hash = "sha256-D+YvqE2Unuq0GjLJS2d3oJ0wjzOyH79CPgNdIEb+LGQ=";
+            license = "agpl3Plus";
+          };
+          # GPX tracks: view, compare, share. Same author as maps' track layer.
+          gpxpod = pkgs.fetchNextcloudApp {
+            appName = "gpxpod";
+            appVersion = "8.7.2";
+            url = "https://github.com/julien-nc/gpxpod/releases/download/v8.7.2/gpxpod-8.7.2.tar.gz";
+            hash = "sha256-qKjXP8G60AdifEz7v2eAnswVKCfg/6gWn6Su7Dqde7M=";
+            license = "agpl3Plus";
+          };
+          # "Compress to zip" in the Files menu, as a background job.
+          files_zip = pkgs.fetchNextcloudApp {
+            appName = "files_zip";
+            appVersion = "3.1.0";
+            url = "https://github.com/nextcloud-releases/files_zip/releases/download/v3.1.0/files_zip-v3.1.0.tar.gz";
+            hash = "sha256-scuG54Paj2x31EJnrbtF4LtoCAmkyxuzYmcVQZmDKCo=";
+            license = "agpl3Plus";
+          };
+          # Duplicate files in the file tree (Immich already handles photos).
+          duplicatefinder = pkgs.fetchNextcloudApp {
+            appName = "duplicatefinder";
+            appVersion = "1.9.2";
+            url = "https://github.com/eldertek/duplicatefinder/releases/download/v1.9.2/duplicatefinder-v1.9.2.tar.gz";
+            hash = "sha256-liD6tAwAvbbLaVpDWlguL/y5QMzO1NAwL/LzrJpUAxg=";
+            license = "agpl3Plus";
+          };
+          # A theme on trial: delete this entry to go back to the stock look.
+          neutron_theme = pkgs.fetchNextcloudApp {
+            appName = "neutron_theme";
+            appVersion = "2.1.2";
+            url = "https://github.com/neutron-theme/neutron-design/releases/download/v2.1.2/neutron_theme.tar.gz";
+            hash = "sha256-0n+yXPOXt25fHVihjjbLJ19Kgm/pqW7jGziAZyXjAiQ=";
+            license = "agpl3Plus";
+          };
 
           # NOT in the curated set, so pinned here by hash.  Still a pull
           # request, still no appstore; a bump is this url and hash.  The app
@@ -1060,6 +1123,9 @@ in {
           # OWN Immich API key, so no credential is shared between accounts.
           nextcloud-occ config:app:set integration_immich default_server_url --value='https://photos.${baseDomain}'
           nextcloud-occ config:app:set integration_immich default_auth_method --value=api_key
+
+          # Share-by-mail ships in the tarball; SMTP above is what makes it send.
+          nextcloud-occ app:enable sharebymail
         '';
       };
 
