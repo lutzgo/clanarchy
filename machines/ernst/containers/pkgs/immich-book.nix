@@ -1,0 +1,39 @@
+# machines/ernst/containers/pkgs/immich-book.nix
+#
+# Immich Book: a static React app that lays out an Immich album as a printable
+# PDF photo book, entirely in the browser.  Built for the /book/ prefix of
+# photos.goclan.org (containers/traefik.nix serves it), so it is same-origin
+# with Immich and needs no CORS.  $out is the built site, nothing else.
+{
+  lib,
+  buildNpmPackage,
+  fetchFromGitHub,
+}:
+buildNpmPackage {
+  pname = "immich-book";
+  version = "0-unstable-2025-12-07";
+
+  src = fetchFromGitHub {
+    owner = "ch1bo";
+    repo = "immich-book";
+    rev = "bda8daea8b9dd1e035813f1f7a8fa169ff9153f2";
+    hash = "sha256-kxQ25fqeidIDIx7j5XCXhIqwF6BVa9VJLP7iyvk8EsI=";
+  };
+
+  npmDepsHash = "sha256-ZvIKIr63ysDhfQMW8UvlERxOdGe28b6ZVfdKGeFpHSQ=";
+
+  # vite.config.js reads this into `base`; assets resolve under /book/.
+  env.VITE_BASE_PATH = "/book/";
+
+  installPhase = ''
+    runHook preInstall
+    cp -r dist $out
+    runHook postInstall
+  '';
+
+  meta = {
+    description = "Create photo books from Immich albums";
+    homepage = "https://github.com/ch1bo/immich-book";
+    license = lib.licenses.agpl3Only;
+  };
+}
