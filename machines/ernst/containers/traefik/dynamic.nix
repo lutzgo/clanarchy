@@ -66,6 +66,9 @@
   ovumcyPort,
   collaboraAddr,
   collaboraPort,
+  rtcAddr,
+  livekitPort,
+  lkJwtPort,
   fireflyAddr,
   fireflyPort,
   massAddr,
@@ -842,6 +845,21 @@
     # Collabora Online: no forward-auth (the Nextcloud app's webview), WOPI tokens are the
     # boundary — see containers/collabora.nix. Never routed: the admin console and its socket,
     # and the unauthenticated document conversion API. Also on the WAN (wan.nix).
+    # MatrixRTC (containers/rtc.nix). No forward-auth: Element X calls these from inside a call.
+    # The token paths go to lk-jwt-service (Matrix OpenID token in, LiveKit JWT out); everything
+    # else is LiveKit's signalling, which refuses a connection without such a JWT. Both on the WAN.
+    rtc-jwt = {
+      rule = "Host(`rtc.${baseDomain}`) && (PathPrefix(`/sfu/get`) || PathPrefix(`/get_token`) || Path(`/healthz`))";
+      entryPoints = ["websecure"];
+      priority = 500;
+      service = "rtc-jwt";
+    };
+    rtc = {
+      rule = "Host(`rtc.${baseDomain}`)";
+      entryPoints = ["websecure"];
+      service = "rtc";
+    };
+
     office = {
       rule = "Host(`office.${baseDomain}`) && !PathPrefix(`/browser/dist/admin`) && !PathPrefix(`/cool/adminws`) && !PathPrefix(`/cool/convert-to`) && !PathPrefix(`/lool/convert-to`)";
       entryPoints = ["websecure"];
@@ -1103,6 +1121,8 @@
     matrix.loadBalancer.servers = [{url = "http://${matrixAddr}:${toString matrixPort}/";}];
     finance.loadBalancer.servers = [{url = "http://${fireflyAddr}:${toString fireflyPort}/";}];
     cycle.loadBalancer.servers = [{url = "http://${ovumcyAddr}:${toString ovumcyPort}/";}];
+    rtc-jwt.loadBalancer.servers = [{url = "http://${rtcAddr}:${toString lkJwtPort}/";}];
+    rtc.loadBalancer.servers = [{url = "http://${rtcAddr}:${toString livekitPort}/";}];
     office.loadBalancer.servers = [{url = "http://${collaboraAddr}:${toString collaboraPort}/";}];
 
     # M31 — nginx inside the MAIL container, serving one static file.

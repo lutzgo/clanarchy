@@ -270,6 +270,12 @@
     # Collabora Online: wherever Nextcloud is, its editor must be too. WOPI access tokens minted
     # by Nextcloud are the boundary; admin and convert-to are not routed. Ledger row L29.
     "office"
+
+    # MatrixRTC: calls with someone away from home. lk-jwt-service checks the Matrix OpenID
+    # token against the homeserver and lets only our users start a call; LiveKit refuses a
+    # socket without its JWT. Ledger row L30 (the media ports are DNATs, L31).
+    "rtc-jwt"
+    "rtc"
   ];
 
   # ── THE LOGIN PATHS, PER SERVICE, AND WHAT THIS DOES NOT COVER ────────────

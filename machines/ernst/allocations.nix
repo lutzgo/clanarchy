@@ -187,6 +187,11 @@
       ip = "10.0.90.38";
       kind = "nspawn";
     };
+    rtc = {
+      seq = 31;
+      ip = "10.0.90.39";
+      kind = "nspawn";
+    };
   };
 
   # 08 and 09 lapsed and were never reclaimed; 0d was taken back by CWA. 22

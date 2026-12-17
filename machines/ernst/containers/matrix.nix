@@ -359,6 +359,13 @@ in {
           # OAuth, and resetting cross-signing then wants a browser step (auth/m.oauth/fallback/web)
           # this server does not implement: 404, and no client could verify (2026-12-11).
           oauth.compatibility_mode = "disabled";
+          # Element Call's SFU (containers/rtc.nix), advertised to clients as a MatrixRTC transport.
+          matrix_rtc.foci = [
+            {
+              type = "livekit";
+              livekit_service_url = "https://rtc.goclan.org";
+            }
+          ];
         };
       };
       systemd.services.continuwuity = {
