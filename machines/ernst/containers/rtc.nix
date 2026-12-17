@@ -13,7 +13,7 @@
 #     7881/tcp is ICE-TCP for networks that block UDP.
 #
 # LiveKit learns the public address by STUN (`use_external_ip`), because the WAN address is not
-# ours to pin. Clients on the home network reach that address through the UDM's NAT loopback.
+# ours to pin. It advertises 10.0.90.39 too, for clients at home: the UDM has no NAT loopback.
 #
 # No state: rooms live in memory, and both services run as DynamicUser with nothing on disk.
 {
@@ -103,7 +103,18 @@ in {
           rtc = {
             udp_port = udpPort;
             tcp_port = tcpPort;
+            # LiveKit opens the single muxed port only when no ICE port range is set: a range
+            # takes precedence (mediatransportutil rtcconfig). The module defaults it to
+            # 50000–51000, which left 7882 closed and media on unforwarded random ports.
+            port_range_start = 0;
+            port_range_end = 0;
             use_external_ip = true;
+            # The UDM does no NAT loopback, so a phone at home cannot reach the public address
+            # it is given. Offer 10.0.90.39 as well; clients pick whichever connects.
+            advertise_internal_ip = true;
+            # Validation sends a packet to the public address and waits for it to come back,
+            # which needs that same loopback: it can only time out here, costing 5 s per start.
+            skip_external_ip_validation = true;
           };
           # Matrix rooms are created by lk-jwt-service on demand, not by clients.
           room.auto_create = false;
