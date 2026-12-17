@@ -513,6 +513,7 @@
             ./machines/ernst/containers/matrix.nix
             ./machines/ernst/containers/ovumcy.nix
             ./machines/ernst/containers/collabora.nix
+            ./machines/ernst/containers/rtc.nix
             ./machines/ernst/containers/firefly.nix
             # Imported here: `inputs` reaches a machine module via _module.args, and reading that
             # from an `imports` list is infinite recursion.

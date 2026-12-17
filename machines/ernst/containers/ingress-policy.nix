@@ -295,6 +295,11 @@ in rec {
     # and Nextcloud answers WOPI only from the Collabora container (containers/collabora.nix).
     (h "office")
 
+    # MatrixRTC (Element Call): Element X fetches a token and opens the LiveKit socket from inside
+    # a call, with no browser to follow a 302. Matrix OpenID tokens and LiveKit JWTs are the
+    # boundary (containers/rtc.nix).
+    (h "rtc")
+
     # Music Assistant (M30).  IT SHIPPED IN `protectedHosts` AND MOVED HERE ONE
     # DAY LATER, which is the direction this file's header warns about — so the
     # reason has to be better than "it did not work".

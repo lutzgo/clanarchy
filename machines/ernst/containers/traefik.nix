@@ -316,6 +316,9 @@
     ovumcyPort
     collaboraAddr
     collaboraPort
+    rtcAddr
+    livekitPort
+    lkJwtPort
     fireflyAddr
     fireflyPort
     massAddr

@@ -300,6 +300,11 @@ rec {
   collaboraAddr = "10.0.90.38";
   collaboraPort = 9980;
 
+  # MatrixRTC (containers/rtc.nix): LiveKit's signalling and lk-jwt-service.
+  rtcAddr = "10.0.90.39";
+  livekitPort = 7880;
+  lkJwtPort = 8080;
+
   # Music Assistant — the player controller over Navidrome's library, an APP
   # in the HAOS guest, on its VLAN 90 leg (hass0, 10.0.90.27).  The app runs
   # with host networking, so 8095 is the guest's own port.
