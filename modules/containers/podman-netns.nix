@@ -324,7 +324,16 @@
             CapabilityBoundingSet = ["CAP_NET_ADMIN" "CAP_NET_RAW" "CAP_NET_BIND_SERVICE"];
             NoNewPrivileges = true;
             ProtectSystem = "strict";
-            ReadWritePaths = ["/run/dhcpcd" "/var/lib/dhcpcd"];
+            # systemd creates both dirs and makes them writable. They used to
+            # be ReadWritePaths, which only bind an EXISTING path: nothing
+            # created them, so after a reboot (an empty /run, and an
+            # impermanent /var/lib) every *-dhcp unit died at NAMESPACE (226)
+            # and its container came up without IPv4 — ernst, 2026-12-16 to -17.
+            # All the *-dhcp units share them, hence Preserve: one unit
+            # stopping must not delete /run/dhcpcd under the others.
+            RuntimeDirectory = "dhcpcd";
+            RuntimeDirectoryPreserve = "yes";
+            StateDirectory = "dhcpcd";
             ProtectHome = true;
             PrivateTmp = true;
             PrivateDevices = true;
