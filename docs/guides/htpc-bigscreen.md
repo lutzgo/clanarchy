@@ -76,7 +76,7 @@ done
 ```
 
 On ernst the TV is `card1-HDMI-A-1` (dGPU, `0000:03:00.0`) and the Comet KVM is
-`card0-HDMI-A-2` (iGPU). If the TV shows `disconnected` while it is switched on,
+`card2-HDMI-A-2` (iGPU). If the TV shows `disconnected` while it is switched on,
 that is a cable or input-selection problem, not a NixOS one — and the session
 log says so:
 
@@ -245,12 +245,13 @@ nix path-info -r <plasma-bigscreen> | grep -c kdeconnect
 
 ### Why the GPU is pinned by PCI address
 
-ernst has two AMD GPUs, and the card numbering is **inverted** relative to PCI
-order:
+ernst has two AMD GPUs. Until 2026-12-18 the card numbering was inverted
+relative to PCI order (iGPU `card0` at `7b:00.0`); since the HBA slot move it
+is:
 
 ```
 pci-0000:03:00.0-card -> ../card1     # RX 7900 XTX  -> TV        (HDMI-A-1)
-pci-0000:7b:00.0-card -> ../card0     # Granite Ridge iGPU -> KVM (HDMI-A-2)
+pci-0000:7a:00.0-card -> ../card2     # Granite Ridge iGPU -> KVM (HDMI-A-2)
 ```
 
 Card numbering is enumeration order and can flip on a kernel bump. A flip

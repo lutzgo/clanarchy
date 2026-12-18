@@ -223,10 +223,11 @@
     autologin.enable = true;
 
     # The TV hangs off the dGPU (Navi 31 / RX 7900 XTX at 0000:03:00.0,
-    # card1-HDMI-A-1).  The iGPU at 0000:7b:00.0 stays reserved for the
-    # GL.iNet Comet KVM on card0-HDMI-A-2, which is why the GPU is pinned
+    # card1-HDMI-A-1).  The iGPU at 0000:7a:00.0 stays reserved for the
+    # GL.iNet Comet KVM on card2-HDMI-A-2, which is why the GPU is pinned
     # by PCI address rather than left to the compositor's own choice:
-    # card numbering is *inverted* here (the dGPU is card1) and can flip
+    # card numbering is enumeration order (card0 was the iGPU until
+    # 2026-12-18, now it is card2) and can flip
     # on a kernel bump, which would put the session on the KVM's head and
     # take the compute card away from ROCm.
     #

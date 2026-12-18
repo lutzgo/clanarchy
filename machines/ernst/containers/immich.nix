@@ -138,7 +138,7 @@
 #     is that only one workload holds it at a time.  A photo indexer that wakes
 #     up whenever a phone uploads is the worst possible third claimant.
 #     Video thumbnailing/transcoding would want the Granite Ridge iGPU at
-#     0000:7b:00.0 — which invariant #5 assigns to Jellyfin's VAAPI, the one
+#     0000:7a:00.0 — which invariant #5 assigns to Jellyfin's VAAPI, the one
 #     job on this machine where a stall is visible on a television.
 #
 #   So ML and transcoding both run on the CPU.  The cost is real and bounded:

@@ -68,9 +68,11 @@ evaluation if a router disagrees with it.
   VRAM. **Never VFIO-bind it**: exclusive binding is the mutually-exclusive
   outcome `clan.nix` explicitly rejects, and it is why the Bigscreen-in-a-VM
   escape route was not taken.
-- `0000:7b:00.0` — Granite Ridge iGPU (`card0`): Jellyfin's VAAPI device, and the
-  head the GL.iNet Comet KVM watches. Card numbering here is *inverted*, which is
-  why both are pinned by PCI address and never by `renderD*` number.
+- `0000:7a:00.0` (was `7b:00.0` until the HBA slot move on 2026-12-18) — Granite
+  Ridge iGPU (`card2`), PCI ID `1002:13c0`: Jellyfin's VAAPI device, and the
+  head the GL.iNet Comet KVM watches. Card numbering is enumeration order, so
+  neither GPU is ever addressed by `renderD*` number. Jellyfin pins the iGPU by
+  its PCI ID, because the chipset-side PCI address moves when cards move.
 - The one real mutual exclusion is `display-manager.service` vs the Bigscreen
   container — both want KMS on the same card. That is what the flag file and
   `ConditionPathExists` in `modules/roles/htpc.nix` enforce.
