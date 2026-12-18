@@ -134,6 +134,10 @@
   # udev otherwise loads it ~1 s after switch-root (measured 2026-12-04).
   boot.initrd.kernelModules = ["sp5100_tco"];
 
+  # The TV behind the soundbar needs seconds to sync, so the default 5 s left
+  # no time to press `e` for a recovery kernel parameter.
+  boot.loader.timeout = 15;
+
   # ── mirroredBoots follow-up (currently commented out) ─────────────────────
   # The default bootloader wiring (modules/base.nix: boot.loader.systemd-boot.enable
   # + boot.loader.efi.canTouchEfiVariables) installs to a single ESP mounted at
