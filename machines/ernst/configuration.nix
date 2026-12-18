@@ -21,7 +21,7 @@
   boot.kernelPackages = pkgs.linuxPackages_6_18;
   # DNS: no global `networking.search` — see modules/networking/resolved.nix.
   # The skynet.lan search suffix + Technitium pin will be attached to the
-  # static enp13s0 networkd unit in Phase 2 (still DHCP as of now).
+  # static trunk0 networkd unit in Phase 2 (still DHCP as of now).
 
   clanarchy.locale = {
     language = "en_US";

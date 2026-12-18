@@ -235,7 +235,7 @@ in {
     # OPT-IN — see clanarchy.initrdSsh.debug.
     #
     # THE REASON THIS EXISTS: on 2026-08-24 nothing in the journal could answer
-    # "did enp13s0 actually have 10.0.50.10 in stage 1?".  networkd logs a DHCP
+    # "did trunk0 actually have 10.0.50.10 in stage 1?".  networkd logs a DHCP
     # lease but not a static address, so the only IPv4 evidence for the whole
     # initrd was an absence — and an absence is not a measurement, which is the
     # mistake this file's history already records twice.

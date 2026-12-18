@@ -54,7 +54,7 @@
 #   M9 called this "genuinely unsolved in this repo", and it was: a tap is the
 #   microvm primitive, a vb-* veth the nspawn one, and podman is neither.
 #   macvlan is REJECTED for this architecture (on br0 it rides br0's own self
-#   VLAN 50, and on enp13s0 the trunk's native VLAN, also 50 — M2 established
+#   VLAN 50, and on trunk0 the trunk's native VLAN, also 50 — M2 established
 #   this; do not re-derive it).
 #
 #   WHAT THIS FILE DOES: build the netns OURSELVES with the repo's ordinary

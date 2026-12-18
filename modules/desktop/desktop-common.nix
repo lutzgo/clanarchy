@@ -68,7 +68,7 @@
     # Verified on miralda before landing this.
     #
     # GUARDED, because ernst imports this module too (the htpc role's desktop
-    # arm) and its networkd genuinely owns br0 and the enp13s0 uplink — see the
+    # arm) and its networkd genuinely owns br0 and the trunk0 uplink — see the
     # matchConfig note in machines/ernst/networking.nix, which had to repair a
     # *different* symptom of the same catch-all-unit behaviour. Unmanaging
     # physical links there would take the bridge host off the network. A mkIf,

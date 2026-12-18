@@ -1,26 +1,31 @@
 # ernst — VLAN-filtering bridge networking (systemd-networkd).
 #
 # ── Physical NICs (AM5 / X870E) ───────────────────────────────────────────
-#   enp13s0  Marvell AQtion AQC113CS (atlantic) — 10GBASE-T copper into
-#            USW Pro 24 PoE **port 6**, which is a GbE port, so the link
-#            negotiates at 1000 Mb/s (verified 2026-08-19: /sys/class/net/
-#            enp13s0/speed = 1000).  Earlier revisions of this file called it
-#            "SFP+ to the UDM-Pro" — wrong on both counts; the UDM-Pro's
-#            SFP+2 is the 10G uplink to that switch, not ernst's port.
-#            NO LONGER carries an address: it is a TAGGED TRUNK PORT on br0.
-#            Takes ~10 s to gain link at boot; docs/guides/remote-unlock.md
-#            polls for exactly that reason.
-#   enp12s0  Intel I226-V 2.5G (igc) — since M8 (2026-08-27) the DIRECT link
-#            to the FRITZ!Box 6591's LAN, enslaved to the two-port bridge
-#            br-fritz for the tvheadend container's SAT>IP leg.  Owned by
-#            machines/ernst/containers/tvheadend.nix (units live with the
-#            service); RequiredForOnline=no there, so it still never blocks
-#            boot (see note 6).  The FRITZ segment never touches br0, the
-#            trunk, or any skynet VLAN — that isolation is the point.
+#   trunk0     Marvell AQtion AQC113CS (atlantic) — 10GBASE-T copper into
+#              USW Pro 24 PoE **port 6**, which is a GbE port, so the link
+#              negotiates at 1000 Mb/s (verified 2026-08-19, then named
+#              enp13s0: /sys/class/net/enp13s0/speed = 1000).  Earlier
+#              revisions of this file called it "SFP+ to the UDM-Pro" — wrong
+#              on both counts; the UDM-Pro's SFP+2 is the 10G uplink to that
+#              switch, not ernst's port.
+#              NO LONGER carries an address: it is a TAGGED TRUNK PORT on br0.
+#              Takes ~10 s to gain link at boot; docs/guides/remote-unlock.md
+#              polls for exactly that reason.
+#   fritzlan0  Intel I226-V 2.5G (igc) — since M8 (2026-08-27) the DIRECT link
+#              to the FRITZ!Box 6591's LAN, enslaved to the two-port bridge
+#              br-fritz for the tvheadend container's SAT>IP leg.  Owned by
+#              machines/ernst/containers/tvheadend.nix (units live with the
+#              service); RequiredForOnline=no there, so it still never blocks
+#              boot (see note 6).  The FRITZ segment never touches br0, the
+#              trunk, or any skynet VLAN — that isolation is the point.
+#
+#   Both names are set by the .link files below, NOT derived from the PCI
+#   path: a card moved between chipset slots renumbers the buses, and the
+#   old enp13s0/enp12s0 names then matched no unit (2026-12-18).
 #
 # ── Topology ──────────────────────────────────────────────────────────────
 #
-#   UDM-Pro SFP+ ══ trunk ══ enp13s0 ──┐
+#   UDM-Pro SFP+ ══ trunk ══ trunk0 ──┐
 #                                      ├─ br0 ─ 10.0.50.10/24  (host, untagged VLAN 50)
 #   per-service veths / taps (M2b…) ───┘
 #
@@ -106,7 +111,7 @@
 #
 #    br0's own list is 50 ONLY, deliberately.  The bridge master's membership
 #    governs what the HOST terminates, not what the ports forward between
-#    themselves: a future tap on VLAN 90 reaches enp13s0's VLAN 90 without br0
+#    themselves: a future tap on VLAN 90 reaches trunk0's VLAN 90 without br0
 #    being a member, because ernst does not hold an address there.  Add a VLAN
 #    here only if the host itself needs to speak on it — which would also put
 #    Avahi's unpinned mDNS reflector onto that VLAN (modules/networking/
@@ -125,7 +130,7 @@
 #
 # 6. wait-online.  clan-core sets `systemd.network.wait-online.enable = false`
 #    as a PLAIN assignment (nixosModules/clanCore/networking.nix), so nothing
-#    here can block boot on the unplugged enp12s0, and the anyInterface /
+#    here can block boot on the unplugged fritzlan0, and the anyInterface /
 #    ignoredInterfaces workaround an earlier revision of this file suggested
 #    would be inert (it would also need mkForce to re-enable the service at
 #    all).  RequiredForOnline below is therefore `networkctl` hygiene and
@@ -144,6 +149,18 @@
   # change; see ./allocations.nix for why it is data now, and for the rules
   # the assertions below enforce.
   alloc = import ./allocations.nix;
+
+  # Used by systemd.network.links AND boot.initrd.systemd.network.links.
+  nicLinks = {
+    "10-trunk0" = {
+      matchConfig.PermanentMACAddress = "a0:ad:9f:1c:9d:74";
+      linkConfig.Name = "trunk0";
+    };
+    "10-fritzlan0" = {
+      matchConfig.PermanentMACAddress = "a0:ad:9f:1e:c5:35";
+      linkConfig.Name = "fritzlan0";
+    };
+  };
 
   macOf = vlan: seq: "02:00:00:${vlan}:00:${lib.toLower (lib.fixedWidthString 2 "0" (lib.toHexString seq))}";
 in {
@@ -433,6 +450,18 @@ in {
   ];
 
   ###########################################################################
+  # Stable NIC names, in BOTH stages (stage 1 has its own udev and .link set).
+  #
+  # PermanentMACAddress, not MACAddress: the initrd sets the trunk's MAC to
+  # br0's (initrdSsh.macAddress below) and it keeps that after switch-root.
+  # Both MACs MEASURED on the console 2026-12-18 (ip -br link); a board swap
+  # means updating them here.
+  # 10- sorts before nixpkgs' 99-default.link; the first matching .link wins.
+  ###########################################################################
+  systemd.network.links = nicLinks;
+  boot.initrd.systemd.network.links = nicLinks;
+
+  ###########################################################################
   # The bridge device.
   ###########################################################################
   systemd.network.netdevs."50-br0" = {
@@ -443,18 +472,18 @@ in {
       #
       # M2 deferred this to M2b on the theory that a Linux bridge adopts the
       # numerically LOWEST port MAC, so the veth M2b adds (random, locally
-      # administered, 0x02/0x06/0x0a… — all below enp13s0's 0xa0) would
+      # administered, 0x02/0x06/0x0a… — all below trunk0's 0xa0) would
       # silently move the host's L2 identity.  MEASURED ON ernst 2026-08-20,
       # that is not what happens here:
       #
-      #   ip -br link show br0            → b2:8b:e1:f2:1e:7c   (NOT enp13s0's)
+      #   ip -br link show br0            → b2:8b:e1:f2:1e:7c   (NOT trunk0's)
       #   cat /sys/class/net/br0/addr_assign_type → 3            (NET_ADDR_SET)
       #
       # systemd-networkd sets a MAC on the netdevs it creates, so br0 is
       # NET_ADDR_SET and br_stp_recalculate_bridge_id() returns early rather
       # than adopting a port address.  The kernel behaviour is real; it just
       # cannot fire on a networkd-created bridge.  So M2b's veth was never a
-      # threat to ernst's MAC, and pinning to enp13s0's a0:ad:9f:1c:9d:74 —
+      # threat to ernst's MAC, and pinning to trunk0's a0:ad:9f:1c:9d:74 —
       # as M2 and the cutover runbook both instructed — would have CHANGED
       # br0's address on the same deploy that moves Jellyfin, on the interface
       # carrying ernst's only management address.  Two risks, one deploy, for
@@ -483,7 +512,7 @@ in {
 
   ###########################################################################
   # br0 — the host's L3 identity.  Address / Gateway / DNS / Domains /
-  # MulticastDNS are carried over verbatim from the old 50-enp13s0 unit.
+  # MulticastDNS are carried over verbatim from the old 50-trunk0 unit.
   ###########################################################################
   systemd.network.networks."50-br0" = {
     matchConfig.Name = "br0";
@@ -514,10 +543,10 @@ in {
   };
 
   ###########################################################################
-  # enp13s0 — tagged trunk port on br0.  No address of its own.
+  # trunk0 — tagged trunk port on br0.  No address of its own.
   ###########################################################################
-  systemd.network.networks."50-enp13s0" = {
-    matchConfig.Name = "enp13s0";
+  systemd.network.networks."50-trunk0" = {
+    matchConfig.Name = "trunk0";
     networkConfig = {
       Bridge = "br0";
       # A bridge port carries no L3 of its own.
@@ -596,8 +625,8 @@ in {
   ###########################################################################
   networking.networkmanager.unmanaged = [
     "interface-name:br0"
-    "interface-name:enp13s0"
-    "interface-name:enp12s0"
+    "interface-name:trunk0"
+    "interface-name:fritzlan0"
     "interface-name:tap-*"
   ];
 
@@ -691,10 +720,10 @@ in {
 
   ###########################################################################
   # Stage-1 SSH for remote zroot passphrase entry — UNCHANGED, and it must
-  # stay bound to the RAW enp13s0.
+  # stay bound to the RAW trunk0.
   #
   # Stage 1 has no bridge and no br0: boot.initrd.systemd.network is a separate
-  # unit tree (boot.initrd.systemd.network.networks."50-initrd-enp13s0", from
+  # unit tree (boot.initrd.systemd.network.networks."50-initrd-trunk0", from
   # modules/networking/initrd-ssh.nix), so there is no collision with the
   # stage-2 50-* units above and nothing there needs to change.
   #
@@ -708,14 +737,14 @@ in {
   ###########################################################################
   clanarchy.initrdSsh = {
     enable = true;
-    interface = "enp13s0";
+    interface = "trunk0";
     address = "10.0.50.10/24"; # same as running-system; never up simultaneously
     gateway = "10.0.50.1";
-    # br0's pinned MAC (netdev 50-br0 above). In stage 1 the raw enp13s0
+    # br0's pinned MAC (netdev 50-br0 above). In stage 1 the raw trunk0
     # answers for 10.0.50.10, and with its own a0:ad:9f:1c:9d:74 the UDM kept
     # sending to br0's MAC: no packet reached the initrd sshd (2026-11-24).
-    # Side effect, harmless: enp13s0 keeps this MAC after switch-root, the
-    # same address br0 already uses; enp13s0 is a bridge port with no L3.
+    # Side effect, harmless: trunk0 keeps this MAC after switch-root, the
+    # same address br0 already uses; trunk0 is a bridge port with no L3.
     macAddress = "b2:8b:e1:f2:1e:7c";
     kernelModules = ["atlantic" "igc"];
     authorizedKeyFiles = [

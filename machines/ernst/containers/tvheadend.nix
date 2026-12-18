@@ -17,7 +17,7 @@
 #
 # ── THE FRITZ!BOX IS DIRECTLY ATTACHED — no VLAN, no UDM-Pro, no ZBF rule ───
 #
-#   A FRITZ LAN port is cabled STRAIGHT INTO enp12s0, ernst's second NIC.  The
+#   A FRITZ LAN port is cabled STRAIGHT INTO fritzlan0, ernst's second NIC.  The
 #   whole flow — RTSP control and the unicast RTP return — stays on a two-port
 #   bridge (br-fritz) that never touches the UDM-Pro, so the RTP return path is
 #   ONE iptables line in this container, and the FRITZ's DHCP server and IPv6
@@ -40,7 +40,7 @@
 #   6to4 prefix plus an fd93: ULA).  ernst must never accept them — SN2 — which
 #   is why every interface in this file pins `IPv6AcceptRA = false`.  During
 #   Phase 0 the host briefly picked up a v6 default route via the FRITZ from a
-#   manually-upped enp12s0; the networkd units below make that impossible by
+#   manually-upped fritzlan0; the networkd units below make that impossible by
 #   construction.
 #
 # ── PHASE 0 EVIDENCE (measured 2026-08-27, from ernst over this very link) ──
@@ -254,7 +254,7 @@ in {
   system.extraDependencies = [picons.src];
 
   ##############################################################################
-  # Host side 1 — the FRITZ segment: enp12s0 ⇄ br-fritz ⇄ container fritz0.
+  # Host side 1 — the FRITZ segment: fritzlan0 ⇄ br-fritz ⇄ container fritz0.
   #
   # A dedicated two-port bridge.  The host itself holds NO address on it —
   # debugging goes through the container (`nixos-container run tvheadend`,
@@ -282,13 +282,13 @@ in {
     linkConfig.RequiredForOnline = "no";
   };
 
-  # enp12s0 — the physical leg to the FRITZ!Box.  networkd owns the
+  # fritzlan0 — the physical leg to the FRITZ!Box.  networkd owns the
   # enslavement (Bridge=), like the microvm tap pattern A: nothing else
   # competes for this link, so there is no KeepMaster race to work around.
-  # machines/ernst/networking.nix's header note about enp12s0 being unplugged
+  # machines/ernst/networking.nix's header note about fritzlan0 being unplugged
   # is updated to point here.
-  systemd.network.networks."60-enp12s0" = {
-    matchConfig.Name = "enp12s0";
+  systemd.network.networks."60-fritzlan0" = {
+    matchConfig.Name = "fritzlan0";
     networkConfig = {
       Bridge = "br-fritz";
       LinkLocalAddressing = "no";
@@ -301,9 +301,9 @@ in {
 
   # Avahi must not discover this segment.  With no host address here it has
   # nothing to bind, but the exclusion is stated rather than left to that
-  # accident — during Phase 0, a manually-addressed enp12s0 had avahi
+  # accident — during Phase 0, a manually-addressed fritzlan0 had avahi
   # broadcasting ernst's mDNS onto the FRITZ segment within seconds.
-  services.avahi.settings.server."deny-interfaces" = ["br-fritz" "enp12s0" "fritz0"];
+  services.avahi.settings.server."deny-interfaces" = ["br-fritz" "fritzlan0" "fritz0"];
 
   ##############################################################################
   # Host side 2 — the Services-VLAN veth and the state dir.

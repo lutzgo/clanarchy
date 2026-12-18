@@ -18,7 +18,7 @@
 #   THREE THINGS THE v1 HEADER GOT WRONG, kept here so they are not retried:
 #     - `containers.jellyfin.macvlans = [ "br-services" ]`.  A macvlan is not
 #       a bridge port.  On br0 it rides br0's own "self" VLAN (50, the HOST
-#       VLAN); on enp13s0 it rides the trunk's native VLAN, also 50.  Either
+#       VLAN); on trunk0 it rides the trunk's native VLAN, also 50.  Either
 #       way it cannot be placed on VLAN 90, which is the entire point.  Use a
 #       veth (hostBridge=) instead.
 #     - "a MAC-pinned TAP".  A tap is a single netdev and a microvm primitive;
@@ -41,22 +41,22 @@
 # GPU — iGPU only, XTX reserved for ROCm/gaming.
 #   ernst carries two AMD GPUs:
 #     PCI 03:00.0  Navi 31 (RX 7900 XTX)  — DO NOT bind; ROCm/Ollama + gaming
-#     PCI 7b:00.0  Granite Ridge iGPU     — this file
+#     PCI 7a:00.0  Granite Ridge iGPU     — this file (1002:13c0)
 #
-#   Addressed by PCI path, not by renderD* number.  renderD12{8,9} is
-#   enumeration order, which can flip on a kernel update — and a flip here is
-#   not a broken-transcode failure, it silently hands the container the 7900
-#   XTX and takes it away from ROCm.  The by-path symlinks udev maintains are
-#   stable across reboots and kernel bumps because they are derived from the
-#   PCI topology.
+#   Addressed by PCI vendor:device ID, not by renderD* number and not by PCI
+#   address.  renderD12{8,9} is enumeration order, which can flip on a kernel
+#   update — and a flip here is not a broken-transcode failure, it silently
+#   hands the container the 7900 XTX and takes it away from ROCm.  The PCI
+#   address is not stable either: moving the HBA to the chipset slot on
+#   2026-12-18 shifted the iGPU from 7b:00.0 to 7a:00.0 and Jellyfin failed
+#   to start.  1002:13c0 is the only device of its kind in ernst.
 #
-#   The naive path — /dev/dri/by-path/pci-0000:7b:00.0-render — cannot be
-#   used as a systemd-nspawn bind source directly: the --bind=SRC:DST
-#   parser tokenizes on ':' and rejects source paths with extra colons.
-#   Workaround: an udev rule below creates a colon-free stable symlink
-#   /dev/jellyfin-igpu-render pointing at the same physical device, matched
-#   by ID_PATH so the PCI-topology guarantee is preserved.  All three
-#   consumers (allowedDevices, bindMount, VaapiDevice) use that symlink.
+#   The by-path link (/dev/dri/by-path/pci-…-render) could not be used as a
+#   systemd-nspawn bind source anyway: the --bind=SRC:DST parser tokenizes
+#   on ':' and rejects source paths with extra colons.  An udev rule below
+#   creates a colon-free symlink /dev/jellyfin-igpu-render pointing at the
+#   iGPU's render node.  All three consumers (allowedDevices, bindMount,
+#   VaapiDevice) use that symlink.
 #
 #   Verify after a kernel bump (should print the iGPU, not Navi 31):
 #     readlink -f /dev/jellyfin-igpu-render
@@ -135,14 +135,13 @@ in {
 
   # Colon-free stable symlink for the iGPU render node.  See the file
   # header — systemd-nspawn's --bind=SRC:DST parser rejects paths with
-  # extra colons, so we cannot bind /dev/dri/by-path/pci-0000:7b:00.0-render
-  # directly.  Matching on ENV{ID_PATH} preserves the same PCI-topology
-  # stability guarantee: renderD* enumeration order can flip on a kernel
-  # bump, but ID_PATH is derived from the PCI address and cannot.  The
-  # SYMLINK+= form adds an alias alongside the stock by-path/by-id links,
-  # so nothing else on the host loses its existing render-node names.
+  # extra colons, so we cannot bind a /dev/dri/by-path/ link directly.
+  # Matched on the parent PCI device's vendor:device (ATTRS walks up from
+  # the render node), which survives both renderD* reordering and a PCI
+  # bus renumbering.  The SYMLINK+= form adds an alias alongside the stock
+  # by-path/by-id links, so nothing else on the host loses its names.
   services.udev.extraRules = ''
-    SUBSYSTEM=="drm", ENV{ID_PATH}=="pci-0000:7b:00.0", KERNEL=="renderD*", SYMLINK+="jellyfin-igpu-render"
+    SUBSYSTEM=="drm", KERNEL=="renderD*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x13c0", SYMLINK+="jellyfin-igpu-render"
   '';
 
   # Belt-and-braces: block container start until the symlink exists.
