@@ -61,3 +61,7 @@ was on this same HBA. Heat is worth keeping in mind as a common factor.
 ## Still open
 
 - Physically check the airflow over the HBA.
+  - **2026-12-18:** the card moved to the chipset slot `PCIEX16(G4)`, away from
+    the GPU's exhaust ([incident](ernst-hba-slot-move-2026-12-18.md)). ROC
+    73 °C idle, 0 IOC resets afterwards. A zdata scrub under load is the test:
+    above 85 °C, a fan aimed at the heatsink is the next step.

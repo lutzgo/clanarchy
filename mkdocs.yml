@@ -93,6 +93,7 @@ nav:
   - Runbooks:
     - ZFS auto-snapshot opt-in: runbooks/zfs-auto-snapshot-optin.md
     - ernst zroot drive replacement: runbooks/ernst-zroot-drive-replacement.md
+    - ernst BIOS settings: runbooks/ernst-bios-settings.md
     - Bindery dead-torrent sweep: runbooks/bindery-dead-torrent-sweep.md
     - Postgres collation refresh: runbooks/postgres-collation-refresh.md
     - Technitium on the UDM Pro after a UniFi OS update: runbooks/udm-technitium-after-firmware-update.md
@@ -101,6 +102,7 @@ nav:
     - ernst Jellyfin VAAPI DRM display failure (2026-08-18): incidents/ernst-jellyfin-vaapi-drm-display-failure-2026-08-18.md
     - ernst card1 VRAM starvation (2026-10-09): incidents/ernst-card1-vram-starvation-2026-10-09.md
     - ernst freeze, HBA overheating (2026-12-04): incidents/ernst-freeze-hba-overheat-2026-12-04.md
+    - ernst offline after the HBA slot move (2026-12-18): incidents/ernst-hba-slot-move-2026-12-18.md
   - Reference:
     - Overview: reference/index.md
     - Hardware: reference/hardware.md

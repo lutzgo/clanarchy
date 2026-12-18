@@ -84,6 +84,24 @@ wallpapers like jens and miralda.
 | `containers/*.nix` | One file per service — see below |
 | `containers/pkgs/*.nix` | Hand-rolled derivations for things absent from nixpkgs |
 
+### Hardware layout on ernst
+
+Board: ASUS ProArt X870E-Creator WIFI. BIOS settings to restore after a reset:
+[ernst BIOS settings](../runbooks/ernst-bios-settings.md).
+
+| Device | Slot / bus | Link (MEASURED 2026-12-18) | Named in the repo by |
+|---|---|---|---|
+| RX 7900 XTX (`1002:744c`) | CPU x16, `0000:03:00.0` | Gen4 x16 | PCI address (`display.gpuPciAddress`): stable only while it stays on CPU lanes |
+| Granite Ridge iGPU (`1002:13c0`) | `0000:7a:00.0` | — | vendor:device (Jellyfin udev rule) |
+| SAS9305-16i HBA (zroot + zdata) | `PCIEX16(G4)`, chipset PCIe 4.0 x4, `0000:09:00.0`; since 2026-12-18, before that `PCIEX16(G5)_2` | Gen3 x4 (card: Gen3 x8) | — (disks by `wwn-*`) |
+| AQC113 10 GbE, trunk to USW port 6 | onboard, chipset | Gen3 x2 | permanent MAC → `trunk0` |
+| I226 2.5 GbE, to the FRITZ!Box | onboard, chipset | Gen2 x1 | permanent MAC → `fritzlan0` |
+| ZBT-2 Zigbee / Thread sticks | USB, any port | — | serial (`@clanarchy/haos` USB passthrough) |
+
+Moving a card between a CPU slot and a chipset slot renumbers every
+chipset-side bus. Never pin anything on the chipset by PCI path. See the
+[slot-move incident](../incidents/ernst-hba-slot-move-2026-12-18.md).
+
 ### Service tiers on ernst
 
 Chosen by trust and workload, and a service does not move down a tier for
