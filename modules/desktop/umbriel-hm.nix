@@ -396,6 +396,10 @@
       prefer_no_csd = true;
       blur = {
         inherit (ucfg.blur) passes noise saturation;
+        # Since 1.1.0 a client's ext_background_effect object overrides the
+        # rules, and foot (+blur, blur=no) and some GTK 4 apps send an empty
+        # region, which turns blur OFF under `blur = true`. The rules decide.
+        client_requests = false;
       };
       shadow = {
         enabled = ucfg.shadow.enable;
