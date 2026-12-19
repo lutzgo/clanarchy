@@ -8,14 +8,6 @@
   description = "mneme — the household agent daemon in front of llama-swap.";
 
   interface.options = {
-    port = lib.mkOption {
-      type = lib.types.port;
-      default = 11435;
-      description = ''
-        Loopback port mneme listens on.
-      '';
-    };
-
     model = lib.mkOption {
       type = lib.types.str;
       example = "qwen3-coder-30b";
@@ -33,116 +25,6 @@
       '';
     };
 
-    exposeOn = lib.mkOption {
-      default = [];
-      description = ''
-        Containers that may reach mneme, as point-to-point ULA peers (same shape as
-        roles.inference.exposeOn). The consuming container must also declare the veth.
-      '';
-      type = lib.types.listOf (lib.types.submodule {
-        options = {
-          name = lib.mkOption {
-            type = lib.types.str;
-            example = "hass";
-            description = "Unit-name suffix; must be systemd-safe.";
-          };
-          address = lib.mkOption {
-            type = lib.types.str;
-            example = "fdca:fe93::1";
-            description = "The HOST end of the point-to-point link.";
-          };
-          allowedSource = lib.mkOption {
-            type = lib.types.str;
-            example = "fdca:fe93::2";
-            description = "The CONTAINER end — the only permitted peer.";
-          };
-        };
-      });
-    };
-
-    mail = {
-      host = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        example = "fdca:fe98::2";
-        description = "IMAP address for the mail tools (search, read, draft), offered over MCP only. Empty: none.";
-      };
-      tlsName = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        description = "Name the IMAP certificate is verified against.";
-      };
-      user = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        description = "Mailbox login.";
-      };
-      senderName = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        description = "Display name on drafts.";
-      };
-      passwordFile = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        description = "Host path of the mailbox password; handed to mneme as a systemd credential, never to the agent.";
-      };
-    };
-
-    hermes.url = lib.mkOption {
-      type = lib.types.str;
-      default = "";
-      example = "http://[fdca:fe97::2]:8643";
-      description = "Hermes API on its leg, for the voice tool `hand_to_hermes`. The key is the `hermes-api` var. Empty: none.";
-    };
-
-    finance = {
-      url = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        example = "http://[fdca:fe9a::2]";
-        description = "Firefly III base URL for the finance tools (read, record), offered over MCP only. Prompts for a personal access token. Empty: none.";
-      };
-      hostHeader = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        description = "Host header to send when the server is reached by address.";
-      };
-    };
-
-    calendar = {
-      url = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        example = "http://[fdca:fe99::2]/remote.php/dav/";
-        description = "CalDAV URL for the calendar and task tools, offered over MCP only. Prompts for an app password. Empty: none.";
-      };
-      hostHeader = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        description = "Host header to send when the server is reached by address.";
-      };
-      user = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        description = "CalDAV login.";
-      };
-      readOnly = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        default = [];
-        description = "Calendar or task list names the tools never write (e.g. one owned by a sync job).";
-      };
-      notesAndFiles = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = ''
-          Also offer Nextcloud Notes (list, read, add, append — never edit or delete) and read-only
-          Files tools (search, read text files), over MCP only, with the same login. Needs the
-          Notes app on that Nextcloud.
-        '';
-      };
-    };
-
     mcp.enable = lib.mkOption {
       type = lib.types.bool;
       default = false;
@@ -158,41 +40,6 @@
       description = ''
         DEBUG logs every translated request, including what the household said. Debugging only.
       '';
-    };
-
-    memory = {
-      enable = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = ''
-          Give the agent a git-versioned markdown wiki it can read and write. Creates a
-          repository on zdata and four tools that write to it.
-        '';
-      };
-      stateDir = lib.mkOption {
-        type = lib.types.path;
-        default = "/srv/state/mneme";
-        description = ''
-          Parent of the wiki. On /srv/state so it is snapshotted: what the household told the
-          agent cannot be re-acquired.
-        '';
-      };
-      contextBudget = lib.mkOption {
-        type = lib.types.ints.positive;
-        default = 6000;
-        description = ''
-          Characters (not tokens) of constitution plus memory injected into every turn.
-          6000 is roughly 1500 tokens.
-        '';
-      };
-      staleDays = lib.mkOption {
-        type = lib.types.ints.positive;
-        default = 180;
-        description = ''
-          `mneme-lint` reports pages untouched for longer than this.  It
-          never deletes anything — this module removes no facts.
-        '';
-      };
     };
 
     webSearch = {
@@ -213,44 +60,6 @@
     };
 
     # Paperless over the doc0 leg. A token file, not a token: ExecStart is world-readable.
-    documents = {
-      enable = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = ''
-          Give the agent `document_search` and `document_read` over the scanned paper archive.
-          The token's account is read-only by construction (four `view_*` permissions).
-        '';
-      };
-      url = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        example = "http://[fdca:fe95::2]:28981";
-        description = ''
-          Paperless's base URL as reached from this host: the container end of the `doc0` leg.
-        '';
-      };
-      tokenGenerator = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        example = "paperless-mneme-token";
-        description = ''
-          Clan vars generator whose `token` file holds the Paperless API token. The path is
-          resolved by clan, so a change of its secret layout cannot leave it stale. Takes
-          precedence over `tokenFile`.
-        '';
-      };
-      tokenFile = lib.mkOption {
-        type = lib.types.str;
-        default = "";
-        example = "/run/secrets/vars/per-machine/ernst/paperless-mneme-token/token";
-        description = ''
-          File holding the Paperless API token, read once at startup. A path, not a value:
-          the unit's flags are world-readable.
-        '';
-      };
-    };
-
     imageGen = {
       enable = lib.mkOption {
         type = lib.types.bool;
@@ -329,6 +138,231 @@
         a 21 GiB model before the first token.
       '';
     };
+    principals = lib.mkOption {
+      default = {};
+      description = ''
+        One mneme per principal, each with only that person's logins. Each instance gets its own unit,
+        user, port and wiki, so nothing one principal told the agent is readable by another's.
+      '';
+      type = lib.types.attrsOf (lib.types.submodule ({
+        name,
+        config,
+        ...
+      }: {
+        options = {
+          id = lib.mkOption {
+            type = lib.types.str;
+            default = "mneme-${name}";
+            description = "Unit, user, group and vars prefix of this instance. lgo's is the original `mneme`.";
+          };
+          uid = lib.mkOption {
+            type = lib.types.nullOr lib.types.int;
+            default = null;
+            description = "Static uid/gid of `id`, from machines/ernst/allocations.nix. Required with memory.enable (the wiki needs a stable owner).";
+          };
+          family = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+            description = "The household's shared agent, reached by anyone through voice: no ledger (asserted).";
+          };
+          hermesAgent = lib.mkOption {
+            type = lib.types.str;
+            default = "hermes";
+            description = "roles.hermes agent that `hermes.url` points at; its `<name>-api` var is the key.";
+          };
+          port = lib.mkOption {
+            type = lib.types.port;
+            default = 11435;
+            description = ''
+              Loopback port mneme listens on.
+            '';
+          };
+
+          exposeOn = lib.mkOption {
+            default = [];
+            description = ''
+              Containers that may reach mneme, as point-to-point ULA peers (same shape as
+              roles.inference.exposeOn). The consuming container must also declare the veth.
+            '';
+            type = lib.types.listOf (lib.types.submodule {
+              options = {
+                name = lib.mkOption {
+                  type = lib.types.str;
+                  example = "hass";
+                  description = "Unit-name suffix; must be systemd-safe.";
+                };
+                address = lib.mkOption {
+                  type = lib.types.str;
+                  example = "fdca:fe93::1";
+                  description = "The HOST end of the point-to-point link.";
+                };
+                allowedSource = lib.mkOption {
+                  type = lib.types.str;
+                  example = "fdca:fe93::2";
+                  description = "The CONTAINER end — the only permitted peer.";
+                };
+              };
+            });
+          };
+
+          mail = {
+            host = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "fdca:fe98::2";
+              description = "IMAP address for the mail tools (search, read, draft), offered over MCP only. Empty: none.";
+            };
+            tlsName = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              description = "Name the IMAP certificate is verified against.";
+            };
+            user = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              description = "Mailbox login.";
+            };
+            senderName = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              description = "Display name on drafts.";
+            };
+            passwordFile = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              description = "Host path of the mailbox password; handed to mneme as a systemd credential, never to the agent.";
+            };
+          };
+
+          hermes.url = lib.mkOption {
+            type = lib.types.str;
+            default = "";
+            example = "http://[fdca:fe97::2]:8643";
+            description = "Hermes API on its leg, for the voice tool `hand_to_hermes`. The key is the `hermes-api` var. Empty: none.";
+          };
+
+          finance = {
+            url = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "http://[fdca:fe9a::2]";
+              description = "Firefly III base URL for the finance tools (read, record), offered over MCP only. Prompts for a personal access token. Empty: none.";
+            };
+            hostHeader = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              description = "Host header to send when the server is reached by address.";
+            };
+          };
+
+          calendar = {
+            url = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "http://[fdca:fe99::2]/remote.php/dav/";
+              description = "CalDAV URL for the calendar and task tools, offered over MCP only. Prompts for an app password. Empty: none.";
+            };
+            hostHeader = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              description = "Host header to send when the server is reached by address.";
+            };
+            user = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              description = "CalDAV login.";
+            };
+            readOnly = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [];
+              description = "Calendar or task list names the tools never write (e.g. one owned by a sync job).";
+            };
+            notesAndFiles = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = ''
+                Also offer Nextcloud Notes (list, read, add, append — never edit or delete) and read-only
+                Files tools (search, read text files), over MCP only, with the same login. Needs the
+                Notes app on that Nextcloud.
+              '';
+            };
+          };
+
+          memory = {
+            enable = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = ''
+                Give the agent a git-versioned markdown wiki it can read and write. Creates a
+                repository on zdata and four tools that write to it.
+              '';
+            };
+            stateDir = lib.mkOption {
+              type = lib.types.path;
+              default = "/srv/state/${config.id}";
+              description = ''
+                Parent of the wiki. On /srv/state so it is snapshotted: what the household told the
+                agent cannot be re-acquired.
+              '';
+            };
+            contextBudget = lib.mkOption {
+              type = lib.types.ints.positive;
+              default = 6000;
+              description = ''
+                Characters (not tokens) of constitution plus memory injected into every turn.
+                6000 is roughly 1500 tokens.
+              '';
+            };
+            staleDays = lib.mkOption {
+              type = lib.types.ints.positive;
+              default = 180;
+              description = ''
+                `mneme-lint` reports pages untouched for longer than this.  It
+                never deletes anything — this module removes no facts.
+              '';
+            };
+          };
+
+          documents = {
+            enable = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = ''
+                Give the agent `document_search` and `document_read` over the scanned paper archive.
+                The token's account is read-only by construction (four `view_*` permissions).
+              '';
+            };
+            url = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "http://[fdca:fe95::2]:28981";
+              description = ''
+                Paperless's base URL as reached from this host: the container end of the `doc0` leg.
+              '';
+            };
+            tokenGenerator = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "paperless-mneme-token";
+              description = ''
+                Clan vars generator whose `token` file holds the Paperless API token. The path is
+                resolved by clan, so a change of its secret layout cannot leave it stale. Takes
+                precedence over `tokenFile`.
+              '';
+            };
+            tokenFile = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "/run/secrets/vars/per-machine/ernst/paperless-mneme-token/token";
+              description = ''
+                File holding the Paperless API token, read once at startup. A path, not a value:
+                the unit's flags are world-readable.
+              '';
+            };
+          };
+        };
+      }));
+    };
   };
 
   perInstance = {
@@ -344,6 +378,7 @@
       ...
     }: let
       mneme = pkgs.callPackage ../pkgs/mneme {};
+      shared = settings;
 
       inferencePort =
         roles.inference.machines.${machine.name}.settings.port or 11434;
@@ -352,341 +387,363 @@
         then settings.upstream
         else "http://127.0.0.1:${toString inferencePort}/v1";
 
-      docTokenFile =
-        if settings.documents.tokenGenerator != ""
-        then config.clan.core.vars.generators.${settings.documents.tokenGenerator}.files."token".path
-        else settings.documents.tokenFile;
-
       declared =
         roles.models.machines.${machine.name}.settings.models or {};
 
-      mem = settings.memory;
-      wikiDir = "${mem.stateDir}/wiki";
+      # One instance per principal. `settings` below is the shared options overlaid with the
+      # principal's own, so the body reads as it did with a single instance.
+      principalModule = name: p: let
+        settings = shared // p;
+        inherit (p) id;
+        unit = "${id}.service";
 
-      # Static uid: the wiki is a git repository on zdata and needs a stable owner.
-      uid = 3039;
-    in
-      lib.mkMerge [
-        {
-          assertions = [
-            {
-              assertion = declared == {} || declared ? ${settings.model};
-              message = ''
-                @clanarchy/local-ai: roles.agent on ${machine.name} serves
-                "${settings.model}", which is not a key of roles.models on
-                that machine.  Declared: ${
-                  lib.concatStringsSep ", " (lib.attrNames declared)
-                }.
-              '';
-            }
-          ];
+        docTokenFile =
+          if settings.documents.tokenGenerator != ""
+          then config.clan.core.vars.generators.${settings.documents.tokenGenerator}.files."token".path
+          else settings.documents.tokenFile;
 
-          # A Nextcloud app password (revocable on its own), kept by mneme, never by the agent.
-          clan.core.vars.generators.mneme-caldav = lib.mkIf (settings.calendar.url != "") {
-            files."app-password" = {
-              secret = true;
-              restartUnits = ["mneme.service"];
-            };
-            prompts."app-password" = {
-              description = "Nextcloud app password of ${settings.calendar.user} for the agent's calendar tools (Settings -> Security -> Devices & sessions)";
-              type = "hidden";
-            };
-            runtimeInputs = [pkgs.coreutils];
-            script = ''
-              set -euo pipefail
-              pw=$(tr -d '\n' < "$prompts/app-password")
-              [ -n "$pw" ] || { echo "empty app password" >&2; exit 1; }
-              printf '%s' "$pw" > "$out/app-password"
-            '';
-          };
+        mem = settings.memory;
+        wikiDir = "${mem.stateDir}/wiki";
 
-          clan.core.vars.generators.mneme-firefly = lib.mkIf (settings.finance.url != "") {
-            files."token" = {
-              secret = true;
-              restartUnits = ["mneme.service"];
-            };
-            prompts."token" = {
-              description = "Firefly III personal access token for the agent's finance tools (person icon -> OAuth-Token)";
-              type = "hidden";
-            };
-            runtimeInputs = [pkgs.coreutils];
-            script = ''
-              set -euo pipefail
-              t=$(tr -d '\n' < "$prompts/token")
-              [ -n "$t" ] || { echo "empty token" >&2; exit 1; }
-              printf '%s' "$t" > "$out/token"
-            '';
-          };
+        # Static uid: the wiki is a git repository on zdata and needs a stable owner.
+        inherit (p) uid;
+      in
+        lib.mkMerge [
+          {
+            assertions = [
+              {
+                assertion = !mem.enable || uid != null;
+                message = "roles.agent.principals.${name}: memory.enable needs a static `uid` (allocations.nix).";
+              }
+              {
+                assertion = !p.family || settings.finance.url == "";
+                message = "roles.agent.principals.${name} is the family agent (voice, unknown speaker): it gets no finance tools.";
+              }
+            ];
 
-          systemd.services.mneme = {
-            description = "mneme — household agent daemon";
-            wantedBy = ["multi-user.target"];
-            # Ordering only: /api/tags and /healthz must answer without llama-swap (HA's config flow).
-            after =
-              ["network.target" "llama-swap.service"]
-              ++ lib.optional mem.enable "mneme-dirs.service";
-            # Blocking: without the wiki every memory tool fails per call.
-            requires = lib.optional mem.enable "mneme-dirs.service";
-
-            path = lib.optional mem.enable pkgs.git;
-
-            serviceConfig = {
-              LoadCredential =
-                lib.optional (settings.mail.host != "") "mail-password:${settings.mail.passwordFile}"
-                ++ lib.optional (settings.calendar.url != "")
-                "calendar-password:${config.clan.core.vars.generators.mneme-caldav.files."app-password".path}"
-                ++ lib.optional (settings.finance.url != "")
-                "finance-token:${config.clan.core.vars.generators.mneme-firefly.files."token".path}"
-                ++ lib.optional (settings.hermes.url != "")
-                "hermes-key:${config.clan.core.vars.generators.hermes-api.files."key".path}";
-              ExecStart = lib.concatStringsSep " " ([
-                  (lib.getExe mneme)
-                  "--listen 127.0.0.1"
-                  "--port ${toString settings.port}"
-                  "--upstream ${upstream}"
-                  "--model ${settings.model}"
-                  "--soul-dir ${mneme}/${mneme.soulSubdir}"
-                  "--read-timeout ${toString settings.readTimeout}"
-                  "--log-level ${settings.logLevel}"
-                ]
-                ++ lib.optional settings.mcp.enable "--mcp"
-                ++ lib.optionals (settings.mail.host != "") [
-                  "--mail-host ${settings.mail.host}"
-                  "--mail-tls-name ${settings.mail.tlsName}"
-                  "--mail-user ${settings.mail.user}"
-                  "--mail-password-file %d/mail-password"
-                  "--mail-sender-name ${lib.escapeShellArg settings.mail.senderName}"
-                ]
-                ++ lib.optionals (settings.hermes.url != "") [
-                  "--hermes-url ${settings.hermes.url}"
-                  "--hermes-key-file %d/hermes-key"
-                ]
-                ++ lib.optionals (settings.finance.url != "") [
-                  "--finance-url ${settings.finance.url}"
-                  "--finance-token-file %d/finance-token"
-                  "--finance-host-header ${settings.finance.hostHeader}"
-                ]
-                ++ lib.optionals (settings.calendar.url != "") [
-                  "--calendar-url ${settings.calendar.url}"
-                  "--calendar-user ${settings.calendar.user}"
-                  "--calendar-password-file %d/calendar-password"
-                  "--calendar-host-header ${settings.calendar.hostHeader}"
-                  "--calendar-read-only ${lib.escapeShellArg (lib.concatStringsSep "," settings.calendar.readOnly)}"
-                ]
-                ++ lib.optionals (settings.calendar.url != "" && settings.calendar.notesAndFiles) [
-                  "--nextcloud-notes-files"
-                ]
-                ++ lib.optionals mem.enable [
-                  "--wiki ${wikiDir}"
-                  "--context-budget ${toString mem.contextBudget}"
-                ]
-                ++ lib.optionals settings.webSearch.enable [
-                  "--search-url ${settings.webSearch.url}"
-                ]
-                ++ lib.optionals settings.documents.enable [
-                  "--documents-url ${settings.documents.url}"
-                  "--documents-token-file ${docTokenFile}"
-                ]
-                ++ lib.optionals settings.imageGen.enable [
-                  "--image-url ${settings.imageGen.url}"
-                  "--image-output-dir ${settings.imageGen.outputDir}"
-                  "--image-public-base ${settings.imageGen.publicBase}"
-                  "--image-checkpoint ${settings.imageGen.checkpoint}"
-                  "--image-steps ${toString settings.imageGen.steps}"
-                  "--image-width ${toString settings.imageGen.width}"
-                  "--image-height ${toString settings.imageGen.height}"
-                  "--image-timeout ${toString settings.imageGen.timeoutSec}"
-                ]
-                ++ lib.optionals
-                (settings.imageGen.enable && settings.imageGen.negative != "")
-                ["--image-negative '${settings.imageGen.negative}'"]);
-              Restart = "on-failure";
-              RestartSec = "5s";
-
-              # Static when it keeps a wiki, dynamic when it keeps nothing.
-              DynamicUser = !mem.enable;
-              User = lib.mkIf mem.enable "mneme";
-              Group = lib.mkIf mem.enable "mneme";
-              # The wiki is the one path outside the store it may write.
-              ReadWritePaths =
-                lib.optional mem.enable mem.stateDir
-                ++ lib.optional settings.imageGen.enable settings.imageGen.outputDir;
-              NoNewPrivileges = true;
-              PrivateDevices = true;
-              PrivateTmp = true;
-              ProtectSystem = "strict";
-              ProtectHome = true;
-              CapabilityBoundingSet = [""];
-              AmbientCapabilities = [""];
-              RestrictAddressFamilies = ["AF_INET" "AF_INET6" "AF_UNIX"];
-              SystemCallFilter = ["@system-service" "~@resources" "~@privileged"];
-              SystemCallErrorNumber = "EPERM";
-              SystemCallArchitectures = "native";
-              ProtectProc = "invisible";
-              ProcSubset = "pid";
-              ProtectClock = true;
-              ProtectHostname = true;
-              ProtectKernelLogs = true;
-              ProtectKernelTunables = true;
-              ProtectKernelModules = true;
-              ProtectControlGroups = true;
-              RestrictNamespaces = true;
-              RestrictRealtime = true;
-              RestrictSUIDSGID = true;
-              LockPersonality = true;
-              MemoryDenyWriteExecute = true;
-              RemoveIPC = true;
-              UMask = "0077";
-
-              # Loopback plus the peers its tools call, derived from the tool URLs.
-              # A missing peer shows as a tool timeout, not a refusal.
-              IPAddressDeny = "any";
-              IPAddressAllow = let
-                # POSIX bracket expressions: builtins.match is ERE and rejects \[.
-                # Throws on an unparsable URL: a silent null would leave the tool blocked.
-                hostOfUrl = what: url: let
-                  m = builtins.match "https?://[[]([^]]+)[]].*" url;
-                in
-                  if m == null
-                  then
-                    throw ''
-                      local-ai: roles.agent ${what}.url is ${url}, which has
-                      no bracketed IPv6 literal for a host, so mneme's egress
-                      filter cannot be derived from it.
-
-                      mneme runs under IPAddressDeny=any. A peer that is not
-                      in IPAddressAllow is DROPPED, and the tool times out
-                      rather than failing — which the model reports as the
-                      service being unavailable.
-
-                      Use the container end of a point-to-point leg
-                      (http://[fdca:feNN::2]:PORT), or widen IPAddressAllow
-                      here deliberately and say why.
-                    ''
-                  else "${builtins.head m}/128";
-                peers =
-                  []
-                  ++ lib.optional settings.webSearch.enable
-                  (hostOfUrl "webSearch" settings.webSearch.url)
-                  ++ lib.optional settings.documents.enable
-                  (hostOfUrl "documents" settings.documents.url)
-                  ++ lib.optional (settings.mail.host != "") "${settings.mail.host}/128"
-                  ++ lib.optional (settings.calendar.url != "")
-                  (hostOfUrl "calendar" settings.calendar.url)
-                  ++ lib.optional (settings.finance.url != "")
-                  (hostOfUrl "finance" settings.finance.url)
-                  ++ lib.optional (settings.hermes.url != "")
-                  (hostOfUrl "hermes" settings.hermes.url);
-              in
-                ["localhost"] ++ peers;
-            };
-          };
-
-          environment.systemPackages = [mneme];
-
-          users.users.mneme = lib.mkIf mem.enable {
-            inherit uid;
-            isSystemUser = true;
-            group = "mneme";
-            home = mem.stateDir;
-            createHome = false;
-            description = "Household agent memory (mneme)";
-          };
-          users.groups.mneme = lib.mkIf mem.enable {gid = uid;};
-
-          # A guard unit, not tmpfiles: writing before zdata is mounted lands on the root pool and is lost.
-          systemd.services.mneme-dirs = lib.mkIf mem.enable {
-            description = "Prepare and verify mneme's memory on zdata";
-            wantedBy = ["multi-user.target"];
-            after = ["srv-state.mount"];
-            requires = ["srv-state.mount"];
-            before = ["mneme.service"];
-            requiredBy = ["mneme.service"];
-            path = [pkgs.git pkgs.util-linux pkgs.coreutils];
-            serviceConfig = {
-              Type = "oneshot";
-              RemainAfterExit = true;
-            };
-            script =
-              ''
+            # A Nextcloud app password (revocable on its own), kept by mneme, never by the agent.
+            clan.core.vars.generators."${id}-caldav" = lib.mkIf (settings.calendar.url != "") {
+              files."app-password" = {
+                secret = true;
+                restartUnits = [unit];
+              };
+              prompts."app-password" = {
+                description = "Nextcloud app password of ${settings.calendar.user} for the agent's calendar tools (Settings -> Security -> Devices & sessions)";
+                type = "hidden";
+              };
+              runtimeInputs = [pkgs.coreutils];
+              script = ''
                 set -euo pipefail
-
-                # findmnt on the PARENT: --target on a leaf that does not exist
-                # yet returns nothing, which would read as "wrong dataset".
-                src=$(findmnt --noheadings --output SOURCE --target /srv/state || true)
-                if [ "$src" != "zdata/state" ]; then
-                  echo "mneme-dirs: /srv/state is '$src', expected 'zdata/state'." >&2
-                  echo "Refusing to write the memory wiki onto the root pool," >&2
-                  echo "where a rollback would silently discard it. Fix with:" >&2
-                  echo "  zfs create -o recordsize=128K -o exec=on \\" >&2
-                  echo "    -o com.sun:auto-snapshot=true zdata/state" >&2
-                  exit 1
-                fi
-
-                install -d -o ${toString uid} -g ${toString uid} -m 0750 ${mem.stateDir}
-                install -d -o ${toString uid} -g ${toString uid} -m 0750 ${wikiDir}
-
-                # git init is idempotent and this is the only place it happens,
-                # so a wiki cannot exist without being a repository — which is
-                # the whole audit story.
-                if [ ! -d ${wikiDir}/.git ]; then
-                  git -C ${wikiDir} init -q -b main
-                  git -C ${wikiDir} config user.name mneme
-                  git -C ${wikiDir} config user.email mneme@goclan.org
-                fi
-                for d in ${lib.concatStringsSep " " ["00-core" "01-people" "02-devices" "03-routines" "04-facts"]}; do
-                  install -d -o ${toString uid} -g ${toString uid} -m 0750 ${wikiDir}/"$d"
-                done
-                chown -R ${toString uid}:${toString uid} ${wikiDir}
-              ''
-              + lib.optionalString settings.imageGen.enable ''
-                install -d -o ${toString uid} -g ${toString uid} -m 0755 ${settings.imageGen.outputDir}
+                pw=$(tr -d '\n' < "$prompts/app-password")
+                [ -n "$pw" ] || { echo "empty app password" >&2; exit 1; }
+                printf '%s' "$pw" > "$out/app-password"
               '';
-          };
-
-          # Nightly lint. A failure surfaces through the generic SystemdUnitFailed alert.
-          systemd.services.mneme-lint = lib.mkIf mem.enable {
-            description = "Rebuild mneme's memory index and report problems";
-            after = ["mneme-dirs.service"];
-            requires = ["mneme-dirs.service"];
-            path = [pkgs.git];
-            serviceConfig = {
-              Type = "oneshot";
-              User = "mneme";
-              Group = "mneme";
-              ExecStart = lib.concatStringsSep " " [
-                "${mneme}/bin/mneme-lint"
-                "--wiki ${wikiDir}"
-                "--stale-days ${toString mem.staleDays}"
-              ];
-              ReadWritePaths = [mem.stateDir];
-              NoNewPrivileges = true;
-              PrivateDevices = true;
-              ProtectSystem = "strict";
-              ProtectHome = true;
-              IPAddressDeny = "any"; # it reads files; it needs no network
             };
-          };
 
-          systemd.timers.mneme-lint = lib.mkIf mem.enable {
-            description = "Nightly mneme memory lint";
-            wantedBy = ["timers.target"];
-            timerConfig = {
-              OnCalendar = "daily";
-              RandomizedDelaySec = "30m";
-              Persistent = true;
+            clan.core.vars.generators."${id}-firefly" = lib.mkIf (settings.finance.url != "") {
+              files."token" = {
+                secret = true;
+                restartUnits = [unit];
+              };
+              prompts."token" = {
+                description = "Firefly III personal access token for the agent's finance tools (person icon -> OAuth-Token)";
+                type = "hidden";
+              };
+              runtimeInputs = [pkgs.coreutils];
+              script = ''
+                set -euo pipefail
+                t=$(tr -d '\n' < "$prompts/token")
+                [ -n "$t" ] || { echo "empty token" >&2; exit 1; }
+                printf '%s' "$t" > "$out/token"
+              '';
             };
-          };
-        }
 
-        (mkBridges {
-          inherit pkgs;
-          unit = "mneme-bridge";
-          what = "mneme";
-          targetPort = settings.port;
-          bridges = settings.exposeOn;
-          extraAfter = ["mneme.service"];
-        })
-      ];
+            systemd.services.${id} = {
+              description = "mneme — household agent daemon";
+              wantedBy = ["multi-user.target"];
+              # Ordering only: /api/tags and /healthz must answer without llama-swap (HA's config flow).
+              after =
+                ["network.target" "llama-swap.service"]
+                ++ lib.optional mem.enable "${id}-dirs.service";
+              # Blocking: without the wiki every memory tool fails per call.
+              requires = lib.optional mem.enable "${id}-dirs.service";
+
+              path = lib.optional mem.enable pkgs.git;
+
+              serviceConfig = {
+                LoadCredential =
+                  lib.optional (settings.mail.host != "") "mail-password:${settings.mail.passwordFile}"
+                  ++ lib.optional (settings.calendar.url != "")
+                  "calendar-password:${config.clan.core.vars.generators."${id}-caldav".files."app-password".path}"
+                  ++ lib.optional (settings.finance.url != "")
+                  "finance-token:${config.clan.core.vars.generators."${id}-firefly".files."token".path}"
+                  ++ lib.optional (settings.hermes.url != "")
+                  "hermes-key:${config.clan.core.vars.generators."${p.hermesAgent}-api".files."key".path}";
+                ExecStart = lib.concatStringsSep " " ([
+                    (lib.getExe mneme)
+                    "--listen 127.0.0.1"
+                    "--port ${toString settings.port}"
+                    "--upstream ${upstream}"
+                    "--model ${settings.model}"
+                    "--soul-dir ${mneme}/${mneme.soulSubdir}"
+                    "--read-timeout ${toString settings.readTimeout}"
+                    "--log-level ${settings.logLevel}"
+                  ]
+                  ++ lib.optional settings.mcp.enable "--mcp"
+                  ++ lib.optionals (settings.mail.host != "") [
+                    "--mail-host ${settings.mail.host}"
+                    "--mail-tls-name ${settings.mail.tlsName}"
+                    "--mail-user ${settings.mail.user}"
+                    "--mail-password-file %d/mail-password"
+                    "--mail-sender-name ${lib.escapeShellArg settings.mail.senderName}"
+                  ]
+                  ++ lib.optionals (settings.hermes.url != "") [
+                    "--hermes-url ${settings.hermes.url}"
+                    "--hermes-key-file %d/hermes-key"
+                  ]
+                  ++ lib.optionals (settings.finance.url != "") [
+                    "--finance-url ${settings.finance.url}"
+                    "--finance-token-file %d/finance-token"
+                    "--finance-host-header ${settings.finance.hostHeader}"
+                  ]
+                  ++ lib.optionals (settings.calendar.url != "") [
+                    "--calendar-url ${settings.calendar.url}"
+                    "--calendar-user ${settings.calendar.user}"
+                    "--calendar-password-file %d/calendar-password"
+                    "--calendar-host-header ${settings.calendar.hostHeader}"
+                    "--calendar-read-only ${lib.escapeShellArg (lib.concatStringsSep "," settings.calendar.readOnly)}"
+                  ]
+                  ++ lib.optionals (settings.calendar.url != "" && settings.calendar.notesAndFiles) [
+                    "--nextcloud-notes-files"
+                  ]
+                  ++ lib.optionals mem.enable [
+                    "--wiki ${wikiDir}"
+                    "--context-budget ${toString mem.contextBudget}"
+                  ]
+                  ++ lib.optionals settings.webSearch.enable [
+                    "--search-url ${settings.webSearch.url}"
+                  ]
+                  ++ lib.optionals settings.documents.enable [
+                    "--documents-url ${settings.documents.url}"
+                    "--documents-token-file ${docTokenFile}"
+                  ]
+                  ++ lib.optionals settings.imageGen.enable [
+                    "--image-url ${settings.imageGen.url}"
+                    "--image-output-dir ${settings.imageGen.outputDir}"
+                    "--image-public-base ${settings.imageGen.publicBase}"
+                    "--image-checkpoint ${settings.imageGen.checkpoint}"
+                    "--image-steps ${toString settings.imageGen.steps}"
+                    "--image-width ${toString settings.imageGen.width}"
+                    "--image-height ${toString settings.imageGen.height}"
+                    "--image-timeout ${toString settings.imageGen.timeoutSec}"
+                  ]
+                  ++ lib.optionals
+                  (settings.imageGen.enable && settings.imageGen.negative != "")
+                  ["--image-negative '${settings.imageGen.negative}'"]);
+                Restart = "on-failure";
+                RestartSec = "5s";
+
+                # Static when it keeps a wiki, dynamic when it keeps nothing.
+                DynamicUser = !mem.enable;
+                User = lib.mkIf mem.enable id;
+                Group = lib.mkIf mem.enable id;
+                # The wiki is the one path outside the store it may write.
+                ReadWritePaths =
+                  lib.optional mem.enable mem.stateDir
+                  ++ lib.optional settings.imageGen.enable settings.imageGen.outputDir;
+                NoNewPrivileges = true;
+                PrivateDevices = true;
+                PrivateTmp = true;
+                ProtectSystem = "strict";
+                ProtectHome = true;
+                CapabilityBoundingSet = [""];
+                AmbientCapabilities = [""];
+                RestrictAddressFamilies = ["AF_INET" "AF_INET6" "AF_UNIX"];
+                SystemCallFilter = ["@system-service" "~@resources" "~@privileged"];
+                SystemCallErrorNumber = "EPERM";
+                SystemCallArchitectures = "native";
+                ProtectProc = "invisible";
+                ProcSubset = "pid";
+                ProtectClock = true;
+                ProtectHostname = true;
+                ProtectKernelLogs = true;
+                ProtectKernelTunables = true;
+                ProtectKernelModules = true;
+                ProtectControlGroups = true;
+                RestrictNamespaces = true;
+                RestrictRealtime = true;
+                RestrictSUIDSGID = true;
+                LockPersonality = true;
+                MemoryDenyWriteExecute = true;
+                RemoveIPC = true;
+                UMask = "0077";
+
+                # Loopback plus the peers its tools call, derived from the tool URLs.
+                # A missing peer shows as a tool timeout, not a refusal.
+                IPAddressDeny = "any";
+                IPAddressAllow = let
+                  # POSIX bracket expressions: builtins.match is ERE and rejects \[.
+                  # Throws on an unparsable URL: a silent null would leave the tool blocked.
+                  hostOfUrl = what: url: let
+                    m = builtins.match "https?://[[]([^]]+)[]].*" url;
+                  in
+                    if m == null
+                    then
+                      throw ''
+                        local-ai: roles.agent ${what}.url is ${url}, which has
+                        no bracketed IPv6 literal for a host, so mneme's egress
+                        filter cannot be derived from it.
+
+                        mneme runs under IPAddressDeny=any. A peer that is not
+                        in IPAddressAllow is DROPPED, and the tool times out
+                        rather than failing — which the model reports as the
+                        service being unavailable.
+
+                        Use the container end of a point-to-point leg
+                        (http://[fdca:feNN::2]:PORT), or widen IPAddressAllow
+                        here deliberately and say why.
+                      ''
+                    else "${builtins.head m}/128";
+                  peers =
+                    []
+                    ++ lib.optional settings.webSearch.enable
+                    (hostOfUrl "webSearch" settings.webSearch.url)
+                    ++ lib.optional settings.documents.enable
+                    (hostOfUrl "documents" settings.documents.url)
+                    ++ lib.optional (settings.mail.host != "") "${settings.mail.host}/128"
+                    ++ lib.optional (settings.calendar.url != "")
+                    (hostOfUrl "calendar" settings.calendar.url)
+                    ++ lib.optional (settings.finance.url != "")
+                    (hostOfUrl "finance" settings.finance.url)
+                    ++ lib.optional (settings.hermes.url != "")
+                    (hostOfUrl "hermes" settings.hermes.url);
+                in
+                  ["localhost"] ++ peers;
+              };
+            };
+
+            users.users.${id} = lib.mkIf mem.enable {
+              inherit uid;
+              isSystemUser = true;
+              group = id;
+              home = mem.stateDir;
+              createHome = false;
+              description = "Household agent memory (mneme)";
+            };
+            users.groups.${id} = lib.mkIf mem.enable {gid = uid;};
+
+            # A guard unit, not tmpfiles: writing before zdata is mounted lands on the root pool and is lost.
+            systemd.services."${id}-dirs" = lib.mkIf mem.enable {
+              description = "Prepare and verify mneme's memory on zdata";
+              wantedBy = ["multi-user.target"];
+              after = ["srv-state.mount"];
+              requires = ["srv-state.mount"];
+              before = [unit];
+              requiredBy = [unit];
+              path = [pkgs.git pkgs.util-linux pkgs.coreutils];
+              serviceConfig = {
+                Type = "oneshot";
+                RemainAfterExit = true;
+              };
+              script =
+                ''
+                  set -euo pipefail
+
+                  # findmnt on the PARENT: --target on a leaf that does not exist
+                  # yet returns nothing, which would read as "wrong dataset".
+                  src=$(findmnt --noheadings --output SOURCE --target /srv/state || true)
+                  if [ "$src" != "zdata/state" ]; then
+                    echo "mneme-dirs: /srv/state is '$src', expected 'zdata/state'." >&2
+                    echo "Refusing to write the memory wiki onto the root pool," >&2
+                    echo "where a rollback would silently discard it. Fix with:" >&2
+                    echo "  zfs create -o recordsize=128K -o exec=on \\" >&2
+                    echo "    -o com.sun:auto-snapshot=true zdata/state" >&2
+                    exit 1
+                  fi
+
+                  install -d -o ${toString uid} -g ${toString uid} -m 0750 ${mem.stateDir}
+                  install -d -o ${toString uid} -g ${toString uid} -m 0750 ${wikiDir}
+
+                  # git init is idempotent and this is the only place it happens,
+                  # so a wiki cannot exist without being a repository — which is
+                  # the whole audit story.
+                  if [ ! -d ${wikiDir}/.git ]; then
+                    git -C ${wikiDir} init -q -b main
+                    git -C ${wikiDir} config user.name mneme
+                    git -C ${wikiDir} config user.email mneme@goclan.org
+                  fi
+                  for d in ${lib.concatStringsSep " " ["00-core" "01-people" "02-devices" "03-routines" "04-facts"]}; do
+                    install -d -o ${toString uid} -g ${toString uid} -m 0750 ${wikiDir}/"$d"
+                  done
+                  chown -R ${toString uid}:${toString uid} ${wikiDir}
+                ''
+                + lib.optionalString settings.imageGen.enable ''
+                  install -d -o ${toString uid} -g ${toString uid} -m 0755 ${settings.imageGen.outputDir}
+                '';
+            };
+
+            # Nightly lint. A failure surfaces through the generic SystemdUnitFailed alert.
+            systemd.services."${id}-lint" = lib.mkIf mem.enable {
+              description = "Rebuild mneme's memory index and report problems";
+              after = ["${id}-dirs.service"];
+              requires = ["${id}-dirs.service"];
+              path = [pkgs.git];
+              serviceConfig = {
+                Type = "oneshot";
+                User = id;
+                Group = id;
+                ExecStart = lib.concatStringsSep " " [
+                  "${mneme}/bin/mneme-lint"
+                  "--wiki ${wikiDir}"
+                  "--stale-days ${toString mem.staleDays}"
+                ];
+                ReadWritePaths = [mem.stateDir];
+                NoNewPrivileges = true;
+                PrivateDevices = true;
+                ProtectSystem = "strict";
+                ProtectHome = true;
+                IPAddressDeny = "any"; # it reads files; it needs no network
+              };
+            };
+
+            systemd.timers."${id}-lint" = lib.mkIf mem.enable {
+              description = "Nightly mneme memory lint";
+              wantedBy = ["timers.target"];
+              timerConfig = {
+                OnCalendar = "daily";
+                RandomizedDelaySec = "30m";
+                Persistent = true;
+              };
+            };
+          }
+
+          (mkBridges {
+            inherit pkgs;
+            unit = "${id}-bridge";
+            what = "mneme";
+            targetPort = settings.port;
+            bridges = settings.exposeOn;
+            extraAfter = [unit];
+          })
+        ];
+    in
+      lib.mkMerge ([
+          {
+            assertions = [
+              {
+                assertion = declared == {} || declared ? ${settings.model};
+                message = ''
+                  @clanarchy/local-ai: roles.agent on ${machine.name} serves
+                  "${settings.model}", which is not a key of roles.models on
+                  that machine.  Declared: ${
+                    lib.concatStringsSep ", " (lib.attrNames declared)
+                  }.
+                '';
+              }
+            ];
+            environment.systemPackages = [mneme];
+          }
+        ]
+        ++ lib.mapAttrsToList principalModule settings.principals);
   };
 }
