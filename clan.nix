@@ -1105,10 +1105,10 @@
           contextLength = 4096;
         };
 
-        # Hermes: the chat agent, on the 64K entry. MAC, address, leg and uid are rows in
-        # machines/ernst/allocations.nix; the DHCP reservation 02:00:00:90:00:1a -> 10.0.90.34
-        # must exist on the UDM before deploy.
-        roles.hermes.machines.ernst.settings = {
+        # Hermes: one agent per principal, on the 64K entry. MAC, address, leg and uid are rows in
+        # machines/ernst/allocations.nix; each MAC needs a UDM DHCP reservation before deploy.
+        # `hermes` is lgo's (02:00:00:90:00:1a -> 10.0.90.34).
+        roles.hermes.machines.ernst.settings.agents.hermes = {
           mac = "02:00:00:90:00:1a";
           uid = 3045;
           model = "qwen3.6-35b-a3b-64k";
@@ -1130,6 +1130,9 @@
             hostAddress6 = "fdca:fe97::1";
             localAddress6 = "fdca:fe97::2";
           };
+          # Names the principal and the tools mneme holds for them (SOUL.md).
+          toolsPrompt = "The household's memory, its paper archive, web search, lutz's mailbox, calendars, task lists, his Nextcloud notes and files, and the household ledger (Firefly) are tools whose names start with `mcp__house__`; the film, music and photo libraries are `mcp__media__`.";
+          extraRules = "Record a transaction only when asked to; repeat amount, date and accounts after recording it.";
         };
 
         # ── BOTH LAPTOPS DEFAULT TO ernst, AND ONLY miralda HAS A FALLBACK ──

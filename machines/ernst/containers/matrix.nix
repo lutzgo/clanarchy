@@ -60,7 +60,7 @@ in {
       secret = true;
       restartUnits = restart;
     };
-    # Also read by the Hermes container (roles.hermes.matrix.passwordGenerator).
+    # Also read by the Hermes container (roles.hermes.agents.hermes.matrix.passwordGenerator).
     files."hermes-password" = {
       secret = true;
       restartUnits = restart ++ ["hermes-secrets.service" "container@hermes.service"];
