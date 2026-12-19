@@ -135,6 +135,11 @@
     }: let
       inferencePort = roles.inference.machines.${machine.name}.settings.port or 11434;
       agentSettings = roles.agent.machines.${machine.name}.settings or null;
+      # The mneme principal that serves this agent: the one exposed on its leg.
+      house =
+        if agentSettings == null
+        then null
+        else lib.findFirst (p: lib.any (b: b.address == settings.leg.hostAddress6) p.exposeOn) null (lib.attrValues agentSettings.principals);
       declared = roles.models.machines.${machine.name}.settings.models or {};
       secretsDir = "${config.clanarchy.containerDefaults.secretsRoot}/hermes-secrets";
       keyGen = config.clan.core.vars.generators.hermes-api;
@@ -212,8 +217,8 @@
               message = "roles.hermes: model \"${settings.model}\" must be a roles.models entry with contextLength >= 64000 (Hermes refuses less at startup).";
             }
             {
-              assertion = agentSettings != null && agentSettings.mcp.enable;
-              message = "roles.hermes needs roles.agent with mcp.enable = true on ${machine.name}: its memory and document tools come from there.";
+              assertion = house != null && agentSettings.mcp.enable;
+              message = "roles.hermes needs roles.agent with mcp.enable = true on ${machine.name} and a principal whose exposeOn has ${settings.leg.hostAddress6}: its memory and document tools come from there.";
             }
           ];
 
@@ -352,7 +357,7 @@
                 hermesHomeFiles."SOUL.md" = soul;
                 mcpServers =
                   {
-                    house.url = "http://${host}:${toString agentSettings.port}/mcp";
+                    house.url = "http://${host}:${toString house.port}/mcp";
                   }
                   // lib.optionalAttrs (jellyfin || immich) {
                     # Read-only Jellyfin and Immich tools. Hermes fills the key references from its .env.
