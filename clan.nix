@@ -814,51 +814,7 @@
           # vision tower.  It is still an MoE with ~3B active, which is why the
           # speed holds — the dense 27B sibling would have cost roughly 3x.
           model = "qwen3.6-35b-a3b-64k";
-
-          exposeOn = [
-            # ai3, one /64 beyond karakeep's.  The hub's conversation agent.
-            {
-              name = "hass";
-              address = "fdca:fe93::1";
-              allowedSource = "fdca:fe93::2";
-            }
-            # Hermes reaches mneme's tools (/mcp) over its own leg.
-            {
-              name = "hermes";
-              address = "fdca:fe97::1";
-              allowedSource = "fdca:fe97::2";
-            }
-          ];
           mcp.enable = true;
-          # Voice requests that need several steps go to Hermes, which answers in Matrix.
-          hermes.url = "http://[fdca:fe97::2]:8643";
-          # Household ledger for Hermes (read, record); the token stays with mneme.
-          finance = {
-            url = "http://[fdca:fe9a::2]";
-            hostHeader = "finance.goclan.org";
-          };
-          # Calendar and task tools for Hermes; the app password stays with mneme.
-          calendar = {
-            url = "http://[fdca:fe99::2]/remote.php/dav/";
-            hostHeader = "cloud.goclan.org";
-            user = "lgo";
-            # lgo's Nextcloud notes (append, never edit) and files (read-only text) for Hermes.
-            notesAndFiles = true;
-          };
-          # Mail tools for Hermes: the password stays with mneme on the host.
-          mail = {
-            host = "fdca:fe98::2";
-            tlsName = "mail.goclan.org";
-            user = "lutz@goclan.org";
-            senderName = "Lutz Go";
-            passwordFile = "/run/secrets/vars/shared/mail-accounts/lutz.plain";
-          };
-
-          # ── M29b: it remembers, it can look things up, it can draw ──────
-          #
-          # The wiki takes uid 3039 — the first number M29 deliberately left
-          # free — because a git repository on zdata needs a stable owner.
-          memory.enable = true;
 
           # SearXNG over a point-to-point leg rather than its VLAN-90 address.
           # The host's route to 10.0.90.24 is `via 10.0.50.1` (measured), so
@@ -867,25 +823,6 @@
           # exactly.  The container end of the leg is the URL.
           webSearch.enable = true;
           webSearch.url = "http://[fdca:fe94::2]:8888";
-
-          # ── THE PAPER ARCHIVE (M32b), AND IT COSTS NOTHING ──────────────
-          #
-          # The same point-to-point argument one leg over: the host's route to
-          # 10.0.90.32 is `via 10.0.50.1`, so `doc0` keeps the query inside the
-          # machine.  Unlike `web_search` this one never leaves the house, and
-          # unlike `generate_image` it evicts nothing — it is a database query
-          # against a container that is already running.
-          #
-          # READ-ONLY BY CONSTRUCTION, not by the model behaving.  The token
-          # belongs to a non-superuser account with four `view_*` permissions;
-          # DELETE, PATCH and the upload endpoint were each measured answering
-          # 403 to it.  So the worst a confused model can do here is read the
-          # household's own paper back to the household.
-          documents.enable = true;
-          documents.url = "http://[fdca:fe95::2]:28981";
-          # By generator name: the module asks clan for the path. A literal path here went
-          # stale when clan's layout changed, and document search was off for five weeks.
-          documents.tokenGenerator = "paperless-mneme-token";
 
           # ── AND THIS ONE COSTS SOMETHING, EVERY TIME ────────────────────
           #
@@ -910,6 +847,75 @@
           imageGen.publicBase = "https://ha.goclan.org/local/mneme";
           # Must name a roles.models entry with subdir = "checkpoints".
           imageGen.checkpoint = "sd_xl_base_1.0.safetensors";
+
+          # lgo: the original instance. Unit, user, uid, port, wiki and vars keep the names they had.
+          principals.lgo = {
+            id = "mneme";
+            uid = 3039;
+
+            exposeOn = [
+              # ai3, one /64 beyond karakeep's.  The hub's conversation agent.
+              {
+                name = "hass";
+                address = "fdca:fe93::1";
+                allowedSource = "fdca:fe93::2";
+              }
+              # Hermes reaches mneme's tools (/mcp) over its own leg.
+              {
+                name = "hermes";
+                address = "fdca:fe97::1";
+                allowedSource = "fdca:fe97::2";
+              }
+            ];
+            # Voice requests that need several steps go to Hermes, which answers in Matrix.
+            hermes.url = "http://[fdca:fe97::2]:8643";
+            # Household ledger for Hermes (read, record); the token stays with mneme.
+            finance = {
+              url = "http://[fdca:fe9a::2]";
+              hostHeader = "finance.goclan.org";
+            };
+            # Calendar and task tools for Hermes; the app password stays with mneme.
+            calendar = {
+              url = "http://[fdca:fe99::2]/remote.php/dav/";
+              hostHeader = "cloud.goclan.org";
+              user = "lgo";
+              # lgo's Nextcloud notes (append, never edit) and files (read-only text) for Hermes.
+              notesAndFiles = true;
+            };
+            # Mail tools for Hermes: the password stays with mneme on the host.
+            mail = {
+              host = "fdca:fe98::2";
+              tlsName = "mail.goclan.org";
+              user = "lutz@goclan.org";
+              senderName = "Lutz Go";
+              passwordFile = "/run/secrets/vars/shared/mail-accounts/lutz.plain";
+            };
+
+            # ── M29b: it remembers, it can look things up, it can draw ──────
+            #
+            # The wiki takes uid 3039 — the first number M29 deliberately left
+            # free — because a git repository on zdata needs a stable owner.
+            memory.enable = true;
+
+            # ── THE PAPER ARCHIVE (M32b), AND IT COSTS NOTHING ──────────────
+            #
+            # The same point-to-point argument one leg over: the host's route to
+            # 10.0.90.32 is `via 10.0.50.1`, so `doc0` keeps the query inside the
+            # machine.  Unlike `web_search` this one never leaves the house, and
+            # unlike `generate_image` it evicts nothing — it is a database query
+            # against a container that is already running.
+            #
+            # READ-ONLY BY CONSTRUCTION, not by the model behaving.  The token
+            # belongs to a non-superuser account with four `view_*` permissions;
+            # DELETE, PATCH and the upload endpoint were each measured answering
+            # 403 to it.  So the worst a confused model can do here is read the
+            # household's own paper back to the household.
+            documents.enable = true;
+            documents.url = "http://[fdca:fe95::2]:28981";
+            # By generator name: the module asks clan for the path. A literal path here went
+            # stale when clan's layout changed, and document search was off for five weeks.
+            documents.tokenGenerator = "paperless-mneme-token";
+          };
         };
 
         # ── ernst: voice for Assist (M29) ───────────────────────────────
