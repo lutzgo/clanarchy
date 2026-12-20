@@ -510,9 +510,16 @@
   #   Measure loss through it: `ping -c 20 1.1.1.1` in the guest.
   #
   #   The limits are the trial values that produced the third line above.
-  #   IgnoreSlowTorrentsForQueueing stays false on purpose: with it on, every
-  #   dead torrent counts as "slow", stops occupying a slot, and the next one
-  #   starts — until all of them are active again and the queue does nothing.
+  #
+  #   SLOW TORRENTS STOPPED COUNTING ON 2026-12-20, WITH A CONNECTION CAP.  With
+  #   IgnoreSlowTorrentsForQueueing=false, eight magnets that never found their
+  #   metadata held all eight download slots while 145 grabs sat queued behind
+  #   them: "0 B/s" with a healthy tunnel.  With it on, a torrent under 2 KiB/s
+  #   for 60 s stops holding a slot and the next one starts.  The risk is the
+  #   one above: dead torrents pile up as "active" until the queue limits
+  #   nothing.  What collapsed the tunnel was the connections (~490, ~300 of
+  #   them SYN-SENT), so the bound is now MaxConnections=200, well under that,
+  #   not the queue.  Measure loss through the tunnel before raising it.
   #
   #   THE COST: queued torrents start in the order they were added, so with
   #   dead torrents holding slots, a new grab waits behind them.  Each *arr's
@@ -572,10 +579,11 @@
     Session\InterfaceName=wg0
     Session\Preallocation=true
     Session\QueueingSystemEnabled=true
-    Session\MaxActiveDownloads=8
+    Session\MaxActiveDownloads=12
     Session\MaxActiveUploads=15
     Session\MaxActiveTorrents=25
-    Session\IgnoreSlowTorrentsForQueueing=false
+    Session\IgnoreSlowTorrentsForQueueing=true
+    Session\MaxConnections=200
     Session\BTProtocol=Both
     Session\GlobalUPSpeedLimit=3072
 
