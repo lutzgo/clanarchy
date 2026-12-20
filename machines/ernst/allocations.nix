@@ -192,6 +192,11 @@
       ip = "10.0.90.39";
       kind = "nspawn";
     };
+    hermes-sgo = {
+      seq = 32;
+      ip = "10.0.90.40";
+      kind = "nspawn";
+    };
   };
 
   # 08 and 09 lapsed and were never reclaimed; 0d was taken back by CWA. 22
@@ -288,6 +293,12 @@
       prefix = "fdca:fe97::";
       consumer = "hermes";
       purpose = "llama-swap and mneme's MCP tools for the Hermes agent";
+    };
+    hermes-sgo = {
+      veth = "aib";
+      prefix = "fdca:fe9b::";
+      consumer = "hermes-sgo";
+      purpose = "llama-swap and mneme-sgo's MCP tools for sgo's Hermes agent";
     };
   };
 
@@ -574,6 +585,20 @@
       uid = 3051;
       gid = 3051;
       where = "containers/matrix.nix";
+    };
+    hermes-sgo = {
+      uid = 3052;
+      gid = 3052;
+      where = "service-modules/local-ai/hermes.nix";
+    };
+    mneme-sgo = {
+      uid = 3053;
+      where = "service-modules/local-ai/agent.nix";
+    };
+    mneme-images = {
+      gid = 3054;
+      where = "service-modules/local-ai/agent.nix";
+      note = "shared by every mneme principal: they all write pictures into imageGen.outputDir";
     };
 
     # Upstream-static, recorded so they are never renumbered into the block.

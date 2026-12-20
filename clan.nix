@@ -564,6 +564,12 @@
               address = "fdca:fe97::1";
               allowedSource = "fdca:fe97::2";
             }
+            # sgo's Hermes container.
+            {
+              name = "hermes-sgo";
+              address = "fdca:fe9b::1";
+              allowedSource = "fdca:fe9b::2";
+            }
             # Nextcloud Assistant (integration_openai), over the container's existing dav0 leg —
             # the same /64 mneme uses the other way round for CalDAV. It names the resident
             # model and whisper only, so it evicts nothing (containers/nextcloud.nix).
@@ -847,6 +853,8 @@
           imageGen.publicBase = "https://ha.goclan.org/local/mneme";
           # Must name a roles.models entry with subdir = "checkpoints".
           imageGen.checkpoint = "sd_xl_base_1.0.safetensors";
+          # Every principal writes pictures there, so the directory belongs to a group.
+          imageGen.gid = 3054;
 
           # lgo: the original instance. Unit, user, uid, port, wiki and vars keep the names they had.
           principals.lgo = {
@@ -915,6 +923,42 @@
             documents.url = "http://[fdca:fe95::2]:28981";
             # By generator name: the module asks clan for the path. A literal path here went
             # stale when clan's layout changed, and document search was off for five weeks.
+            documents.tokenGenerator = "paperless-mneme-token";
+          };
+
+          # sgo: her own mailbox, calendars, notes and files; the shared ledger with her own token.
+          principals.sgo = {
+            uid = 3053;
+            port = 11437;
+            exposeOn = [
+              {
+                name = "hermes-sgo";
+                address = "fdca:fe9b::1";
+                allowedSource = "fdca:fe9b::2";
+              }
+            ];
+            finance = {
+              url = "http://[fdca:fe9a::2]";
+              hostHeader = "finance.goclan.org";
+            };
+            calendar = {
+              url = "http://[fdca:fe99::2]/remote.php/dav/";
+              hostHeader = "cloud.goclan.org";
+              user = "sgo";
+              notesAndFiles = true;
+              collective = "GoFamily";
+            };
+            mail = {
+              host = "fdca:fe98::2";
+              tlsName = "mail.goclan.org";
+              user = "sarinah@goclan.org";
+              senderName = "Sarinah Go";
+              # She types it at `clan vars generate`; checked against the mail server's hash.
+              accountKey = "sarinah";
+            };
+            memory.enable = true;
+            documents.enable = true;
+            documents.url = "http://[fdca:fe95::2]:28981";
             documents.tokenGenerator = "paperless-mneme-token";
           };
         };
@@ -1139,6 +1183,32 @@
           };
           # Names the principal and the tools mneme holds for them (SOUL.md).
           toolsPrompt = "The household's memory, its paper archive, web search, lutz's mailbox, calendars, task lists, his Nextcloud notes and files, and the household ledger (Firefly) are tools whose names start with `mcp__house__`; the film, music and photo libraries are `mcp__media__`.";
+          extraRules = "Record a transaction only when asked to; repeat amount, date and accounts after recording it.";
+        };
+
+        # sgo's agent: her DM with @hermes-sgo. No shell, files or code: her work goes through the house tools.
+        roles.hermes.machines.ernst.settings.agents.hermes-sgo = {
+          mac = "02:00:00:90:00:20";
+          uid = 3052;
+          model = "qwen3.6-35b-a3b-64k";
+          homeAssistant.url = "https://ha.goclan.org";
+          matrix = {
+            homeserver = "https://matrix.goclan.org";
+            userId = "@hermes-sgo:matrix.goclan.org";
+            passwordGenerator = "matrix-hermes-sgo";
+            passwordFile = "password";
+            allowedUsers = ["@sgo:matrix.goclan.org"];
+            # homeRoom: her DM's room id, in a follow-up once she has opened it.
+          };
+          media.jellyfinUrl = "https://jellyfin.goclan.org";
+          media.immichUrl = "https://photos.goclan.org";
+          leg = {
+            veth = "aib";
+            hostAddress6 = "fdca:fe9b::1";
+            localAddress6 = "fdca:fe9b::2";
+          };
+          disabledToolsets = ["terminal" "file" "code_execution" "browser" "computer_use" "delegation"];
+          toolsPrompt = "The household's memory and shared memory, its paper archive, web search, Sarinah's mailbox, her calendars, task lists, Nextcloud notes and files, and the household ledger (Firefly) are tools whose names start with `mcp__house__`; the film, music and photo libraries are `mcp__media__`. You work for Sarinah.";
           extraRules = "Record a transaction only when asked to; repeat amount, date and accounts after recording it.";
         };
 
