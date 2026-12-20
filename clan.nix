@@ -1201,6 +1201,8 @@
             # homeRoom: her DM's room id, in a follow-up once she has opened it.
           };
           media.jellyfinUrl = "https://jellyfin.goclan.org";
+          # The server-wide read-only key lgo's agent already holds; no second prompt.
+          media.jellyfinKeyGenerator = "hermes-jellyfin";
           media.immichUrl = "https://photos.goclan.org";
           leg = {
             veth = "aib";

@@ -66,6 +66,15 @@
             default = "";
             description = "Jellyfin base URL as the container reaches it. Empty: no media tools. Prompts for an API key.";
           };
+          jellyfinKeyGenerator = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            example = "hermes-jellyfin";
+            description = ''
+              Reuse another agent's Jellyfin key generator instead of prompting for this agent's own
+              (`<name>-jellyfin`). The key is server-wide and the tools are read-only, so one is enough.
+            '';
+          };
           immichUrl = lib.mkOption {
             type = lib.types.str;
             default = "";
@@ -199,6 +208,10 @@
           then null
           else lib.findFirst (p: lib.any (b: b.address == settings.leg.hostAddress6) p.exposeOn) null (lib.attrValues agentSettings.principals);
         jellyfin = settings.media.jellyfinUrl != "";
+        jellyfinGen =
+          if settings.media.jellyfinKeyGenerator != null
+          then settings.media.jellyfinKeyGenerator
+          else "${name}-jellyfin";
         immich = settings.media.immichUrl != "";
         matrix = settings.matrix.homeserver != "";
         hass = settings.homeAssistant.url != "";
@@ -235,7 +248,7 @@
         '';
       in
         lib.mkMerge [
-          (lib.mkIf jellyfin {
+          (lib.mkIf (jellyfin && settings.media.jellyfinKeyGenerator == null) {
             clan.core.vars.generators."${name}-jellyfin" =
               keyPrompt "Jellyfin" "Dashboard -> API Keys; the tools only send read requests";
           })
@@ -290,7 +303,7 @@
                 }
                 // lib.optionalAttrs jellyfin {
                   MEDIA_JELLYFIN_KEY = {
-                    file = config.clan.core.vars.generators."${name}-jellyfin".files."key".path;
+                    file = config.clan.core.vars.generators.${jellyfinGen}.files."key".path;
                     required = true;
                   };
                 }
