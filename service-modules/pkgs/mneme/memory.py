@@ -27,7 +27,9 @@ this design borrows from.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
+import fcntl
 import logging
 import os
 import re
@@ -246,7 +248,26 @@ class Wiki:
         return " ".join(body[:width].split())
 
     # ── writing ─────────────────────────────────────────────────────────────
+    @contextlib.contextmanager
+    def locked(self):
+        """One writer at a time per repository: the daemon's tool calls and mneme-lint's pass.
+
+        The lock file sits in .git, so it is never committed and never shows in the index.
+        """
+        lock_dir = os.path.join(self.root, ".git")
+        path = os.path.join(lock_dir if os.path.isdir(lock_dir) else self.root, "mneme.lock")
+        with open(path, "a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+
     def write(self, rel: str, content: str, reason: str, source: str = "") -> str:
+        with self.locked():
+            return self._write(rel, content, reason, source)
+
+    def _write(self, rel: str, content: str, reason: str, source: str = "") -> str:
         full = self._resolve(rel, for_write=True)
         os.makedirs(os.path.dirname(full), exist_ok=True)
         page_rel = self._rel(full)
@@ -258,10 +279,14 @@ class Wiki:
         return page_rel
 
     def append(self, rel: str, line: str, reason: str, source: str = "") -> str:
+        with self.locked():
+            return self._append(rel, line, reason, source)
+
+    def _append(self, rel: str, line: str, reason: str, source: str = "") -> str:
         full = self._resolve(rel, for_write=True)
         page_rel = self._rel(full)
         if not os.path.exists(full):
-            return self.write(rel, f"- [{today()}] {line.strip()}", reason, source)
+            return self._write(rel, f"- [{today()}] {line.strip()}", reason, source)
         with open(full, "a", encoding="utf-8") as fh:
             fh.write(f"\n- [{today()}] {line.strip()}\n")
         self._touch_updated(full)

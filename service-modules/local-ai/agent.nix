@@ -286,6 +286,23 @@
                 Notes app on that Nextcloud.
               '';
             };
+            collective = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "GoFamily";
+              description = ''
+                Name of a Nextcloud collective used as the household's shared memory, with the same
+                login (which must be a member). Its page list goes into every turn, and the agent
+                can search, read and write its pages (voice and MCP). Empty: none.
+              '';
+            };
+            collectiveInboxOnly = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = ''
+                Shared memory is read-only except for dated notes appended to its `Inbox` page.
+              '';
+            };
           };
 
           memory = {
@@ -359,6 +376,16 @@
                 the unit's flags are world-readable.
               '';
             };
+            tag = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "Familie";
+              description = ''
+                Only documents carrying this Paperless tag are searched or read. Enforced by mneme,
+                not by Paperless: any account with view_document sees every unowned document. Fails
+                closed (an unknown tag means no documents). Empty: no limit.
+              '';
+            };
           };
         };
       }));
@@ -418,6 +445,14 @@
               {
                 assertion = !p.family || settings.finance.url == "";
                 message = "roles.agent.principals.${name} is the family agent (voice, unknown speaker): it gets no finance tools.";
+              }
+              {
+                assertion = !p.family || !settings.documents.enable || settings.documents.tag != "";
+                message = "roles.agent.principals.${name} is the family agent: its documents need a `documents.tag`.";
+              }
+              {
+                assertion = settings.calendar.collective == "" || settings.calendar.url != "";
+                message = "roles.agent.principals.${name}: calendar.collective uses the calendar's Nextcloud login, so it needs calendar.url.";
               }
             ];
 
@@ -516,6 +551,10 @@
                   ++ lib.optionals (settings.calendar.url != "" && settings.calendar.notesAndFiles) [
                     "--nextcloud-notes-files"
                   ]
+                  ++ lib.optionals (settings.calendar.url != "" && settings.calendar.collective != "") (
+                    ["--collective ${lib.escapeShellArg settings.calendar.collective}"]
+                    ++ lib.optional settings.calendar.collectiveInboxOnly "--collective-inbox-only"
+                  )
                   ++ lib.optionals mem.enable [
                     "--wiki ${wikiDir}"
                     "--context-budget ${toString mem.contextBudget}"
@@ -527,6 +566,8 @@
                     "--documents-url ${settings.documents.url}"
                     "--documents-token-file ${docTokenFile}"
                   ]
+                  ++ lib.optional (settings.documents.enable && settings.documents.tag != "")
+                  "--documents-tag ${lib.escapeShellArg settings.documents.tag}"
                   ++ lib.optionals settings.imageGen.enable [
                     "--image-url ${settings.imageGen.url}"
                     "--image-output-dir ${settings.imageGen.outputDir}"

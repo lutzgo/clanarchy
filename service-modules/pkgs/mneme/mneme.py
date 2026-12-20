@@ -54,6 +54,7 @@ import mcp_endpoint
 from calendar_tools import CalendarTools
 from finance import FinanceTools
 from nextcloud_tools import NextcloudTools
+from collective import CollectiveTools
 from mail import MailTools
 from memory import Wiki
 from tools import Toolbox
@@ -136,6 +137,7 @@ def build_context(
     wiki: Wiki | None,
     messages: list[dict[str, Any]],
     budget_chars: int,
+    shared_index: str = "",
 ) -> str:
     """The constitution, plus as much of the wiki as is worth carrying.
 
@@ -158,6 +160,12 @@ def build_context(
     close enough to keep the context from being spent on memory.
     """
     parts = [preamble]
+    if shared_index.strip():
+        parts.append(
+            "# The household's shared memory\n\n"
+            "Pages every family member reads and edits in Nextcloud. To read one, use "
+            "shared_memory_read with its path.\n\n" + shared_index.strip()
+        )
     if wiki is None:
         return "\n\n".join(parts)
 
@@ -590,6 +598,7 @@ class Mneme:
             session_factory=lambda: self.session,
             hermes_url=cfg.hermes_url,
             hermes_key=_read_secret(cfg.hermes_key_file),
+            documents_tag=cfg.documents_tag,
         )
         # Mail is offered to MCP clients only, never in the voice loop.
         self.mail = None
@@ -621,6 +630,18 @@ class Mneme:
                 host_header=cfg.calendar_host_header,
                 session_factory=lambda: self.session,
             )
+        # Shared household memory, with the calendar's Nextcloud login; voice and MCP.
+        self.collective = None
+        if cfg.calendar_url and cfg.collective:
+            self.collective = CollectiveTools(
+                url=cfg.calendar_url,
+                user=cfg.calendar_user,
+                password=_read_secret(cfg.calendar_password_file),
+                host_header=cfg.calendar_host_header,
+                name=cfg.collective,
+                inbox_only=cfg.collective_inbox_only,
+                session_factory=lambda: self.session,
+            )
         self.finance = None
         if cfg.finance_url:
             self.finance = FinanceTools(
@@ -631,14 +652,15 @@ class Mneme:
             )
         # Voice: the house's own tools plus the calendar (the household decided calendar and tasks
         # act directly). Mail and finances stay with Hermes, reached through hand_to_hermes.
-        self.voice_tools = mcp_endpoint.Combined(self.tools, self.calendar)
+        self.voice_tools = mcp_endpoint.Combined(self.tools, self.calendar, self.collective)
         # Hermes is the MCP client; it must not hand tasks to itself.
         self.mcp_tools = mcp_endpoint.Combined(
-            self.tools, self.mail, self.calendar, self.nextcloud, self.finance, exclude=("hand_to_hermes",))
+            self.tools, self.mail, self.calendar, self.nextcloud, self.collective, self.finance, exclude=("hand_to_hermes",))
 
-    def context_for(self, messages: list[dict[str, Any]]) -> str:
+    async def context_for(self, messages: list[dict[str, Any]]) -> str:
+        shared = await self.collective.index_text() if self.collective else ""
         return build_context(
-            self.preamble, self.wiki, messages, self.cfg.context_budget
+            self.preamble, self.wiki, messages, self.cfg.context_budget, shared
         )
 
     async def start(self, app: web.Application) -> None:
@@ -719,7 +741,7 @@ class Mneme:
             return web.json_response({"error": "invalid JSON"}, status=400)
 
         ollama_messages = body.get("messages") or []
-        context = self.context_for(ollama_messages)
+        context = await self.context_for(ollama_messages)
         payload = ollama_to_openai(
             body, self.cfg.model, context, self.voice_tools.schemas()
         )
@@ -960,7 +982,7 @@ class Mneme:
         body = dict(body)
         body["model"] = self.cfg.model
         messages = body.get("messages") or []
-        body["messages"] = inject_preamble(messages, self.context_for(messages))
+        body["messages"] = inject_preamble(messages, await self.context_for(messages))
 
         # ── THE /v1 SURFACE GETS INJECTION BUT NOT mneme's TOOLS ────────────
         #
@@ -1061,6 +1083,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--nextcloud-notes-files", action="store_true",
                         help="Also offer Nextcloud Notes and read-only Files tools (MCP only), with the calendar's login.")
     parser.add_argument("--calendar-read-only", default="", help="Comma-separated calendar names never written.")
+    parser.add_argument("--collective", default="",
+                        help="Nextcloud collective used as shared memory, with the calendar's login. Empty: none.")
+    parser.add_argument("--collective-inbox-only", action="store_true",
+                        help="Shared memory is read-only except for notes appended to its Inbox page.")
+    parser.add_argument("--documents-tag", default="",
+                        help="Only documents carrying this Paperless tag are searched or read (fails closed).")
 
     # ── M29b: memory, web search, images ────────────────────────────────────
     #
@@ -1112,6 +1140,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         parser.error("--calendar-url requires --mcp, --calendar-user and --calendar-password-file")
     if args.nextcloud_notes_files and not args.calendar_url:
         parser.error("--nextcloud-notes-files requires --calendar-url")
+    if args.collective and not args.calendar_url:
+        parser.error("--collective requires --calendar-url")
+    if args.collective_inbox_only and not args.collective:
+        parser.error("--collective-inbox-only requires --collective")
     if args.finance_url and not (args.mcp and args.finance_token_file):
         parser.error("--finance-url requires --mcp and --finance-token-file")
     if args.mail_host and not (args.mcp and args.mail_user and args.mail_password_file):
@@ -1144,12 +1176,13 @@ def main(argv: list[str] | None = None) -> None:
             for name, on in (
                 ("memory", bool(cfg.wiki)),
                 ("web-search", bool(cfg.search_url)),
-                ("documents", bool(cfg.documents_url)),
+                ("documents" + (f"(tag {cfg.documents_tag})" if cfg.documents_tag else ""), bool(cfg.documents_url)),
                 ("image-gen", bool(cfg.image_url)),
                 ("mcp", cfg.mcp),
                 ("mail", bool(cfg.mail_host)),
                 ("calendar", bool(cfg.calendar_url)),
                 ("notes-files", bool(cfg.calendar_url and cfg.nextcloud_notes_files)),
+                ("shared-memory" + ("(inbox)" if cfg.collective_inbox_only else ""), bool(cfg.calendar_url and cfg.collective)),
                 ("finance", bool(cfg.finance_url)),
             )
             if on

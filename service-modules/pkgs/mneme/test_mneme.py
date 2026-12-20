@@ -177,6 +177,7 @@ import subprocess
 import tempfile
 
 import asyncio
+import urllib.parse
 
 import email
 
@@ -1049,6 +1050,203 @@ def test_a_handed_over_task_carries_todays_date() -> None:
     asyncio.run(tools.call("hand_to_hermes", {"task": "Ausgaben diese Woche"}))
     _, body, _ = fake.posts[-1]
     assert "Today is " in body["prompt"] and "Ausgaben diese Woche" in body["prompt"], body
+
+
+class _FakeCollectives:
+    """Stands in for aiohttp against the Collectives OCS API and WebDAV, with real etags."""
+
+    MOUNT = "/remote.php/dav/files/lgo/.Collectives/GoFamily/"
+
+    def __init__(self, name="GoFamily", status=200):
+        self.name, self.status, self.calls = name, status, []
+        self.files = {"Readme.md": b"# Landing\n", "M\u00fcll.md": b"# M\u00fcll\nGelbe Tonne dienstags\n"}
+        self.dirs: set[str] = set()
+        self.rev = 0
+
+    def _etag(self, rel):
+        return f'"{rel}-{hash(self.files[rel]) & 0xffff}"'
+
+    def request(self, method, url, data=None, headers=None, auth=None, timeout=None):
+        headers = headers or {}
+        self.calls.append((method, url, data, headers))
+        path = urllib.parse.unquote(url.split("]", 1)[1])
+        if path.endswith("/api/v1.0/collectives"):
+            return _FakeResponse(self.status, {"ocs": {"data": {"collectives": [{"id": 2, "name": self.name}]}}})
+        if path.endswith("/collectives/2/pages"):
+            pages = []
+            for rel in sorted(self.files):
+                d, _, f = rel.rpartition("/")
+                pages.append({"id": len(pages) + 1, "title": f[:-3] if f != "Readme.md" else (d or "Landing page"),
+                              "fileName": f, "filePath": d, "filePathString": "", "collectivePath": ".Collectives/GoFamily"})
+            return _FakeResponse(200, {"ocs": {"data": {"pages": pages}}})
+        assert path.startswith(self.MOUNT), path
+        rel = path[len(self.MOUNT):]
+        if method == "GET":
+            if rel not in self.files:
+                return _FakeNcResponse(404, None)
+            return _FakeNcResponse(200, None, {"ETag": self._etag(rel)}, self.files[rel])
+        if method == "PUT":
+            exists = rel in self.files
+            if ("If-None-Match" in headers and exists) or \
+                    ("If-Match" in headers and (not exists or headers["If-Match"] != self._etag(rel))):
+                return _FakeNcResponse(412, None)
+            self.files[rel] = data
+            return _FakeNcResponse(201, None)
+        if method == "MKCOL":
+            if rel in self.dirs:
+                return _FakeNcResponse(405, None)
+            self.dirs.add(rel)
+            return _FakeNcResponse(201, None)
+        if method == "MOVE":
+            dest = urllib.parse.unquote(headers["Destination"].split("]", 1)[1])[len(self.MOUNT):]
+            self.files[dest] = self.files.pop(rel)
+            return _FakeNcResponse(201, None)
+        raise AssertionError(f"unexpected {method} {url}")
+
+
+def _collective(session, **over):
+    import collective
+    cfg = {"url": "http://[fdca:fe99::2]/remote.php/dav/", "user": "lgo", "password": "pw",
+           "host_header": "cloud.goclan.org", "name": "GoFamily"}
+    return collective.CollectiveTools(session_factory=lambda: session, **{**cfg, **over})
+
+
+def test_shared_memory_reads_searches_and_finds_its_folder_through_the_app() -> None:
+    s = _FakeCollectives()
+    t = _collective(s)
+    assert "Gelbe Tonne" in asyncio.run(t.call("shared_memory_read", {"path": "M\u00fcll.md"}))
+    get = [c for c in s.calls if c[0] == "GET"][-1]
+    assert get[1].endswith("/files/lgo/.Collectives/GoFamily/M%C3%BCll.md"), get[1]
+    assert get[3]["Host"] == "cloud.goclan.org"
+    out = asyncio.run(t.call("shared_memory_search", {"query": "tonne"}))
+    assert out.startswith("- `M\u00fcll.md`"), out
+    assert "- `Readme.md` — Landing page" in asyncio.run(t.index_text())
+    for bad in ("../x.md", ".hidden.md", "a/b/c.md", "x.txt", "/"):
+        assert asyncio.run(t.call("shared_memory_read", {"path": bad})).startswith("Refused"), bad
+
+
+def test_shared_memory_writes_with_etags_and_never_overwrites_a_concurrent_edit() -> None:
+    s = _FakeCollectives()
+    t = _collective(s)
+    assert asyncio.run(t.call("shared_memory_write", {"path": "Neu.md", "content": "# Neu"})) == \
+        "Created shared page Neu.md."
+    assert [c[3] for c in s.calls if c[0] == "PUT"][-1]["If-None-Match"] == "*"
+    out = asyncio.run(t.call("shared_memory_append", {"path": "M\u00fcll.md", "line": "Bio  freitags"}))
+    assert out == "Appended to shared page M\u00fcll.md.", out
+    assert s.files["M\u00fcll.md"].decode().endswith(f"- [{memmod.today()}] Bio freitags\n")
+    real_etag = s._etag
+    s._etag = lambda rel: real_etag(rel) if s.calls[-1][0] == "GET" else '"other"'
+    assert "changed meanwhile" in asyncio.run(t.call("shared_memory_write", {"path": "Neu.md", "content": "x"}))
+    s._etag = real_etag
+    assert s.files["Neu.md"] == b"# Neu\n"
+    assert not any(c[0] == "DELETE" for c in s.calls)
+
+
+def test_a_shared_subpage_turns_its_parent_into_a_readme_like_the_app() -> None:
+    s = _FakeCollectives()
+    s.files["Haushalt.md"] = b"# Haushalt\n"
+    t = _collective(s)
+    assert "Created" in asyncio.run(t.call("shared_memory_write", {"path": "Haushalt/Heizung.md", "content": "21 Grad"}))
+    assert s.files["Haushalt/Readme.md"] == b"# Haushalt\n" and "Haushalt.md" not in s.files
+    asyncio.run(t.call("shared_memory_append", {"path": "Auto/Reifen.md", "line": "Winterreifen drauf"}))
+    assert s.files["Auto/Readme.md"] == b"# Auto\n" and b"Winterreifen" in s.files["Auto/Reifen.md"]
+    index = asyncio.run(t.index_text())
+    assert "- `Haushalt/Heizung.md` — Heizung" in index and "- `Auto/Readme.md` — Auto" in index, index
+
+
+def test_inbox_only_shared_memory_refuses_everything_but_a_note() -> None:
+    s = _FakeCollectives()
+    t = _collective(s, inbox_only=True)
+    names = {x["function"]["name"] for x in t.schemas()}
+    assert names == {"shared_memory_search", "shared_memory_read", "shared_memory_note"}, names
+    assert "Appended to shared page Inbox.md." == asyncio.run(t.call("shared_memory_note", {"line": "Milch alle"}))
+    assert s.files["Inbox.md"].decode().startswith("# Inbox\n- [")
+    for name, args in (("shared_memory_write", {"path": "M\u00fcll.md", "content": "weg"}),
+                       ("shared_memory_append", {"path": "M\u00fcll.md", "line": "weg"})):
+        out = asyncio.run(t.call(name, args))  # not offered, and refused even if called
+        assert out.startswith("Refused") and "Inbox" in out, out
+    assert s.files["M\u00fcll.md"] == b"# M\u00fcll\nGelbe Tonne dienstags\n"
+
+
+def test_a_missing_collective_is_an_error_not_an_empty_memory() -> None:
+    t = _collective(_FakeCollectives(name="Andere"))
+    out = asyncio.run(t.call("shared_memory_read", {"path": "M\u00fcll.md"}))
+    assert out.startswith("The tool failed") and "not a member of a collective named 'GoFamily'" in out, out
+    assert asyncio.run(t.index_text()) == ""
+    assert _collective(None, password="").schemas() == []
+    assert "refused the app password" in asyncio.run(
+        _collective(_FakeCollectives(status=401)).call("shared_memory_search", {"query": "tonne"}))
+
+
+def test_the_shared_index_is_cached_for_a_minute_and_injected() -> None:
+    now = [0.0]
+    s = _FakeCollectives()
+    t = _collective(s, clock=lambda: now[0])
+    asyncio.run(t.index_text())
+    asyncio.run(t.index_text())
+    assert sum(c[1].endswith("/pages") for c in s.calls) == 2  # locate + first index
+    now[0] = 61.0
+    asyncio.run(t.index_text())
+    assert sum(c[1].endswith("/pages") for c in s.calls) == 3
+    ctx = mneme.build_context("RULES", None, [], 6000, "- `M\u00fcll.md` — M\u00fcll")
+    assert ctx.startswith("RULES\n\n# The household's shared memory") and "shared_memory_read" in ctx
+
+
+class _FakePaperless:
+    """Paperless with one tagged (1) and one untagged (2) document; tag 'Familie' has id 5."""
+
+    def __init__(self, tags=({"id": 5, "name": "Familie"},)):
+        self.tags, self.urls = list(tags), []
+        self.docs = {1: {"id": 1, "title": "Kita", "tags": [5], "content": "Kita Beitrag"},
+                     2: {"id": 2, "title": "Gehalt", "tags": [], "content": "Gehalt Beitrag"}}
+
+    def get(self, url, headers=None, timeout=None):
+        self.urls.append(url)
+        path, _, query = url.partition("?")
+        if path.endswith("/api/tags/"):
+            return _FakeResponse(200, {"results": self.tags})
+        if path.endswith("/api/documents/"):
+            # Ignores the tag filter on purpose: mneme must not rely on the server applying it.
+            return _FakeResponse(200, {"count": 2, "results": list(self.docs.values())})
+        if "/api/documents/" in path:
+            doc = self.docs.get(int(path.rstrip("/").rsplit("/", 1)[1]))
+            return _FakeResponse(200 if doc else 404, doc)
+        return _FakeResponse(200, {"results": []})
+
+
+def test_a_documents_tag_limits_search_and_read_and_fails_closed() -> None:
+    p = _FakePaperless()
+    tools = Toolbox(None, documents_url="http://p", documents_token="t", documents_tag="Familie",
+                    session_factory=lambda: p)
+    out = asyncio.run(tools.call("document_search", {"query": "Beitrag"}))
+    assert "Kita" in out and "Gehalt" not in out, out
+    assert any("tags__id__all=5" in u for u in p.urls), p.urls
+    assert "Kita Beitrag" in asyncio.run(tools.call("document_read", {"document_id": 1}))
+    assert asyncio.run(tools.call("document_read", {"document_id": 2})) == "There is no document 2."
+    assert asyncio.run(tools.call("document_read", {"document_id": 9})) == "There is no document 9."
+    gone = Toolbox(None, documents_url="http://p", documents_token="t", documents_tag="Familie",
+                   session_factory=lambda: _FakePaperless(tags=()))
+    for name, args in (("document_search", {"query": "Beitrag"}), ("document_read", {"document_id": 1})):
+        out = asyncio.run(gone.call(name, args))
+        assert out.startswith("Refused") and "does not exist" in out, out
+    free = Toolbox(None, documents_url="http://p", documents_token="t", session_factory=lambda: _FakePaperless())
+    assert "Gehalt" in asyncio.run(free.call("document_search", {"query": "Beitrag"}))
+
+
+def test_wiki_writers_take_the_repository_lock() -> None:
+    import fcntl
+    import threading
+    w = _wiki()
+    lock = os.path.join(w.root, ".git", "mneme.lock")
+    done = threading.Event()
+    with open(lock, "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        th = threading.Thread(target=lambda: (w.write("04-facts/x.md", "x", "test"), done.set()))
+        th.start()
+        assert not done.wait(0.3), "a write went through while another writer held the lock"
+        fcntl.flock(fh, fcntl.LOCK_UN)
+    th.join(5)
+    assert done.is_set()
 
 
 def main() -> int:
