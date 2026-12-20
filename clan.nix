@@ -1279,6 +1279,9 @@
             passwordGenerator = "matrix-hermes-go";
             passwordFile = "password";
             allowedUsers = ["@lgo:matrix.goclan.org" "@sgo:matrix.goclan.org"];
+            # Room "Go": voice handoffs land here, and it answers every message without a mention.
+            homeRoom = "!DplpmH1XL8xDZmrwa6K3kCUy7jVzNVRiiS6gm9PzXMg";
+            freeResponseRooms = ["!DplpmH1XL8xDZmrwa6K3kCUy7jVzNVRiiS6gm9PzXMg"];
             # Replies stay in the room instead of opening a thread per message.
             autoThread = false;
           };
