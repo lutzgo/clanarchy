@@ -246,6 +246,7 @@
   secretsDir = "/run/paperless-secrets";
   adminPassFile = "${secretsDir}/admin-pass";
   mnemeTokenDst = "${secretsDir}/mneme-token";
+  mnemeGoTokenDst = "${secretsDir}/mneme-go-token";
 
   # ── ONE EnvironmentFile, AND WHY IT IS NOT `settings` ──────────────────────
   #
@@ -297,6 +298,7 @@
   adminGen = config.clan.core.vars.generators.paperless-admin;
   secretGen = config.clan.core.vars.generators.paperless-secret;
   mnemeGen = config.clan.core.vars.generators.paperless-mneme-token;
+  mnemeGoGen = config.clan.core.vars.generators.paperless-mneme-go-token;
 
   # Declared in containers/authelia.nix beside the other relying parties — ONE
   # GENERATOR PER RELYING PARTY is that file's rule, and it is why this reaches
@@ -329,6 +331,7 @@
     from rest_framework.authtoken.models import Token
 
     TOKEN_FILE = "${mnemeTokenDst}"
+    GO_TOKEN_FILE = "${mnemeGoTokenDst}"
 
     # FOUR VIEW PERMISSIONS AND NOTHING ELSE.  An agent with a tool is a thing
     # that can be talked into something, so this is scoped rather than
@@ -392,6 +395,35 @@
     Token.objects.create(user=user, key=key)
 
     print(f"mneme: token set, {user.user_permissions.count()} permissions")
+
+    # ── mneme-go, the family agent's account ──────────────────────────────
+    #
+    # The same four permissions and the same token handling, under its own name so its requests
+    # are told apart in the logs. That alone does not narrow it: view_document sees every
+    # unowned document. mneme-go is started with `--documents-tag Familie` and enforces the tag
+    # itself, failing closed — the tag is created here (empty, matching nothing automatically),
+    # and the household puts it on what the family agent may read.
+    from documents.models import Tag
+
+    with open(GO_TOKEN_FILE) as fh:
+        go_key = fh.read().strip()
+    go_user, _ = User.objects.update_or_create(
+        username="mneme-go",
+        defaults={
+            "is_active": True,
+            "is_staff": False,
+            "is_superuser": False,
+            "first_name": "mneme-go",
+            "last_name": "(family agent, read-only)",
+        },
+    )
+    go_user.set_unusable_password()
+    go_user.save()
+    go_user.user_permissions.set(Permission.objects.filter(codename__in=PERMS))
+    Token.objects.filter(user=go_user).delete()
+    Token.objects.create(user=go_user, key=go_key)
+    Tag.objects.get_or_create(name="Familie", owner=None, defaults={"matching_algorithm": Tag.MATCH_NONE})
+    print(f"mneme-go: token set, {go_user.user_permissions.count()} permissions")
 
     # ── THE GROUP EVERY HUMAN SIGN-IN LANDS IN ────────────────────────────
     #
@@ -686,7 +718,7 @@ in {
   # By hand it is:
   #     systemctl restart paperless-secrets container@paperless
   systemd.services.paperless-secrets = {
-    description = "Stage Paperless's secret key, admin password, OIDC secret and mneme token";
+    description = "Stage Paperless's secret key, admin password, OIDC secret and the agents' tokens";
     after = ["local-fs.target"];
     before = ["container@paperless.service"];
     requiredBy = ["container@paperless.service"];
@@ -710,6 +742,9 @@ in {
 
       install -m 0400 -o ${toString paperlessUid} -g ${toString paperlessGid} \
         ${mnemeGen.files."token".path} ${mnemeTokenDst}
+
+      install -m 0400 -o ${toString paperlessUid} -g ${toString paperlessGid} \
+        ${mnemeGoGen.files."token".path} ${mnemeGoTokenDst}
 
       # ── The EnvironmentFile ───────────────────────────────────────────────
       #
@@ -841,6 +876,21 @@ in {
       # token has to bounce it too.  Harmless while M32b is unbuilt — a
       # restartUnit naming a unit that does not exist yet is not an error.
       "mneme.service"
+    ];
+    runtimeInputs = [pkgs.coreutils pkgs.openssl];
+    script = ''
+      openssl rand -hex 20 | tr -d '\n' > "$out/token"
+    '';
+  };
+
+  # The family agent's token, the same shape. mneme-go reads it as a systemd credential (as
+  # root), so it needs no owner.
+  clan.core.vars.generators.paperless-mneme-go-token = {
+    files."token".secret = true;
+    files."token".restartUnits = [
+      "paperless-secrets.service"
+      "container@paperless.service"
+      "mneme-go.service"
     ];
     runtimeInputs = [pkgs.coreutils pkgs.openssl];
     script = ''

@@ -1,7 +1,7 @@
 # Matrix homeserver (continuwuity) for the household and the Hermes agent. Federated, and reached
 # from the LAN and the internet through Traefik at matrix.goclan.org (an API-token host; ledger L28).
 # On first start `matrix-accounts` creates @lgo (the first account becomes server admin)
-# and then the agents' @hermes and @hermes-sgo; further accounts register with the registration token.
+# and then the agents' @hermes, @hermes-sgo and @hermes-go; further accounts register with the registration token.
 {
   config,
   pkgs,
@@ -87,6 +87,17 @@ in {
       ${random "password"}
     '';
   };
+  clan.core.vars.generators.matrix-hermes-go = {
+    files."password" = {
+      secret = true;
+      restartUnits = restart ++ ["hermes-go-secrets.service" "container@hermes-go.service"];
+    };
+    runtimeInputs = [pkgs.openssl pkgs.coreutils];
+    script = ''
+      set -euo pipefail
+      ${random "password"}
+    '';
+  };
 
   clanarchy.containers.matrix = {
     enable = true;
@@ -126,6 +137,10 @@ in {
       };
       HERMES_SGO_PASSWORD = {
         file = config.clan.core.vars.generators.matrix-hermes-sgo.files."password".path;
+        required = true;
+      };
+      HERMES_GO_PASSWORD = {
+        file = config.clan.core.vars.generators.matrix-hermes-go.files."password".path;
         required = true;
       };
     };
@@ -406,7 +421,7 @@ in {
       # server accepts only a one-time token it prints in its log until the first account
       # exists; that one is read from the journal of the running invocation.
       systemd.services.matrix-accounts = {
-        description = "Create the Matrix accounts @lgo, @hermes and @hermes-sgo";
+        description = "Create the Matrix accounts @lgo, @hermes, @hermes-sgo and @hermes-go";
         wantedBy = ["multi-user.target"];
         after = ["continuwuity.service"];
         requires = ["continuwuity.service"];
@@ -435,6 +450,7 @@ in {
           register lgo "$LGO_PASSWORD" "$first" "$REGISTRATION_TOKEN"
           register hermes "$HERMES_PASSWORD" "$REGISTRATION_TOKEN"
           register hermes-sgo "$HERMES_SGO_PASSWORD" "$REGISTRATION_TOKEN"
+          register hermes-go "$HERMES_GO_PASSWORD" "$REGISTRATION_TOKEN"
         '';
       };
     };
