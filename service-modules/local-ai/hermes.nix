@@ -130,6 +130,16 @@
           ];
           description = "`approvals.deny` globs: commands the agent may never run, whatever it is told.";
         };
+        disabledToolsets = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [];
+          example = ["terminal" "file" "code_execution"];
+          description = ''
+            Hermes toolsets this agent never gets (`agent.disabled_toolsets`), by the names in the
+            pinned hermes-agent's tools/toolsets.py. An agent for someone who does not run a
+            server needs no shell, file or code tools: its work goes through the house's MCP tools.
+          '';
+        };
         toolsPrompt = lib.mkOption {
           type = lib.types.str;
           description = "The SOUL.md paragraph that names this agent's tools and whose mailbox, calendars and files they reach.";
@@ -401,47 +411,51 @@
                           };
                       };
                     };
-                  settings = {
-                    model = {
-                      default = settings.model;
-                      provider = "custom";
-                      base_url = "http://${host}:${toString inferencePort}/v1";
-                      api_key = "sk-no-key-required";
-                      context_length = declared.${settings.model}.contextLength;
+                  settings =
+                    lib.optionalAttrs (settings.disabledToolsets != []) {
+                      agent.disabled_toolsets = settings.disabledToolsets;
+                    }
+                    // {
+                      model = {
+                        default = settings.model;
+                        provider = "custom";
+                        base_url = "http://${host}:${toString inferencePort}/v1";
+                        api_key = "sk-no-key-required";
+                        context_length = declared.${settings.model}.contextLength;
+                      };
+                      # The container is the sandbox.
+                      terminal.backend = "local";
+                      approvals = {
+                        # Only commands judged risky ask; `deny` below stays absolute. A plain chat
+                        # API cannot deliver an approval prompt, so "manual" hangs there.
+                        mode = "smart";
+                        cron_mode = "deny";
+                        deny = settings.denyCommands;
+                      };
+                      skills = {
+                        write_approval = true;
+                        # Bundled skills that compete with the house tools (calendar, mail): the model loaded
+                        # google-workspace for "Was steht heute im Kalender?" and offered a Google OAuth setup.
+                        # The two note skills would do the same for "schreib auf die Einkaufsliste".
+                        disabled = ["google-workspace" "himalaya" "email-inbox-triage" "microsoft-office" "apple-notes" "obsidian"];
+                      };
+                      # Directory plugins are opt-in; no update checks against Nous's catalog.
+                      plugins = {
+                        enabled = lib.optional hass "homeassistant";
+                        auto_update_check_hours = 0;
+                      };
+                      # Nothing leaves the house: no anonymous Nous identity, no hosted connectors (the
+                      # model asked those for "Google calendar" instead of using the house's own tools),
+                      # no catalog fetches.
+                      nous.guest = false;
+                      model_catalog.enabled = false;
+                      tools = {
+                        connectors.enabled = false;
+                        # Every tool in the prompt: behind tool_search the model searched by vendor
+                        # name and missed mcp__house__calendar_events.
+                        tool_search.enabled = "off";
+                      };
                     };
-                    # The container is the sandbox.
-                    terminal.backend = "local";
-                    approvals = {
-                      # Only commands judged risky ask; `deny` below stays absolute. A plain chat
-                      # API cannot deliver an approval prompt, so "manual" hangs there.
-                      mode = "smart";
-                      cron_mode = "deny";
-                      deny = settings.denyCommands;
-                    };
-                    skills = {
-                      write_approval = true;
-                      # Bundled skills that compete with the house tools (calendar, mail): the model loaded
-                      # google-workspace for "Was steht heute im Kalender?" and offered a Google OAuth setup.
-                      # The two note skills would do the same for "schreib auf die Einkaufsliste".
-                      disabled = ["google-workspace" "himalaya" "email-inbox-triage" "microsoft-office" "apple-notes" "obsidian"];
-                    };
-                    # Directory plugins are opt-in; no update checks against Nous's catalog.
-                    plugins = {
-                      enabled = lib.optional hass "homeassistant";
-                      auto_update_check_hours = 0;
-                    };
-                    # Nothing leaves the house: no anonymous Nous identity, no hosted connectors (the
-                    # model asked those for "Google calendar" instead of using the house's own tools),
-                    # no catalog fetches.
-                    nous.guest = false;
-                    model_catalog.enabled = false;
-                    tools = {
-                      connectors.enabled = false;
-                      # Every tool in the prompt: behind tool_search the model searched by vendor
-                      # name and missed mcp__house__calendar_events.
-                      tool_search.enabled = "off";
-                    };
-                  };
                 };
               };
             };

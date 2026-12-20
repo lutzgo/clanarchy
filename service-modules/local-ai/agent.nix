@@ -86,6 +86,14 @@
           container serves this directory read-only under `publicBase`.
         '';
       };
+      gid = lib.mkOption {
+        type = lib.types.nullOr lib.types.int;
+        default = null;
+        description = ''
+          Static gid of the `mneme-images` group, from allocations.nix. Every principal writes into
+          `outputDir`, so the directory belongs to this group (2775) and not to one principal.
+        '';
+      };
       publicBase = lib.mkOption {
         type = lib.types.str;
         default = "";
@@ -231,6 +239,17 @@
               type = lib.types.str;
               default = "";
               description = "Host path of the mailbox password; handed to mneme as a systemd credential, never to the agent.";
+            };
+            accountKey = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "sarinah";
+              description = ''
+                Instead of `passwordFile`: prompt for the mailbox password in a generator of this
+                principal's own (`<id>-mail`) and check it against `mail-accounts/<key>.hash`, so a
+                typo fails at `clan vars generate` and not at the first IMAP login. `mail-accounts`
+                itself is not touched: adding a file there would re-prompt every mailbox.
+              '';
             };
           };
 
@@ -428,6 +447,10 @@
           if settings.documents.tokenGenerator != ""
           then config.clan.core.vars.generators.${settings.documents.tokenGenerator}.files."token".path
           else settings.documents.tokenFile;
+        mailPasswordFile =
+          if settings.mail.accountKey != ""
+          then config.clan.core.vars.generators."${id}-mail".files."password".path
+          else settings.mail.passwordFile;
 
         mem = settings.memory;
         wikiDir = "${mem.stateDir}/wiki";
@@ -451,6 +474,10 @@
                 message = "roles.agent.principals.${name} is the family agent: its documents need a `documents.tag`.";
               }
               {
+                assertion = settings.mail.host == "" || (settings.mail.passwordFile != "") != (settings.mail.accountKey != "");
+                message = "roles.agent.principals.${name}: mail needs exactly one of mail.passwordFile and mail.accountKey.";
+              }
+              {
                 assertion = settings.calendar.collective == "" || settings.calendar.url != "";
                 message = "roles.agent.principals.${name}: calendar.collective uses the calendar's Nextcloud login, so it needs calendar.url.";
               }
@@ -472,6 +499,31 @@
                 pw=$(tr -d '\n' < "$prompts/app-password")
                 [ -n "$pw" ] || { echo "empty app password" >&2; exit 1; }
                 printf '%s' "$pw" > "$out/app-password"
+              '';
+            };
+
+            # The person types their own mailbox password; it must match what the mail server has.
+            clan.core.vars.generators."${id}-mail" = lib.mkIf (settings.mail.host != "" && settings.mail.accountKey != "") {
+              dependencies = ["mail-accounts"];
+              files."password" = {
+                secret = true;
+                restartUnits = [unit];
+              };
+              prompts."password" = {
+                description = "Password of ${settings.mail.user} (the one the mail server already has), for the agent's mail tools";
+                type = "hidden";
+              };
+              runtimeInputs = [pkgs.coreutils pkgs.perl];
+              script = ''
+                set -euo pipefail
+                pw=$(tr -d '\n' < "$prompts/password")
+                hash=$(tr -d '\n' < "$in/mail-accounts/${settings.mail.accountKey}.hash")
+                # perl's crypt() is libxcrypt's, which verifies the yescrypt hash mkpasswd wrote.
+                if ! perl -e 'exit(crypt($ARGV[0], $ARGV[1]) eq $ARGV[1] ? 0 : 1)' "$pw" "$hash"; then
+                  echo "That is not the password of ${settings.mail.user} (it does not match mail-accounts/${settings.mail.accountKey}.hash)." >&2
+                  exit 1
+                fi
+                printf '%s' "$pw" > "$out/password"
               '';
             };
 
@@ -499,15 +551,21 @@
               # Ordering only: /api/tags and /healthz must answer without llama-swap (HA's config flow).
               after =
                 ["network.target" "llama-swap.service"]
-                ++ lib.optional mem.enable "${id}-dirs.service";
+                ++ lib.optional mem.enable "${id}-dirs.service"
+                ++ lib.optional settings.imageGen.enable "mneme-images-dirs.service";
               # Blocking: without the wiki every memory tool fails per call.
-              requires = lib.optional mem.enable "${id}-dirs.service";
+              requires =
+                lib.optional mem.enable "${id}-dirs.service"
+                ++ lib.optional settings.imageGen.enable "mneme-images-dirs.service";
 
               path = lib.optional mem.enable pkgs.git;
 
               serviceConfig = {
                 LoadCredential =
-                  lib.optional (settings.mail.host != "") "mail-password:${settings.mail.passwordFile}"
+                  lib.optional (settings.mail.host != "") "mail-password:${mailPasswordFile}"
+                  # A credential, not the path: systemd reads it as root, so several principals can
+                  # share the one token file whatever its owner.
+                  ++ lib.optional settings.documents.enable "documents-token:${docTokenFile}"
                   ++ lib.optional (settings.calendar.url != "")
                   "calendar-password:${config.clan.core.vars.generators."${id}-caldav".files."app-password".path}"
                   ++ lib.optional (settings.finance.url != "")
@@ -564,7 +622,7 @@
                   ]
                   ++ lib.optionals settings.documents.enable [
                     "--documents-url ${settings.documents.url}"
-                    "--documents-token-file ${docTokenFile}"
+                    "--documents-token-file %d/documents-token"
                   ]
                   ++ lib.optional (settings.documents.enable && settings.documents.tag != "")
                   "--documents-tag ${lib.escapeShellArg settings.documents.tag}"
@@ -588,6 +646,7 @@
                 DynamicUser = !mem.enable;
                 User = lib.mkIf mem.enable id;
                 Group = lib.mkIf mem.enable id;
+                SupplementaryGroups = lib.optional settings.imageGen.enable "mneme-images";
                 # The wiki is the one path outside the store it may write.
                 ReadWritePaths =
                   lib.optional mem.enable mem.stateDir
@@ -686,41 +745,37 @@
                 Type = "oneshot";
                 RemainAfterExit = true;
               };
-              script =
-                ''
-                  set -euo pipefail
+              script = ''
+                set -euo pipefail
 
-                  # findmnt on the PARENT: --target on a leaf that does not exist
-                  # yet returns nothing, which would read as "wrong dataset".
-                  src=$(findmnt --noheadings --output SOURCE --target /srv/state || true)
-                  if [ "$src" != "zdata/state" ]; then
-                    echo "mneme-dirs: /srv/state is '$src', expected 'zdata/state'." >&2
-                    echo "Refusing to write the memory wiki onto the root pool," >&2
-                    echo "where a rollback would silently discard it. Fix with:" >&2
-                    echo "  zfs create -o recordsize=128K -o exec=on \\" >&2
-                    echo "    -o com.sun:auto-snapshot=true zdata/state" >&2
-                    exit 1
-                  fi
+                # findmnt on the PARENT: --target on a leaf that does not exist
+                # yet returns nothing, which would read as "wrong dataset".
+                src=$(findmnt --noheadings --output SOURCE --target /srv/state || true)
+                if [ "$src" != "zdata/state" ]; then
+                  echo "mneme-dirs: /srv/state is '$src', expected 'zdata/state'." >&2
+                  echo "Refusing to write the memory wiki onto the root pool," >&2
+                  echo "where a rollback would silently discard it. Fix with:" >&2
+                  echo "  zfs create -o recordsize=128K -o exec=on \\" >&2
+                  echo "    -o com.sun:auto-snapshot=true zdata/state" >&2
+                  exit 1
+                fi
 
-                  install -d -o ${toString uid} -g ${toString uid} -m 0750 ${mem.stateDir}
-                  install -d -o ${toString uid} -g ${toString uid} -m 0750 ${wikiDir}
+                install -d -o ${toString uid} -g ${toString uid} -m 0750 ${mem.stateDir}
+                install -d -o ${toString uid} -g ${toString uid} -m 0750 ${wikiDir}
 
-                  # git init is idempotent and this is the only place it happens,
-                  # so a wiki cannot exist without being a repository — which is
-                  # the whole audit story.
-                  if [ ! -d ${wikiDir}/.git ]; then
-                    git -C ${wikiDir} init -q -b main
-                    git -C ${wikiDir} config user.name mneme
-                    git -C ${wikiDir} config user.email mneme@goclan.org
-                  fi
-                  for d in ${lib.concatStringsSep " " ["00-core" "01-people" "02-devices" "03-routines" "04-facts"]}; do
-                    install -d -o ${toString uid} -g ${toString uid} -m 0750 ${wikiDir}/"$d"
-                  done
-                  chown -R ${toString uid}:${toString uid} ${wikiDir}
-                ''
-                + lib.optionalString settings.imageGen.enable ''
-                  install -d -o ${toString uid} -g ${toString uid} -m 0755 ${settings.imageGen.outputDir}
-                '';
+                # git init is idempotent and this is the only place it happens,
+                # so a wiki cannot exist without being a repository — which is
+                # the whole audit story.
+                if [ ! -d ${wikiDir}/.git ]; then
+                  git -C ${wikiDir} init -q -b main
+                  git -C ${wikiDir} config user.name mneme
+                  git -C ${wikiDir} config user.email mneme@goclan.org
+                fi
+                for d in ${lib.concatStringsSep " " ["00-core" "01-people" "02-devices" "03-routines" "04-facts"]}; do
+                  install -d -o ${toString uid} -g ${toString uid} -m 0750 ${wikiDir}/"$d"
+                done
+                chown -R ${toString uid}:${toString uid} ${wikiDir}
+              '';
             };
 
             # Nightly lint. A failure surfaces through the generic SystemdUnitFailed alert.
@@ -784,6 +839,32 @@
             ];
             environment.systemPackages = [mneme];
           }
+          (lib.mkIf settings.imageGen.enable {
+            assertions = [
+              {
+                assertion = settings.imageGen.gid != null;
+                message = "roles.agent on ${machine.name}: imageGen needs imageGen.gid (allocations.nix); the picture directory belongs to that group.";
+              }
+            ];
+            users.groups.mneme-images.gid = settings.imageGen.gid;
+            # The pictures directory is shared by every principal. A guard unit, like the wiki's:
+            # writing before zdata is mounted lands on the root pool and is lost.
+            systemd.services.mneme-images-dirs = {
+              description = "Prepare mneme's shared picture directory on zdata";
+              after = ["srv-state.mount"];
+              requires = ["srv-state.mount"];
+              path = [pkgs.coreutils];
+              serviceConfig = {
+                Type = "oneshot";
+                RemainAfterExit = true;
+              };
+              script = ''
+                install -d -o root -g mneme-images -m 2775 ${settings.imageGen.outputDir}
+                chown root:mneme-images ${settings.imageGen.outputDir}
+                chmod 2775 ${settings.imageGen.outputDir}
+              '';
+            };
+          })
         ]
         ++ lib.mapAttrsToList principalModule settings.principals);
   };
