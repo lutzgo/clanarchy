@@ -881,6 +881,7 @@
               user = "lgo";
               # lgo's Nextcloud notes (append, never edit) and files (read-only text) for Hermes.
               notesAndFiles = true;
+              collective = "GoFamily";
             };
             # Mail tools for Hermes: the password stays with mneme on the host.
             mail = {

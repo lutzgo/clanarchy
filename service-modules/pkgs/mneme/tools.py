@@ -74,6 +74,7 @@ class Toolbox:
         session_factory=None,
         hermes_url: str = "",
         hermes_key: str = "",
+        documents_tag: str = "",
     ) -> None:
         self.wiki = wiki
         self.search_url = search_url.rstrip("/")
@@ -87,6 +88,12 @@ class Toolbox:
         self._doc_names: dict[str, dict[int, str]] = {}
         self.hermes_url = hermes_url.rstrip("/")
         self.hermes_key = hermes_key
+        # A principal limited to one Paperless tag (the family agent). Paperless itself cannot
+        # express this: every account with view_document sees the unowned documents. So it is
+        # enforced here, and it FAILS CLOSED: an unknown tag, an untagged hit or an unreadable
+        # tag list means no document, never all documents.
+        self.documents_tag = documents_tag.strip()
+        self._doc_tag_id: int | None = None
 
     # ── declaration ─────────────────────────────────────────────────────────
     def schemas(self) -> list[dict]:
@@ -343,6 +350,20 @@ class Toolbox:
                 raise RuntimeError(f"document archive returned HTTP {resp.status}")
             return await resp.json(content_type=None)
 
+    async def _required_tag(self) -> int | None:
+        """The tag id every document must carry, None when unrestricted; refuses if unknown."""
+        if not self.documents_tag:
+            return None
+        if self._doc_tag_id is None:
+            payload = await self._doc_get("/api/tags/", {"name__iexact": self.documents_tag})
+            ids = [int(r["id"]) for r in payload.get("results") or []
+                   if str(r.get("name", "")).lower() == self.documents_tag.lower()]
+            if len(ids) != 1:
+                raise MemoryError(f"the document tag {self.documents_tag!r} does not exist, so no "
+                                  "document is available")
+            self._doc_tag_id = ids[0]
+        return self._doc_tag_id
+
     async def _doc_name_map(self, kind: str) -> dict[int, str]:
         """id -> name for correspondents / document types, fetched once."""
         if kind in self._doc_names:
@@ -372,10 +393,15 @@ class Toolbox:
             return "Give me words that appear in the document."
         limit = max(1, min(limit, 10))
 
-        payload = await self._doc_get(
-            "/api/documents/", {"query": query, "page_size": limit}
-        )
+        params: dict[str, Any] = {"query": query, "page_size": limit}
+        tag = await self._required_tag()
+        if tag is not None:
+            params["tags__id__all"] = tag
+        payload = await self._doc_get("/api/documents/", params)
         results = payload.get("results") or []
+        if tag is not None:
+            results = [r for r in results if tag in (r.get("tags") or [])]
+            payload = {"count": len(results), "results": results}
         if not results:
             return (
                 f"Nothing in the paper archive matches {query!r}. "
@@ -425,7 +451,15 @@ class Toolbox:
             return "Give me a document id from document_search."
         part = max(1, part)
 
-        payload = await self._doc_get(f"/api/documents/{document_id}/", {})
+        try:
+            payload = await self._doc_get(f"/api/documents/{document_id}/", {})
+        except RuntimeError as err:
+            if "HTTP 404" in str(err):
+                return f"There is no document {document_id}."
+            raise
+        tag = await self._required_tag()
+        if tag is not None and tag not in (payload.get("tags") or []):
+            return f"There is no document {document_id}."
         content = (payload.get("content") or "").strip()
         title = payload.get("title") or "(untitled)"
         if not content:

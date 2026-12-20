@@ -29,6 +29,7 @@ in
         ./calendar_tools.py
         ./finance.py
         ./nextcloud_tools.py
+        ./collective.py
         ./lint.py
         ./test_mneme.py
         ./soul
@@ -61,7 +62,7 @@ in
       # All four modules into one directory: python puts a script's own directory
       # on sys.path, so `from memory import Wiki` resolves with no PYTHONPATH and
       # no package boilerplate.
-      for m in mneme memory tools mcp_endpoint media media_mcp mail calendar_tools nextcloud_tools finance lint; do
+      for m in mneme memory tools mcp_endpoint media media_mcp mail calendar_tools nextcloud_tools collective finance lint; do
         install -Dm0644 "$m.py" "$out/lib/mneme/$m.py"
       done
 

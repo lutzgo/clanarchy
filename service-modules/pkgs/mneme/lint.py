@@ -86,10 +86,11 @@ def main(argv: list[str] | None = None) -> int:
         if when < cutoff:
             problems.append(f"{p.path}: not touched since {p.updated}")
 
-    changed = wiki.rebuild_index()
-    if changed:
-        wiki._append_log(f"lint rebuilt {INDEX} ({len(pages)} pages)")
-        wiki._commit("mneme: lint — rebuild index", [INDEX, LOG])
+    with wiki.locked():
+        changed = wiki.rebuild_index()
+        if changed:
+            wiki._append_log(f"lint rebuilt {INDEX} ({len(pages)} pages)")
+            wiki._commit("mneme: lint — rebuild index", [INDEX, LOG])
 
     print(f"mneme-lint: {len(pages)} pages, index {'rebuilt' if changed else 'unchanged'}")
     for problem in problems:
