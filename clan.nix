@@ -570,6 +570,12 @@
               address = "fdca:fe9b::1";
               allowedSource = "fdca:fe9b::2";
             }
+            # The family's Hermes container.
+            {
+              name = "hermes-go";
+              address = "fdca:fe9c::1";
+              allowedSource = "fdca:fe9c::2";
+            }
             # Nextcloud Assistant (integration_openai), over the container's existing dav0 leg —
             # the same /64 mneme uses the other way round for CalDAV. It names the resident
             # model and whisper only, so it evicts nothing (containers/nextcloud.nix).
@@ -856,18 +862,15 @@
           # Every principal writes pictures there, so the directory belongs to a group.
           imageGen.gid = 3054;
 
-          # lgo: the original instance. Unit, user, uid, port, wiki and vars keep the names they had.
+          # lgo: the original instance. Unit, user, uid, wiki and vars keep the names they had; the
+          # port moved to 11436 when voice went to the family agent (`go` below), so lgo's mail,
+          # ledger and calendar are no longer reachable by whoever speaks to the house.
           principals.lgo = {
             id = "mneme";
             uid = 3039;
+            port = 11436;
 
             exposeOn = [
-              # ai3, one /64 beyond karakeep's.  The hub's conversation agent.
-              {
-                name = "hass";
-                address = "fdca:fe93::1";
-                allowedSource = "fdca:fe93::2";
-              }
               # Hermes reaches mneme's tools (/mcp) over its own leg.
               {
                 name = "hermes";
@@ -875,8 +878,6 @@
                 allowedSource = "fdca:fe97::2";
               }
             ];
-            # Voice requests that need several steps go to Hermes, which answers in Matrix.
-            hermes.url = "http://[fdca:fe97::2]:8643";
             # Household ledger for Hermes (read, record); the token stays with mneme.
             finance = {
               url = "http://[fdca:fe9a::2]";
@@ -960,6 +961,57 @@
             documents.enable = true;
             documents.url = "http://[fdca:fe95::2]:28981";
             documents.tokenGenerator = "paperless-mneme-token";
+          };
+
+          # go: the family. Home Assistant's voice agent (whoever speaks) and the family's Hermes in
+          # room "Go". It holds no one's own logins: the shared account `go` in Nextcloud (family
+          # calendars and the GoFamily collective through group Go; provisioned with a generated
+          # password in containers/nextcloud.nix), go@ (read and drafts), the paper archive only
+          # where tagged `Familie`, and no ledger (asserted). No private wiki: the collective is its
+          # memory, and it may only add notes to its Inbox page.
+          principals.go = {
+            family = true;
+            # Port 11435 on the hass leg is where Home Assistant's Ollama integration already
+            # points, so the voice switch needs nothing in Home Assistant.
+            port = 11435;
+            exposeOn = [
+              # ai3, one /64 beyond karakeep's.  The hub's conversation agent.
+              {
+                name = "hass";
+                address = "fdca:fe93::1";
+                allowedSource = "fdca:fe93::2";
+              }
+              {
+                name = "hermes-go";
+                address = "fdca:fe9c::1";
+                allowedSource = "fdca:fe9c::2";
+              }
+            ];
+            # Voice requests that need several steps go to the family's Hermes, which answers in "Go".
+            hermesAgent = "hermes-go";
+            hermes.url = "http://[fdca:fe9c::2]:8643";
+            calendar = {
+              url = "http://[fdca:fe99::2]/remote.php/dav/";
+              hostHeader = "cloud.goclan.org";
+              user = "go";
+              passwordGenerator = "nextcloud-go-password";
+              # Read-only Files over the shared Go folder; notes it adds land in go's own Notes.
+              notesAndFiles = true;
+              collective = "GoFamily";
+              collectiveInboxOnly = true;
+            };
+            mail = {
+              host = "fdca:fe98::2";
+              tlsName = "mail.goclan.org";
+              user = "go@goclan.org";
+              senderName = "Familie Go";
+              # Typed at `clan vars generate`; checked against the mail server's hash.
+              accountKey = "go";
+            };
+            documents.enable = true;
+            documents.url = "http://[fdca:fe95::2]:28981";
+            documents.tokenGenerator = "paperless-mneme-go-token";
+            documents.tag = "Familie";
           };
         };
 
@@ -1210,6 +1262,33 @@
           disabledToolsets = ["terminal" "file" "code_execution" "browser" "computer_use" "delegation"];
           toolsPrompt = "The household's memory and shared memory, its paper archive, web search, Sarinah's mailbox, her calendars, task lists, Nextcloud notes and files, and the household ledger (Firefly) are tools whose names start with `mcp__house__`; the film, music and photo libraries are `mcp__media__`. You work for Sarinah.";
           extraRules = "Record a transaction only when asked to; repeat amount, date and accounts after recording it.";
+        };
+
+        # The family's agent: room "Go" (lgo and sgo, answers every message) and voice handoffs from
+        # Home Assistant. No shell, files or code, no ledger, no photos.
+        roles.hermes.machines.ernst.settings.agents.hermes-go = {
+          mac = "02:00:00:90:00:21";
+          uid = 3055;
+          model = "qwen3.6-35b-a3b-64k";
+          homeAssistant.url = "https://ha.goclan.org";
+          matrix = {
+            homeserver = "https://matrix.goclan.org";
+            userId = "@hermes-go:matrix.goclan.org";
+            passwordGenerator = "matrix-hermes-go";
+            passwordFile = "password";
+            allowedUsers = ["@lgo:matrix.goclan.org" "@sgo:matrix.goclan.org"];
+            # Replies stay in the room instead of opening a thread per message.
+            autoThread = false;
+          };
+          media.jellyfinUrl = "https://jellyfin.goclan.org";
+          media.jellyfinKeyGenerator = "hermes-jellyfin";
+          leg = {
+            veth = "aic";
+            hostAddress6 = "fdca:fe9c::1";
+            localAddress6 = "fdca:fe9c::2";
+          };
+          disabledToolsets = ["terminal" "file" "code_execution" "browser" "computer_use" "delegation"];
+          toolsPrompt = "The household's shared memory, the family's part of the paper archive, web search, the family mailbox go@, the family calendars and task lists and the shared Go folder are tools whose names start with `mcp__house__`; the film and music library is `mcp__media__`. You work for the whole family (Lutz, Sarinah, Max), so keep anything one of them tells you in confidence out of the shared memory. You have no access to the household ledger or to anyone's own mailbox.";
         };
 
         # ── BOTH LAPTOPS DEFAULT TO ernst, AND ONLY miralda HAS A FALLBACK ──

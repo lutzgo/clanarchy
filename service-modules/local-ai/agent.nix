@@ -291,6 +291,15 @@
               default = "";
               description = "CalDAV login.";
             };
+            passwordGenerator = lib.mkOption {
+              type = lib.types.str;
+              default = "";
+              example = "nextcloud-go-password";
+              description = ''
+                Clan vars generator whose `password` file is the login's password, for an account this
+                repository provisions itself. Empty: prompt for an app password in `<id>-caldav`.
+              '';
+            };
             readOnly = lib.mkOption {
               type = lib.types.listOf lib.types.str;
               default = [];
@@ -452,6 +461,11 @@
           then config.clan.core.vars.generators."${id}-mail".files."password".path
           else settings.mail.passwordFile;
 
+        calendarPasswordFile =
+          if settings.calendar.passwordGenerator != ""
+          then config.clan.core.vars.generators.${settings.calendar.passwordGenerator}.files."password".path
+          else config.clan.core.vars.generators."${id}-caldav".files."app-password".path;
+
         mem = settings.memory;
         wikiDir = "${mem.stateDir}/wiki";
 
@@ -484,7 +498,7 @@
             ];
 
             # A Nextcloud app password (revocable on its own), kept by mneme, never by the agent.
-            clan.core.vars.generators."${id}-caldav" = lib.mkIf (settings.calendar.url != "") {
+            clan.core.vars.generators."${id}-caldav" = lib.mkIf (settings.calendar.url != "" && settings.calendar.passwordGenerator == "") {
               files."app-password" = {
                 secret = true;
                 restartUnits = [unit];
@@ -566,8 +580,7 @@
                   # A credential, not the path: systemd reads it as root, so several principals can
                   # share the one token file whatever its owner.
                   ++ lib.optional settings.documents.enable "documents-token:${docTokenFile}"
-                  ++ lib.optional (settings.calendar.url != "")
-                  "calendar-password:${config.clan.core.vars.generators."${id}-caldav".files."app-password".path}"
+                  ++ lib.optional (settings.calendar.url != "") "calendar-password:${calendarPasswordFile}"
                   ++ lib.optional (settings.finance.url != "")
                   "finance-token:${config.clan.core.vars.generators."${id}-firefly".files."token".path}"
                   ++ lib.optional (settings.hermes.url != "")

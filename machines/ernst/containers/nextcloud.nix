@@ -232,6 +232,9 @@
   adminPassFile = "${secretsDir}/admin-pass";
   oidcSecretFile = "${secretsDir}/oidc-client-secret";
   smtpSecretFile = "${secretsDir}/smtp.json";
+  # The family agent's login (mneme-go): the shared household account `go`.
+  goPassFile = "${secretsDir}/go-pass";
+  goPassGen = config.clan.core.vars.generators.nextcloud-go-password;
 
   # Whiteboard's collaboration server signs nothing itself: it accepts a websocket only with a
   # JWT that Nextcloud signed with this shared key. Two copies of one secret, because the two
@@ -356,6 +359,9 @@ in {
       install -m 0400 -o ${toString nextcloudUid} -g ${toString nextcloudGid} \
         ${oidcGen.files."nextcloud-client-secret".path} ${oidcSecretFile}
 
+      install -m 0400 -o ${toString nextcloudUid} -g ${toString nextcloudGid} \
+        ${goPassGen.files."password".path} ${goPassFile}
+
       # ── The SMTP password, as JSON for `services.nextcloud.secretFile` ────
       #
       # NOT as a `settings` entry: that attrset is rendered into config.php
@@ -404,6 +410,22 @@ in {
     runtimeInputs = [pkgs.coreutils pkgs.openssl];
     script = ''
       openssl rand -base64 48 | tr -d '\n=+/' | cut -c1-48 > "$out/admin-pass"
+    '';
+  };
+
+  # The password of `go`, the shared household account, which the family agent (mneme-go) logs in
+  # with. Generated: nobody types it. A later Authelia login as `go` lands on the same account
+  # (`--unique-uid=0` below), so the household can still use it in the browser.
+  clan.core.vars.generators.nextcloud-go-password = {
+    files."password".secret = true;
+    files."password".restartUnits = [
+      "nextcloud-secrets.service"
+      "container@nextcloud.service"
+      "mneme-go.service"
+    ];
+    runtimeInputs = [pkgs.coreutils pkgs.openssl];
+    script = ''
+      openssl rand -base64 48 | tr -d '\n=+/' | cut -c1-40 > "$out/password"
     '';
   };
 
@@ -1184,6 +1206,18 @@ in {
           # does not exist.  `group:list --output=json` is an object of
           # gid -> [members], so both the group and each membership are tested
           # against it rather than by letting `group:add` fail on a repeat.
+          # ── `go`, the shared household account ───────────────────────────
+          #
+          # Created here rather than by a first Authelia login, because the family agent logs in as
+          # it. Its password is set on every run, so a rotated generator takes effect on the next
+          # deploy. It joins `Go` below like every login, which brings the family calendars shared
+          # to that group and team GoFamily (the shared-memory collective).
+          if ! nextcloud-occ user:info go >/dev/null 2>&1; then
+            OC_PASS="$(cat ${goPassFile})" nextcloud-occ user:add --password-from-env --display-name=Go go
+          else
+            OC_PASS="$(cat ${goPassFile})" nextcloud-occ user:resetpassword --password-from-env go
+          fi
+
           groups=$(nextcloud-occ group:list --output=json)
           if ! jq -e --arg g '${goGroup}' 'has($g)' <<<"$groups" >/dev/null; then
             nextcloud-occ group:add '${goGroup}'

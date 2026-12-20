@@ -105,6 +105,16 @@
             example = "!abc:matrix.goclan.org";
             description = "Room scheduled jobs and voice handoffs deliver to. Element swallows /sethome, so it is set here.";
           };
+          freeResponseRooms = lib.mkOption {
+            type = lib.types.listOf lib.types.str;
+            default = [];
+            description = "Room ids where the agent answers every message from an allowed user. A room with more than two members is a group, where it otherwise answers only when mentioned.";
+          };
+          autoThread = lib.mkOption {
+            type = lib.types.bool;
+            default = true;
+            description = "Answer group messages in a new thread (Hermes's default). False keeps replies in the room.";
+          };
         };
         homeAssistant = {
           url = lib.mkOption {
@@ -385,6 +395,12 @@
                       # and writes the recovery key here once (0600, never overwritten).
                       MATRIX_DEVICE_ID = "HERMESAGENT";
                       MATRIX_RECOVERY_KEY_OUTPUT_FILE = "/var/lib/hermes/matrix-recovery-key";
+                    }
+                    // lib.optionalAttrs (matrix && settings.matrix.freeResponseRooms != []) {
+                      MATRIX_FREE_RESPONSE_ROOMS = lib.concatStringsSep "," settings.matrix.freeResponseRooms;
+                    }
+                    // lib.optionalAttrs (matrix && !settings.matrix.autoThread) {
+                      MATRIX_AUTO_THREAD = "false";
                     }
                     // lib.optionalAttrs hass {
                       HASS_URL = settings.homeAssistant.url;
