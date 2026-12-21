@@ -7,7 +7,7 @@
 #
 # The words live in ./lutz-site/src/content.ts, both languages side by side.
 # The CV in ./lutz-site/public/ is the PUBLIC variant (no birth date, address or
-# phone), compiled from ~/goclan/Beruf/LinkedIn/cv/cv_hits_de.typ with
+# phone), compiled from ~/goclan/Beruf/LinkedIn/cv/cv_it_de.typ with
 # `--input public=true`.
 #
 # After changing package.json or package-lock.json, refresh the hash:
