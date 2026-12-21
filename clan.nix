@@ -1250,7 +1250,8 @@
             passwordGenerator = "matrix-hermes-sgo";
             passwordFile = "password";
             allowedUsers = ["@sgo:matrix.goclan.org"];
-            # homeRoom: her DM's room id, in a follow-up once she has opened it.
+            # Her DM with @hermes-sgo.
+            homeRoom = "!_3VA-HLemLXvMyr4K_2xBZWGchXX8nUZTUSDQbmsrr4";
           };
           media.jellyfinUrl = "https://jellyfin.goclan.org";
           # The server-wide read-only key lgo's agent already holds; no second prompt.
