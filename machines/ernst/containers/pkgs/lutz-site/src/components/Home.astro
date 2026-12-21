@@ -37,16 +37,36 @@ const [first, last] = c.name.split(" ");
     </ul>
   </div>
 
+  <section class="block" id="schwerpunkte">
+    <div class="wrap">
+      <div class="block-head projects-head">
+        <h2><span class="num">01</span>{c.focusTitle}</h2>
+        <p class="lead">{c.focusLead}</p>
+      </div>
+      <div class="focus">
+        {c.focus.map((f, i) => (
+          <article class="focus-card">
+            <span class="focus-n">{String(i + 1).padStart(2, "0")}</span>
+            <h3>{f.title}</h3>
+            <p class="roles">{f.roles}</p>
+            <p>{f.text}</p>
+            <ul>{f.proof.map((x) => <li>{x}</li>)}</ul>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
   <section class="block" id="profil">
     <div class="wrap block-head">
-      <h2><span class="num">01</span>{c.aboutTitle}</h2>
+      <h2><span class="num">02</span>{c.aboutTitle}</h2>
       <div class="about">{c.about.map((p) => <p>{p}</p>)}</div>
     </div>
   </section>
 
   <section class="block" id="erfahrung">
     <div class="wrap block-head">
-      <h2><span class="num">02</span>{c.workTitle}</h2>
+      <h2><span class="num">03</span>{c.workTitle}</h2>
       <ol class="timeline">
         {c.work.map((w) => (
           <li>
@@ -65,7 +85,7 @@ const [first, last] = c.name.split(" ");
   <section class="block" id="projekte">
     <div class="wrap">
       <div class="block-head projects-head">
-        <h2><span class="num">03</span>{c.projectsTitle}</h2>
+        <h2><span class="num">04</span>{c.projectsTitle}</h2>
         <p class="lead">{c.projectsLead}</p>
       </div>
       <article class="featured">
@@ -91,7 +111,7 @@ const [first, last] = c.name.split(" ");
 
   <section class="block" id="kenntnisse">
     <div class="wrap block-head">
-      <h2><span class="num">04</span>{c.skillsTitle}</h2>
+      <h2><span class="num">05</span>{c.skillsTitle}</h2>
       <div class="skills">
         {c.skills.map((g) => (
           <div>
@@ -105,7 +125,7 @@ const [first, last] = c.name.split(" ");
 
   <section class="block" id="kontakt">
     <div class="wrap block-head">
-      <h2><span class="num">05</span>{c.contactTitle}</h2>
+      <h2><span class="num">06</span>{c.contactTitle}</h2>
       <div>
         <p class="lead">{c.contactText}</p>
         <div class="contact">

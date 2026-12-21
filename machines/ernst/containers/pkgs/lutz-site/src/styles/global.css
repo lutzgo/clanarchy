@@ -12,11 +12,12 @@
   --accent-soft: #d7ebe7;
   --shadow: 0 1px 2px rgb(28 29 33 / 0.05), 0 8px 24px -12px rgb(28 29 33 / 0.18);
 
-  --serif: "Fraunces Variable", ui-serif, Georgia, serif;
-  --sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  /* Monaspace: Xenon for display, Argon for text, Neon for labels. */
+  --serif: "Monaspace Xenon", ui-monospace, Menlo, monospace;
+  --sans: "Monaspace Argon", ui-monospace, Menlo, monospace;
+  --mono: "Monaspace Neon", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-  --measure: 68ch;
+  --measure: 64ch;
   --wrap: 72rem;
   --radius: 14px;
   color-scheme: light dark;
@@ -49,8 +50,7 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font: 400 1.0625rem/1.65 var(--sans);
-  font-feature-settings: "cv11", "ss01";
+  font: 400 0.95rem/1.72 var(--sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -63,10 +63,9 @@ a:hover { text-decoration-thickness: 2px; }
 
 h1, h2, h3 {
   font-family: var(--serif);
-  font-optical-sizing: auto;
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.1;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.03em;
   margin: 0;
   text-wrap: balance;
 }
@@ -107,7 +106,7 @@ p { margin: 0 0 1em; max-width: var(--measure); text-wrap: pretty; }
   font: 500 0.8rem/1.4 var(--mono); letter-spacing: 0.02em; color: var(--ink-3);
   text-transform: uppercase; margin-bottom: 1.25rem;
 }
-.hero h1 { font-size: clamp(2.6rem, 6.4vw, 4.9rem); font-weight: 650; }
+.hero h1 { font-size: clamp(2.4rem, 5.6vw, 4.3rem); }
 .hero h1 em { font-style: italic; font-weight: 500; color: var(--accent); }
 .hero .role { font: 400 clamp(1.25rem, 2.4vw, 1.6rem)/1.35 var(--serif); color: var(--ink-2); margin: 1.1rem 0 1.4rem; max-width: 30ch; }
 .hero .intro { font-size: 1.1rem; color: var(--ink-2); max-width: 54ch; }
@@ -148,8 +147,8 @@ p { margin: 0 0 1em; max-width: var(--measure); text-wrap: pretty; }
 /* ── sections ───────────────────────────────────────────── */
 section.block { padding: clamp(3.5rem, 8vw, 6rem) 0; }
 section.block + section.block { border-top: 1px solid var(--rule); }
-.block-head { display: grid; grid-template-columns: 14rem 1fr; gap: 2rem; }
-.block-head h2 { font-size: clamp(1.8rem, 3.2vw, 2.4rem); }
+.block-head { display: grid; grid-template-columns: 17rem 1fr; gap: 2.5rem; }
+.block-head h2 { font-size: clamp(1.5rem, 2.5vw, 2rem); }
 .block-head .num { font: 500 0.78rem var(--mono); color: var(--accent); display: block; margin-bottom: 0.6rem; letter-spacing: 0.05em; }
 .lead { color: var(--ink-2); font-size: 1.1rem; }
 .projects-head { margin-bottom: 2.5rem; }
@@ -237,3 +236,32 @@ section.block + section.block { border-top: 1px solid var(--rule); }
 .legal h1 { font-size: clamp(2rem, 4vw, 2.8rem); margin-bottom: 2rem; }
 .legal h2 { font-size: 1.3rem; margin: 2.2rem 0 0.7rem; }
 .legal address { font-style: normal; margin-bottom: 1em; }
+
+/* ── Monaspace weights (after the shorthands above) ──────── */
+.hero h1 { font-weight: 800; letter-spacing: -0.05em; }
+.hero h1 em { font-weight: 800; }
+.hero .role { font-weight: 700; letter-spacing: -0.02em; }
+.brand, .stats strong, .about p:first-child::first-letter { font-weight: 800; letter-spacing: -0.04em; }
+.timeline h3, .card h4 { font-weight: 600; }
+
+/* ── focus areas ─────────────────────────────────────────── */
+.focus { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+@media (max-width: 38rem) { .focus { grid-template-columns: 1fr; } }
+.focus-card {
+  background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: 1.4rem 1.35rem 1.3rem; display: flex; flex-direction: column; gap: 0.55rem;
+  position: relative; overflow: hidden;
+}
+.focus-card::after {
+  content: ""; position: absolute; inset: auto 0 0 0; height: 3px;
+  background: var(--accent); transform: scaleX(0.18); transform-origin: left;
+  transition: transform 0.25s ease;
+}
+.focus-card:hover::after { transform: scaleX(1); }
+.focus-n { font: 500 0.75rem var(--mono); color: var(--accent); }
+.focus-card h3 { font-size: 1.2rem; hyphens: manual; overflow-wrap: anywhere; }
+.focus-card .roles { font: 500 0.74rem/1.45 var(--mono); color: var(--ink-3); margin: 0; }
+.focus-card p { font-size: 0.95rem; color: var(--ink-2); margin: 0; }
+.focus-card ul { list-style: none; margin: 0.4rem 0 0; padding: 0.8rem 0 0; border-top: 1px dashed var(--rule); display: grid; gap: 0.35rem; }
+.focus-card li { font-size: 0.86rem; color: var(--ink-2); padding-left: 1.1rem; position: relative; }
+.focus-card li::before { content: "→"; position: absolute; left: 0; color: var(--accent); }
