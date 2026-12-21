@@ -54,7 +54,7 @@
       biene = {};
       ernst = {};
       birte = {};
-      gerald = {}; # CrowPi L, Raspberry Pi 5 (aarch64)
+      gerald = {}; # CrowPi L, Raspberry Pi 4 (aarch64)
     };
 
     inventory.instances = {

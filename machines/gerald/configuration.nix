@@ -1,4 +1,5 @@
-# gerald — CrowPi L (Elecrow, model "CrowPi L V1.0") with a Raspberry Pi 5:
+# gerald — CrowPi L (Elecrow, model "CrowPi L V1.0") with a Raspberry Pi 4 (BCM2711; measured
+# 2026-12-21: V3D 4.2 in the old card's logs, a Pi 4-range MAC, and lgo checked the board):
 # lgo's tinkering and teaching box. aarch64, the only one in the fleet.
 #
 # Hardware support is nixos-raspberrypi (flake.nix): vendor kernel, firmware,
@@ -22,8 +23,10 @@
   nixpkgs.hostPlatform = "aarch64-linux";
 
   # btrfs under LUKS with the impermanence rollback, as on the laptops
-  # (machines/jens/disko.nix says why LUKS). The Pi 5's Cortex-A76 has the
-  # ARMv8 crypto extensions, so LUKS costs little next to the SD card itself.
+  # (machines/jens/disko.nix says why LUKS). The Pi 4's Cortex-A72 lacks the
+  # ARMv8 crypto extensions, so AES runs in software. Reasoned, not measured:
+  # that is still faster than the SD card; `cryptsetup benchmark` on gerald
+  # says. If it is not, Adiantum is the cipher for this CPU (a reinstall).
   clanarchy.rootfs = "btrfs";
 
   # ── Boot ────────────────────────────────────────────────────────────────
@@ -36,7 +39,7 @@
   boot.loader.efi.canTouchEfiVariables = false;
 
   # The vendor kernel from nixos-raspberrypi's OWN package set, which is what
-  # its cachix holds. The module's default (`pkgs.linuxPackages_rpi5`, through
+  # its cachix holds. The module's default (`pkgs.linuxPackages_rpi4`, through
   # its overlay) is the same source built against OUR nixpkgs: a cache miss,
   # and hours of kernel build under emulation on ernst.
   #
@@ -46,7 +49,7 @@
   # platform says). They go in as passthru, which is not part of the
   # derivation, so the kernel's drv hash — and the cache hit — is unchanged.
   # Drop the extend when nixos-raspberrypi's pin reaches 26.11.
-  boot.kernelPackages = nixos-raspberrypi.packages.aarch64-linux.linuxPackages_rpi5.extend (_: super: {
+  boot.kernelPackages = nixos-raspberrypi.packages.aarch64-linux.linuxPackages_rpi4.extend (_: super: {
     kernel = super.kernel.overrideAttrs (old: {
       passthru =
         (old.passthru or {})
