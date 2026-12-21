@@ -17,6 +17,7 @@ pointer rather than a second copy — a duplicated rationale is one that drifts.
 | Why LUKS is opt-in on the btrfs template but ZFS encryption is on by default | `modules/disko/btrfs.nix` |
 | Do **not** set `gtk.iconTheme` in `home-manager.sharedModules` — it conflicts with Stylix's GTK target and breaks HM activation for the affected user | `modules/icon-theme.nix` |
 | Machine composition: what `commonBase` and `commonHeadful` exist for | `lib/mk-machine.nix`, and [modules.md](modules.md) |
+| One Hermes container and one mneme per person, a family agent for voice with no ledger, and a Paperless tag enforced in code rather than by permissions | `service-modules/local-ai.md` ("One agent per person") |
 
 ## One compositor: Umbriel replaced niri and labwc (2026-12)
 
