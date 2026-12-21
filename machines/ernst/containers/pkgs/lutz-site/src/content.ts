@@ -1,6 +1,6 @@
 // Every word on the site, in both languages. The pages are layout only.
 //
-// Facts here are the CV's (~/goclan/Beruf/LinkedIn/cv/cv_hits_de.typ) and the
+// Facts here are the CV's (~/goclan/Beruf/LinkedIn/cv/cv_it_de.typ) and the
 // public repositories'. Change a number in one place, change it in the other.
 
 export type Lang = "de" | "en";
@@ -29,21 +29,21 @@ const common = {
   photo: "/lutz-go",
   cv: "/lebenslauf-lutz-go.pdf",
   // Impressum and Datenschutz. German law (§ 5 DDG, § 18 MStV) wants a full postal address here.
-  postalAddress: ["40223 Düsseldorf"],
+  postalAddress: ["Aachener Str. 48", "40223 Düsseldorf"],
 };
 
 const de = {
   ...common,
   lang: "de" as Lang,
-  htmlTitle: "Lutz Go – Linux- & Container-Betrieb",
+  htmlTitle: "Lutz Go – IT-Infrastruktur, Digitalisierung, Bildung",
   description:
-    "Lutz Go: Linux- und Container-Betrieb, Infrastruktur als Code, Informatiklehrer und Fortbildner in Düsseldorf.",
+    "Lutz Go: IT-Infrastruktur und Digitalisierung, Infrastruktur als Code, lokale KI – Informatiklehrer und Fortbildner in Düsseldorf.",
   nav: { about: "Profil", work: "Erfahrung", projects: "Projekte", skills: "Kenntnisse", contact: "Kontakt" },
   otherLang: { label: "English", href: "/en/" },
-  eyebrow: "Düsseldorf · Linux · Container · Infrastruktur als Code",
-  role: "Betrieb, der auch nach dem nächsten Update noch läuft.",
+  eyebrow: "Düsseldorf · IT-Infrastruktur · Digitalisierung · Bildung",
+  role: "Digitale Infrastruktur, die Menschen wirklich nutzen können.",
   intro:
-    "Ich bin Informatiklehrer und betreibe Linux- und Container-Umgebungen: früher die IT-Plattform einer Schule mit rund 740 Nutzerinnen und Nutzern, heute eine Infrastruktur aus fünf Maschinen, vollständig als Code.",
+    "Ich bin Naturwissenschaftler und Informatiklehrer und baue IT-Infrastruktur von der Architektur bis zum stabilen Betrieb: früher die Plattform einer Schule mit rund 740 Nutzerinnen und Nutzern, heute eine Infrastruktur aus fünf Maschinen – vollständig als Code, mit lokal betriebener KI.",
   ctaCv: "Lebenslauf (PDF)",
   ctaMail: "E-Mail schreiben",
   stats: [
@@ -55,8 +55,8 @@ const de = {
   aboutTitle: "Profil",
   about: [
     "Während der Pandemie hing der Distanzunterricht meiner Schule an einer Plattform, die ich neben dem Unterricht geplant, aufgebaut und betrieben habe: Moodle, Nextcloud, BigBlueButton, Jitsi, Matrix und E-Mail in der Hetzner Cloud, für rund 40 Lehrkräfte und 700 Schülerinnen und Schüler.",
-    "Seitdem betreibe ich privat eine deutlich größere Umgebung – deklarativ, versioniert, getestet und dokumentiert. Mich interessiert Betrieb, der verlässlich bleibt, und Störungen, die bis zur Ursache verfolgt werden statt nur bis zum Neustart.",
-    "Zehn Jahre Unterricht, Lehrkräftefortbildung und davor Wissenschaftsjournalismus haben mich darin geübt, komplexe Systeme schnell zu verstehen und so zu erklären, dass andere sie nutzen können.",
+    "Seitdem betreibe ich privat eine deutlich größere Umgebung – deklarativ, versioniert, getestet und dokumentiert, mit Single Sign-on, Monitoring und KI-Assistenten, deren Daten das Haus nicht verlassen. Mich interessieren Systeme, die wiederkehrende Probleme dauerhaft abschaffen, statt sie immer wieder zu lösen.",
+    "Zehn Jahre Unterricht, Lehrkräftefortbildung und davor Wissenschaftsjournalismus haben mich darin geübt, komplexe Systeme schnell zu verstehen und so zu vermitteln, dass auch Menschen ohne IT-Hintergrund sie gern nutzen.",
   ],
   workTitle: "Erfahrung",
   work: [
@@ -68,6 +68,7 @@ const de = {
         "Fünf NixOS-Maschinen (clan-core), reproduzierbare Builds und Rollbacks.",
         "Rund 20 containerisierte Dienste in getrennten VLANs hinter Traefik, Authelia (SSO, 2FA) und CrowdSec.",
         "Prometheus, Grafana und Alertmanager; CI und VM-Tests vor jedem Ausrollen.",
+        "Lokale KI: Sprachmodelle auf eigener GPU, Open WebUI und Assistenz-Agenten pro Person mit Werkzeugen über MCP.",
       ],
     },
     {
@@ -96,6 +97,7 @@ const de = {
       "Traefik-Ingress mit zwei unabhängigen Toren: Entrypoint und öffentliches DNS; ein Router ohne Entrypoint bricht den Build.",
       "Single Sign-on mit Zwei-Faktor-Anmeldung, Angriffserkennung mit CrowdSec.",
       "Monitoring mit Prometheus, Grafana und Alertmanager, Benachrichtigung per ntfy.",
+      "Lokale KI ohne Cloud-Anbieter: llama.cpp auf eigener GPU, Agenten pro Person mit Werkzeugen über MCP.",
       "Secrets verschlüsselt im Repository (sops/age, YubiKey), nie im Klartext.",
       "Störungen bis zur Ursache dokumentiert, vom überhitzten Storage-Controller bis zum unbegrenzt wachsenden Exporter.",
     ],
@@ -138,6 +140,7 @@ const de = {
     { group: "Betrieb", items: ["Linux (NixOS, Ubuntu)", "systemd", "Docker", "systemd-nspawn", "Kubernetes / k3s (Grundlagen)"] },
     { group: "Automatisierung", items: ["Nix / NixOS", "Ansible", "Git", "CI/CD (GitHub Actions)", "Bash", "Python"] },
     { group: "Beobachtbarkeit & Sicherheit", items: ["Prometheus", "Grafana", "Alertmanager", "Traefik", "Authelia / OIDC", "CrowdSec", "sops / age"] },
+    { group: "KI & Web", items: ["Lokale LLMs (llama.cpp)", "Open WebUI", "Agenten / MCP", "Astro", "TypeScript"] },
     { group: "Anwendungen", items: ["Moodle", "Nextcloud", "BigBlueButton", "Matrix", "PostgreSQL"] },
   ],
   contactTitle: "Kontakt",
@@ -150,15 +153,15 @@ const de = {
 const en: typeof de = {
   ...common,
   lang: "en",
-  htmlTitle: "Lutz Go – Linux & container operations",
+  htmlTitle: "Lutz Go – IT infrastructure, digitalisation, education",
   description:
-    "Lutz Go: Linux and container operations, infrastructure as code, computer science teacher and trainer in Düsseldorf, Germany.",
+    "Lutz Go: IT infrastructure and digitalisation, infrastructure as code, local AI – computer science teacher and trainer in Düsseldorf, Germany.",
   nav: { about: "About", work: "Experience", projects: "Projects", skills: "Skills", contact: "Contact" },
   otherLang: { label: "Deutsch", href: "/" },
-  eyebrow: "Düsseldorf · Linux · Containers · Infrastructure as code",
-  role: "Operations that still work after the next update.",
+  eyebrow: "Düsseldorf · IT infrastructure · Digitalisation · Education",
+  role: "Digital infrastructure that people can actually use.",
   intro:
-    "I teach computer science and run Linux and container environments: first a school's IT platform for about 740 users, now an infrastructure of five machines, entirely as code.",
+    "I am a scientist and computer science teacher who builds IT infrastructure from architecture to stable operation: first a school's platform for about 740 users, now an infrastructure of five machines – entirely as code, with locally run AI.",
   ctaCv: "CV (PDF, German)",
   ctaMail: "Send an email",
   stats: [
@@ -170,8 +173,8 @@ const en: typeof de = {
   aboutTitle: "About",
   about: [
     "During the pandemic my school's remote teaching ran on a platform I planned, built and operated alongside my teaching job: Moodle, Nextcloud, BigBlueButton, Jitsi, Matrix and email on Hetzner Cloud, for about 40 teachers and 700 students.",
-    "Since then I have been running a much larger environment of my own – declarative, versioned, tested and documented. I care about operations that stay reliable, and about following an incident to its cause rather than to the next restart.",
-    "Ten years of teaching, teacher training and, before that, science journalism have taught me to understand complex systems quickly and explain them so others can use them.",
+    "Since then I have been running a much larger environment of my own – declarative, versioned, tested and documented, with single sign-on, monitoring and AI assistants whose data never leaves the house. I care about systems that remove recurring problems for good instead of solving them again and again.",
+    "Ten years of teaching, teacher training and, before that, science journalism have taught me to understand complex systems quickly and to explain them so that people without an IT background are glad to use them.",
   ],
   workTitle: "Experience",
   work: [
@@ -183,6 +186,7 @@ const en: typeof de = {
         "Five NixOS machines (clan-core) with reproducible builds and rollbacks.",
         "About 20 containerised services on separate VLANs behind Traefik, Authelia (SSO, 2FA) and CrowdSec.",
         "Prometheus, Grafana and Alertmanager; CI and VM tests before every rollout.",
+        "Local AI: language models on my own GPU, Open WebUI and per-person assistant agents with tools over MCP.",
       ],
     },
     {
@@ -211,6 +215,7 @@ const en: typeof de = {
       "Traefik ingress with two independent gates – entrypoint and public DNS; a router without an entrypoint fails the build.",
       "Single sign-on with two-factor login, intrusion detection with CrowdSec.",
       "Monitoring with Prometheus, Grafana and Alertmanager, alerts via ntfy.",
+      "Local AI without cloud providers: llama.cpp on my own GPU, per-person agents with tools over MCP.",
       "Secrets encrypted in the repository (sops/age, YubiKey), never in plain text.",
       "Incidents documented down to the cause, from an overheating storage controller to an exporter that grew without bound.",
     ],
@@ -253,6 +258,7 @@ const en: typeof de = {
     { group: "Operations", items: ["Linux (NixOS, Ubuntu)", "systemd", "Docker", "systemd-nspawn", "Kubernetes / k3s (basics)"] },
     { group: "Automation", items: ["Nix / NixOS", "Ansible", "Git", "CI/CD (GitHub Actions)", "Bash", "Python"] },
     { group: "Observability & security", items: ["Prometheus", "Grafana", "Alertmanager", "Traefik", "Authelia / OIDC", "CrowdSec", "sops / age"] },
+    { group: "AI & web", items: ["Local LLMs (llama.cpp)", "Open WebUI", "Agents / MCP", "Astro", "TypeScript"] },
     { group: "Applications", items: ["Moodle", "Nextcloud", "BigBlueButton", "Matrix", "PostgreSQL"] },
   ],
   contactTitle: "Contact",
