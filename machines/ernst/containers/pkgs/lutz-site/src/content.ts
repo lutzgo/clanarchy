@@ -210,6 +210,7 @@ const de = {
 const en: typeof de = {
   ...common,
   lang: "en",
+  cv: "/cv-lutz-go-en.pdf",
   htmlTitle: "Lutz Go – Platform & DevOps, IT training, science communication",
   description:
     "Lutz Go from Düsseldorf: platform and DevOps engineering, IT training and enablement, science and sustainability communication.",
@@ -219,7 +220,7 @@ const en: typeof de = {
   role: "Building technology – and explaining it so people use it.",
   intro:
     "I work where technology, education and science communication meet: I build and run Linux and container infrastructure, train teachers, and spent almost ten years as a science journalist making complex subjects clear to a wide audience.",
-  ctaCv: "CV (PDF, German)",
+  ctaCv: "CV (PDF)",
   ctaMail: "Send an email",
   stats: [
     { value: "740", label: "users on the school platform" },
@@ -369,7 +370,7 @@ const en: typeof de = {
     { group: "Applications", items: ["Moodle", "Nextcloud", "BigBlueButton", "Matrix", "PostgreSQL"] },
   ],
   contactTitle: "Contact",
-  contactText: "Email is quickest. The full CV is available as a PDF (in German).",
+  contactText: "Email is quickest. The full CV is available as a PDF.",
   footer: { imprint: "Legal notice", privacy: "Privacy", built: "Built with Astro, served from my own homelab." },
   imprintHref: "/impressum/",
   privacyHref: "/datenschutz/",
