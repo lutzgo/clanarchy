@@ -1,6 +1,6 @@
 # clanarchy
 
-NixOS declarative configuration built on [clan-core](https://git.clan.lol/clan/clan-core), managing five machines:
+NixOS declarative configuration built on [clan-core](https://git.clan.lol/clan/clan-core), managing six machines:
 
 | Machine | Hardware | Role |
 |---------|----------|------|
@@ -8,6 +8,7 @@ NixOS declarative configuration built on [clan-core](https://git.clan.lol/clan/c
 | `jens` | Framework 12 Intel, convertible | second laptop, same desktop as miralda |
 | `biene` | Lenovo laptop | Sabine's machine (Umbriel, mouse flavour + Noctalia) |
 | `birte` | Steam Deck OLED (Galileo) | Steam Gaming Mode via Jovian-NixOS; Plasma Bigscreen as Desktop Mode, Kodi |
+| `gerald` | CrowPi L with a Raspberry Pi 5 (aarch64) | lgo's tinkering and teaching box (Umbriel, GPIO/I²C/SPI, microcontrollers) |
 | `ernst` | AM5/X870E homelab | NAS, VM host, GPU compute, ~20 containerised services; the living-room TV (Kodi, Steam, Plasma Bigscreen) |
 
 **Stack:** ZFS or btrfs + impermanence · Umbriel + Noctalia on the laptops · Steam, Plasma Bigscreen and Kodi on the TV and the Deck · iroh + ZeroTier · YubiKey (OpenPGP for SSH, PIV for age) · clan vars.

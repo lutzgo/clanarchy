@@ -53,6 +53,10 @@
 #                     group is named after diskName, so the devices are
 #                     /dev/mapper/<diskName>-swap and -root, and disko sets
 #                     boot.resumeDevice to the swap LV itself.
+#   espMountpoint   — where the FAT partition is mounted (default "/boot",
+#                     for systemd-boot).  A Raspberry Pi's firmware reads its
+#                     own FAT partition, which nixos-raspberrypi's "kernel"
+#                     bootloader writes at /boot/firmware (gerald).
 #   diskName        — disko's name for this disk, which becomes the GPT
 #                     partition label prefix: `disk-<diskName>-<partition>`.
 #                     MUST be unique per machine, and must never be "main".
@@ -77,6 +81,7 @@
   luksName ? "cryptroot",
   gamesMountpoint ? "/games",
   swapInLuks ? false,
+  espMountpoint ? "/boot",
 }: {lib, ...}:
 assert lib.assertMsg (!swapInLuks || (enableEncryption && enableSwap)) ''
   modules/disko/btrfs.nix: swapInLuks needs enableEncryption and enableSwap.
@@ -147,7 +152,7 @@ in {
               content = {
                 type = "filesystem";
                 format = "vfat";
-                mountpoint = "/boot";
+                mountpoint = espMountpoint;
                 extraArgs = ["-n" "ESP"];
                 mountOptions = ["umask=0077"];
               };

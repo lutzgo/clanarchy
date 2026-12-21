@@ -94,7 +94,7 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 | `roles/laptop.nix` | fwupd, thermald (Intel), power-profiles-daemon, weekly GC, lid-switch handling. `hybridSleep` defaults on only for a btrfs root and asserts its three preconditions, so hibernation cannot be half-configured |
 | `roles/server.nix` | Headless baseline: no GUI packages, `execWheelOnly`, store optimisation |
 | `roles/htpc.nix` | `clanarchy.roles.htpc`, imported and enabled by `machines/ernst/htpc.nix`: the gamescope Steam session, Kodi and Plasma Bigscreen (the desktop) behind one wrapper session (greetd autologin), switched at runtime with the same mode words as Jovian on birte (`gamescope` / `desktop` / `kodi`). Also arbitrates the TV's claim on a GPU shared with ROCm compute, and demotes a crash-looping session instead of letting the display manager relogin it forever |
-| `roles/vm.nix`, `roles/rpi.nix` | VM guest tools; Raspberry Pi firmware (unused) |
+| `roles/vm.nix`, `roles/rpi.nix` | VM guest tools; Raspberry Pi firmware (gerald) |
 
 ### Users and apps
 
@@ -125,7 +125,7 @@ machine. Each has a `.md` readme beside it.
 
 | Module | Purpose | Used by |
 |---|---|---|
-| `@clanarchy/machine-type` | Hardware archetype: `laptop` / `server` / `vm` / `rpi` | laptops (laptop), ernst (server) |
+| `@clanarchy/machine-type` | Hardware archetype: `laptop` / `server` / `vm` / `rpi` | laptops (laptop), ernst (server), gerald (rpi) |
 | `@clanarchy/yubikey` | Imports `modules/hardware/yubikey.nix` | miralda, jens |
 | `@clanarchy/printing` | Imports `modules/hardware/printing.nix` | miralda, jens |
 | `@clanarchy/software` | Per-user browser + mail app dispatch. The `librewolf` role installs extensions as an `ExtensionSettings` policy merged into the wrapped package — see `software.md` for why neither `/etc` policies nor `nixExtensions` work | all headful machines |

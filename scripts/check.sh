@@ -20,7 +20,7 @@
 
 set -uo pipefail
 
-ALL_MACHINES=(miralda jens biene birte ernst)
+ALL_MACHINES=(miralda jens biene birte ernst gerald)
 
 if [ "$#" -gt 0 ]; then
   machines=("$@")
