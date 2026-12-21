@@ -41,7 +41,7 @@ Start of the ledger: opening balances on 30.11.2026. Nothing before that is impo
 
 ## Asking instead of clicking
 
-Hermes (Element, or Open WebUI) can read the ledger and record transactions:
+Your own Hermes (@hermes for Lutz, @hermes-sgo for Sarinah, in Element; or Open WebUI) can read the ledger and record transactions. The family agent in room "Go" and voice through Home Assistant cannot:
 "Was haben wir diesen Monat für Lebensmittel ausgegeben?", "Wie ist der Kontostand?",
 "Trag 20 € bar für den Flohmarkt ein". It records only when asked and repeats what it booked.
 

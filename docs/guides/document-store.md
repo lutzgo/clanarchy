@@ -55,7 +55,8 @@ forward-auth (`docs` is an `appApiHosts` name; see
 |---|---|
 | `admin` | A local paperless password, generated. **The recovery path** — it still works when Authelia, the OIDC registration or Traefik is what is broken. Read it with `clan vars get ernst paperless-admin/admin-pass`. |
 | `lgo`, `sgo` | "Sign in with Authelia" in the browser. Those are the Authelia usernames — first initial plus surname, so Sarinah is `sgo`; she can also log in with `sarinah@goclan.org`. The account materialises on first login (`PAPERLESS_SOCIAL_AUTO_SIGNUP`) and lands in the `household` group, so there is no row in this repo to add and nothing to grant by hand. |
-| `mneme` | Not a human. A read-only API token for the agent — four `view_*` permissions, no password, provisioned by `paperless-provision.service`. |
+| `mneme` | Not a human. A read-only API token for lgo's and sgo's agents — four `view_*` permissions, no password, provisioned by `paperless-provision.service`. |
+| `mneme-go` | The same for the family agent (voice, room "Go"), which only reads documents tagged **`Familie`**: put that tag on what the whole family may ask about. |
 
 Self-registration is off and pinned off. Nobody can create an account against
 the public hostname.
@@ -249,7 +250,8 @@ language called `deu,eng`.
 > The archive is answerable through **mneme**, the household agent: Home
 > Assistant Assist on the voice satellites and in the HA app, or any client
 > pointed at mneme's Ollama endpoint. Looking for an "Assist" button in
-> paperless will not find one.
+> paperless will not find one. Voice is the family agent, which sees only
+> documents tagged `Familie`; lgo's and sgo's own agents in Matrix see all.
 
 mneme has two tools over the `doc0` leg, so the archive is answerable from
 anywhere Assist is — the voice satellites, the Home Assistant app, and any
