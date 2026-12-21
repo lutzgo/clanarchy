@@ -232,7 +232,9 @@ in {
         sshUser = "root";
         sshKey = gen.files."builder_ed25519".path;
         protocol = "ssh-ng";
-        systems = ["x86_64-linux"];
+        # aarch64 is QEMU user emulation on the builder (server block below),
+        # for gerald, the Raspberry Pi 5. Most of it substitutes from the caches.
+        systems = ["x86_64-linux" "aarch64-linux"];
         # Subset of ernst's advertised system-features
         # (nixos-test benchmark big-parallel kvm) — `big-parallel` is the one
         # that makes kernel builds eligible at all.
@@ -251,6 +253,16 @@ in {
 
     # ── Server: accept builds ─────────────────────────────────────────────
     (lib.mkIf cfg.server.enable {
+      # Builds gerald's aarch64 closure (and lets fleet-prebuild cache it).
+      # The binfmt module also adds aarch64-linux to nix's extra-platforms.
+      boot.binfmt.emulatedSystems = ["aarch64-linux"];
+      # nixos-raspberrypi's cache holds the Pi 5 vendor kernel; under emulation
+      # that kernel would take hours. Clients substitute through this builder.
+      nix.settings.extra-substituters = ["https://nixos-raspberrypi.cachix.org"];
+      nix.settings.extra-trusted-public-keys = [
+        "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
+      ];
+
       # Restricted to the nix-daemon protocol: this key grants remote *builds*,
       # not a root shell.  `restrict` additionally drops pty allocation and
       # all forwarding.

@@ -1,6 +1,6 @@
 # Clanarchy
 
-**Clanarchy** is a NixOS declarative configuration built on [clan-core](https://git.clan.lol/clan/clan-core), managing five machines under one clan.
+**Clanarchy** is a NixOS declarative configuration built on [clan-core](https://git.clan.lol/clan/clan-core), managing six machines under one clan.
 
 ## Stack
 
@@ -10,7 +10,7 @@
 | TV and Deck | Steam (gamescope), Plasma Bigscreen, Kodi (ernst's TV, birte) |
 | Greeter | noctalia-greeter (laptops, ernst); birte boots into Gaming Mode (Jovian) |
 | Secrets | clan vars |
-| Disk | btrfs on LUKS (miralda, jens, birte), ZFS (biene, ernst); systemd-boot |
+| Disk | btrfs on LUKS (miralda, jens, birte, gerald), ZFS (biene, ernst); systemd-boot, the Pi firmware on gerald |
 | Root persistence | impermanence: the root (and home) roll back on every boot |
 | Networking | iroh for deploys, ZeroTier mesh, `<machine>.goclan.org` |
 | Hardware auth | YubiKey: OpenPGP for SSH, PIV for age (miralda, jens) |
@@ -23,6 +23,7 @@
 | `jens` | Framework 12 Intel (convertible) | Portable daily driver (lgo) | Umbriel + Noctalia |
 | `biene` | Lenovo laptop | Sabine's machine | Umbriel (mouse) + Noctalia |
 | `birte` | Steam Deck OLED | Handheld gaming | Steam Gaming Mode (Jovian), Plasma Bigscreen, Kodi |
+| `gerald` | CrowPi L, Raspberry Pi 5 (aarch64) | Tinkering and teaching (lgo) | Umbriel + Noctalia |
 | `ernst` | AM5 / X870E homelab | NAS, VM host, GPU compute, ~20 services | the living-room TV: Kodi, Steam, Plasma Bigscreen |
 
 ## Navigation

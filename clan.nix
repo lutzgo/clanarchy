@@ -54,6 +54,7 @@
       biene = {};
       ernst = {};
       birte = {};
+      gerald = {}; # CrowPi L, Raspberry Pi 5 (aarch64)
     };
 
     inventory.instances = {
@@ -69,6 +70,7 @@
         roles.laptop.machines.biene = {}; # no Framework hardware
         roles.laptop.machines.birte = {}; # Steam Deck OLED — battery-backed handheld
         roles.server.machines.ernst = {};
+        roles.rpi.machines.gerald = {}; # CrowPi L; boot loader in machines/gerald
       };
 
       # ── SSH baseline ────────────────────────────────────────────────────────
@@ -136,6 +138,7 @@
         roles.server.machines.ernst = {}; # registration off: lgo is registered
         roles.client.machines.miralda = {};
         roles.client.machines.jens = {};
+        roles.client.machines.gerald = {};
       };
 
       # ── YubiKey ────────────────────────────────────────────────────────────
@@ -146,6 +149,7 @@
         # The key travels with lgo, so every machine lgo logs into needs the
         # pcscd + pinentry-qt wiring — not just the one it was first set up on.
         roles.default.machines.jens = {};
+        roles.default.machines.gerald = {};
       };
 
       # ── Printing ───────────────────────────────────────────────────────────
@@ -425,6 +429,7 @@
         roles.default.machines.jens = {};
         roles.default.machines.biene = {};
         roles.default.machines.birte = {}; # Steam Deck — wifi only
+        roles.default.machines.gerald = {}; # CrowPi L — wifi until a cable is run
         # ernst is wired-only — intentionally excluded.
         roles.default.settings.networks = {
           home = {}; # prompts: SSID "skynet", PSK; keyMgmt defaults to wpa-psk
@@ -1593,6 +1598,7 @@
         roles.client.machines.jens = {};
         roles.client.machines.biene = {};
         roles.client.machines.birte = {};
+        roles.client.machines.gerald = {};
       };
 
       # ── Software: browsers and email clients ─────────────────────────────
@@ -1642,6 +1648,14 @@
         roles.chromium.machines.jens.settings.user = "lgo";
         roles.chrome.machines.jens.settings.user = "lgo";
         roles.edge.machines.jens = {};
+        # browsers — lgo on gerald: the three built for aarch64. Chrome and
+        # Edge are x86_64-only.
+        roles.librewolf.machines.gerald.settings = {
+          user = "lgo";
+          extensions = lgoLibrewolfExtensions;
+        };
+        roles.firefox.machines.gerald.settings.user = "lgo";
+        roles.chromium.machines.gerald.settings.user = "lgo";
         # browsers — deck, in birte's Desktop Mode (Plasma Bigscreen, whose
         # app list shows them).  Gaming Mode has Steam's own built-in
         # browser; these are for the session behind "Switch to Desktop".

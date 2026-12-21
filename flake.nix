@@ -84,6 +84,11 @@
       inputs.home-manager.follows = "home-manager";
     };
 
+    # Raspberry Pi 5 support (gerald): vendor kernel, firmware, config.txt, the bootloader.
+    # Deliberately NOT following our nixpkgs: its cachix holds the vendor kernel built against
+    # its own pin, and gerald takes that kernel from `packages.aarch64-linux` (machines/gerald).
+    nixos-raspberrypi.url = "github:nvmd/nixos-raspberrypi/main";
+
     # Steam Deck support (birte). Keep it floating: Jovian's mesa only matches a nixpkgs that
     # moves with it.
     jovian-nixos = {
@@ -122,7 +127,7 @@
           eval-machines = pkgs.runCommand "eval-machines" {} ''
             ${pkgs.lib.concatMapStringsSep "\n" (m: "echo ${m}: ${builtins.unsafeDiscardStringContext
                 inputs.self.nixosConfigurations.${m}.config.system.build.toplevel.drvPath}")
-              ["miralda" "jens" "biene" "birte" "ernst"]}
+              ["miralda" "jens" "biene" "birte" "ernst" "gerald"]}
             touch $out
           '';
 
@@ -161,6 +166,7 @@
                 || elem p.name named);
             forMachine = m:
               filter ours inputs.self.nixosConfigurations.${m}.config.environment.systemPackages;
+            # Not gerald: its scripts are aarch64, and CI has no aarch64 builder.
             all = concatLists (map forMachine ["miralda" "jens" "biene" "birte" "ernst"]);
             scriptsFound =
               if all == []
@@ -444,6 +450,31 @@
             ./modules/themes
             ./machines/birte/deck.nix
             ./modules/retrodeck/romm-esde-bridge.nix
+          ];
+      };
+
+      # gerald: CrowPi L with a Raspberry Pi 5 (aarch64); lgo's tinkering and teaching box.
+      # The nixos-raspberrypi modules read `nixos-raspberrypi` as a module arg.
+      clan.machines.gerald = {
+        imports =
+          [(mkModuleArgs {extraArgs = {inherit (inputs) nixos-raspberrypi;};})]
+          ++ commonHeadful
+          ++ (with inputs.nixos-raspberrypi.nixosModules; [
+            nixpkgs-rpi # pkgs.rpi; the modules expect it. Take packages from `packages.*` instead (cached)
+            inputs.nixos-raspberrypi.lib.inject-overlays
+            trusted-nix-caches
+            raspberry-pi-5.base
+            raspberry-pi-5.display-vc4
+            raspberry-pi-5.bluetooth
+            raspberry-pi-5.wireless
+          ])
+          ++ [
+            ./modules/themes
+            ./modules/wallpapers/nix-anarchy.nix
+            ./modules/wallpapers/hokusai.nix
+            ./machines/gerald/configuration.nix
+            ./machines/gerald/disko.nix
+            ./machines/gerald/tinkering.nix
           ];
       };
 

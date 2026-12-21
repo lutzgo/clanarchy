@@ -1,6 +1,6 @@
 # Machines
 
-Five machines. Each `clan.machines.<name>` block in `flake.nix` reads as a
+Six machines. Each `clan.machines.<name>` block in `flake.nix` reads as a
 per-machine feature list: module args, the shared imports from
 `lib/mk-machine.nix`, then the machine's own files.
 
@@ -10,6 +10,7 @@ per-machine feature list: module args, the shared imports from
 | `jens` | Framework 12 Intel, convertible | btrfs + impermanence, LUKS | Umbriel (keyboard) + noctalia-greeter + Steam (gamescope) session | Deliberately the same machine as miralda from the user's side. Differences are hardware (Intel, 1920×1200, `clanarchy.hardware.convertible.enable`) and the palette (Selenized Black). No local model — Intel iGPU, so ROCm does not apply. |
 | `biene` | Lenovo laptop | ZFS + impermanence, unencrypted | Umbriel (mouse) + noctalia-greeter + Noctalia | Sabine's machine. Lid close → power off, by preference. |
 | `birte` | Steam Deck OLED (Galileo) | btrfs + impermanence, unencrypted | Jovian Steam Gaming Mode; Umbriel (touch) + Noctalia via SDDM | btrfs because Jovian's Valve kernel must not be gated by out-of-tree OpenZFS. The only machine in the fleet that hibernates, for the same reason. |
+| `gerald` | CrowPi L (Elecrow) with a Raspberry Pi 5, 11.6" HDMI panel, keyboard | btrfs + impermanence, LUKS, on the microSD card | Umbriel (keyboard) + noctalia-greeter | lgo's tinkering and teaching box. The only aarch64 machine: nixos-raspberrypi for kernel, firmware and boot; built by ernst under QEMU emulation. No Steam, Chrome or Edge (x86-only). |
 | `ernst` | AM5 / X870E homelab | ZFS + impermanence; mirrored encrypted `zroot` + raidz1 encrypted `zdata` | headless, plus an HTPC session on the TV: Kodi, Steam (gamescope), Plasma Bigscreen as the desktop | NAS + VM host + GPU compute. Two machine-type roles: `server` and `htpc`. ~20 containerised services. |
 
 ---
@@ -62,6 +63,27 @@ wallpapers like jens and miralda.
 | `jovian.nix` | Jovian-NixOS wiring: Steam Gaming Mode, gamescope-session, `deck` user |
 | `deck.nix` | Deck user config + HM stylix; persist set (incl. `.var/app` for Flatpak) and the `/games` tmpfiles rules |
 | `romm-esde-bridge.nix` | Publishes RomM's ES-DE export into the layout ES-DE actually reads |
+
+## `machines/gerald/`
+
+| File | Purpose |
+|------|---------|
+| `configuration.nix` | Hostname, aarch64, nixos-raspberrypi's `kernel` bootloader, the vendor kernel from that flake's own (cached) package set, lgo's desktop composed without `lgoWorkstation` (whose Steam/ZSA/tablet parts are x86-only) |
+| `disko.nix` | `modules/disko/btrfs.nix` on `/dev/mmcblk0`, LUKS, no swap; the FAT partition at `/boot/firmware`, where the Pi firmware, `config.txt` and every generation's kernel live |
+| `tinkering.nix` | `config.txt` (I²C, SPI, 1-Wire), the header groups, and the tools: Thonny, Arduino 1.8 + CLI, PlatformIO, esptool/mpremote, i2c-tools, libgpiod, sigrok, rpicam-apps, a Python with gpiozero/rpi-lgpio/speech |
+
+Three things that bite:
+
+- **The kernel comes from `inputs.nixos-raspberrypi.packages.aarch64-linux`, not
+  `pkgs`.** The flake does not follow our nixpkgs, so its cachix holds the kernel
+  built against *its* pin; through its overlay on our `pkgs` it is a cache miss
+  and hours of emulated build. The same goes for `rpicam-apps` — and never
+  `pkgs.rpi.*`, which carries the flake's global overlay and is not cached.
+- **Building it needs ernst.** aarch64 derivations go to ernst
+  (`boot.binfmt.emulatedSystems`, `modules/nix-remote-builder.nix`); with ernst
+  unreachable a deploy fails with `required system … aarch64-linux`.
+- **The ESP is not at `/boot`.** systemd-boot is off; `modules/base.nix` sets it
+  with `mkDefault` for this machine's sake.
 
 ## `machines/ernst/`
 
