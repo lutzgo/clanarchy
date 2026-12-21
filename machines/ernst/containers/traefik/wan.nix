@@ -276,6 +276,11 @@
     # socket without its JWT. Ledger row L30 (the media ports are DNATs, L31).
     "rtc-jwt"
     "rtc"
+
+    # lgo's portfolio: public or pointless, mta-sts's case — the link goes into
+    # job applications, read by people outside the house.  A static store path
+    # behind a loopback nginx, nothing to log in to.  Ledger row L32.
+    "lutz"
   ];
 
   # ── THE LOGIN PATHS, PER SERVICE, AND WHAT THIS DOES NOT COVER ────────────

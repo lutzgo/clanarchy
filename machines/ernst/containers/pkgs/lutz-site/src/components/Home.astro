@@ -1,0 +1,120 @@
+---
+import Base from "../layouts/Base.astro";
+import Icon from "./Icon.astro";
+import { content, type Lang } from "../content";
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const c = content[lang];
+const [first, last] = c.name.split(" ");
+---
+<Base lang={lang} alternate={c.otherLang.href} home>
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">{c.eyebrow}</p>
+        <h1>{first} <em>{last}</em></h1>
+        <p class="role">{c.role}</p>
+        <p class="intro">{c.intro}</p>
+        <div class="actions">
+          <a class="btn primary" href={c.cv} download><Icon name="file" />{c.ctaCv}</a>
+          <a class="btn" href={`mailto:${c.email}`}><Icon name="mail" />{c.email}</a>
+          <a class="btn" href={c.github} rel="me"><Icon name="github" />GitHub</a>
+        </div>
+      </div>
+      <div class="portrait">
+        <picture>
+          <source srcset={`${c.photo}.webp`} type="image/webp" />
+          <img src={`${c.photo}.jpg`} width="640" height="640" alt={c.name} fetchpriority="high" />
+        </picture>
+      </div>
+    </div>
+  </section>
+
+  <div class="stats">
+    <ul class="wrap">
+      {c.stats.map((s) => <li><strong>{s.value}</strong><span>{s.label}</span></li>)}
+    </ul>
+  </div>
+
+  <section class="block" id="profil">
+    <div class="wrap block-head">
+      <h2><span class="num">01</span>{c.aboutTitle}</h2>
+      <div class="about">{c.about.map((p) => <p>{p}</p>)}</div>
+    </div>
+  </section>
+
+  <section class="block" id="erfahrung">
+    <div class="wrap block-head">
+      <h2><span class="num">02</span>{c.workTitle}</h2>
+      <ol class="timeline">
+        {c.work.map((w) => (
+          <li>
+            <time>{w.when}</time>
+            <div>
+              <h3>{w.title}</h3>
+              <p class="org">{w.org}</p>
+              {w.points && <ul>{w.points.map((p) => <li>{p}</li>)}</ul>}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+
+  <section class="block" id="projekte">
+    <div class="wrap">
+      <div class="block-head projects-head">
+        <h2><span class="num">03</span>{c.projectsTitle}</h2>
+        <p class="lead">{c.projectsLead}</p>
+      </div>
+      <article class="featured">
+        <div>
+          <span class="kicker">{c.featured.kicker}</span>
+          <h3><a href={c.featured.url}>{c.featured.name} ↗</a></h3>
+          <p class="blurb">{c.featured.blurb}</p>
+          <ul class="tags">{c.featured.tags.map((t) => <li>{t}</li>)}</ul>
+        </div>
+        <ul class="hl">{c.featured.highlights.map((h) => <li>{h}</li>)}</ul>
+      </article>
+      <div class="grid">
+        {c.projects.map((p) => (
+          <a class="card" href={p.url}>
+            <h4>{p.name}<span class="arrow"><Icon name="arrow" /></span></h4>
+            <p>{p.blurb}</p>
+            <ul class="tags">{p.tags.map((t) => <li>{t}</li>)}</ul>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="kenntnisse">
+    <div class="wrap block-head">
+      <h2><span class="num">04</span>{c.skillsTitle}</h2>
+      <div class="skills">
+        {c.skills.map((g) => (
+          <div>
+            <h3>{g.group}</h3>
+            <ul>{g.items.map((i) => <li>{i}</li>)}</ul>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="kontakt">
+    <div class="wrap block-head">
+      <h2><span class="num">05</span>{c.contactTitle}</h2>
+      <div>
+        <p class="lead">{c.contactText}</p>
+        <div class="contact">
+          <a class="btn primary" href={`mailto:${c.email}`}><Icon name="mail" />{c.ctaMail}</a>
+          <a class="btn" href={c.cv} download><Icon name="file" />{c.ctaCv}</a>
+          <a class="btn" href={c.linkedin} rel="me"><Icon name="linkedin" />LinkedIn</a>
+          <a class="btn" href={c.github} rel="me"><Icon name="github" />GitHub</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>

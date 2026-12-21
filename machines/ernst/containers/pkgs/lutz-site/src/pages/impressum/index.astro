@@ -1,0 +1,23 @@
+---
+import Base from "../../layouts/Base.astro";
+import { content } from "../../content";
+const c = content.de;
+---
+<Base lang="de" title="Impressum" alternate="/en/">
+  <div class="wrap legal">
+    <h1>Impressum</h1>
+    <h2>Verantwortlich</h2>
+    <address>
+      {c.name}<br />
+      {c.postalAddress.map((line) => <>{line}<br /></>)}
+    </address>
+    <h2>Kontakt</h2>
+    <p>E-Mail: <a href={`mailto:${c.email}`}>{c.email}</a></p>
+    <h2>Haftung für Links</h2>
+    <p>
+      Diese Seite verweist auf externe Websites, vor allem auf GitHub und LinkedIn. Für deren Inhalte sind
+      ausschließlich die jeweiligen Anbieter verantwortlich.
+    </p>
+    <p lang="en"><em>Legal notice required under German law. Contact: <a href={`mailto:${c.email}`}>{c.email}</a>.</em></p>
+  </div>
+</Base>

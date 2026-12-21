@@ -13,6 +13,7 @@
   withWan,
   mnemeImagesPort,
   immichBookPort,
+  lutzSitePort,
   baseDomain,
   jellyfinAddr,
   arrAddr,
@@ -790,6 +791,18 @@
       service = "mtasts";
     };
 
+    # ── lgo's portfolio (pkgs/lutz-site.nix) — public by design ────
+    #
+    # NO `authelia` MIDDLEWARE: the readers are recruiters following a
+    # link from an application, and a login page in front of a CV is a
+    # CV nobody reads.  mta-sts's argument applies — there is nothing
+    # behind the door but a static store path.  Ledger row L32.
+    lutz = {
+      rule = "Host(`lutz.${baseDomain}`)";
+      entryPoints = ["websecure"];
+      service = "lutz";
+    };
+
     # ── Karakeep (M27) — bookmarks and page archives ──────────────
     #
     # NO `authelia` MIDDLEWARE, same list and same guard.  What makes
@@ -1112,6 +1125,7 @@
     homeassistant.loadBalancer.servers = [{url = "http://${homeassistantAddr}:${toString homeassistantPort}/";}];
     mneme-images.loadBalancer.servers = [{url = "http://127.0.0.1:${toString mnemeImagesPort}/";}];
     immich-book.loadBalancer.servers = [{url = "http://127.0.0.1:${toString immichBookPort}/";}];
+    lutz.loadBalancer.servers = [{url = "http://127.0.0.1:${toString lutzSitePort}/";}];
 
     # M27 — two nspawn containers on .28 and .29.  Plain HTTP on both;
     # neither terminates TLS, because the wildcard is terminated once,
