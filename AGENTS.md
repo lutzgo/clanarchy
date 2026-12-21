@@ -6,7 +6,7 @@ OpenCode reads it directly.
 
 **Clanarchy** is a NixOS configuration built on [clan-core](https://clan.lol),
 managing six machines: `miralda` and `jens` (lgo's laptops, Umbriel), `biene`
-(Sabine's laptop, Umbriel mouse flavour), `birte` (Steam Deck, Jovian), `gerald` (CrowPi L, Raspberry Pi 5 — the one
+(Sabine's laptop, Umbriel mouse flavour), `birte` (Steam Deck, Jovian), `gerald` (CrowPi L, Raspberry Pi 4 — the one
 aarch64 machine), `ernst` (homelab server
 — NAS, VM host, GPU compute, ~20 containerised services).
 

@@ -14,8 +14,8 @@
 }: let
   python = pkgs.python3.withPackages (ps:
     with ps; [
-      # GPIO. RPi.GPIO cannot drive a Pi 5 (the header is on the RP1 chip):
-      # rpi-lgpio is the drop-in that provides `import RPi.GPIO` over lgpio.
+      # GPIO. rpi-lgpio provides `import RPi.GPIO` over lgpio, which also
+      # works on a Pi 5, should the board ever be swapped (RPi.GPIO does not).
       # Never add rpi-gpio beside it; both install the RPi module.
       gpiozero
       lgpio

@@ -84,7 +84,7 @@
       inputs.home-manager.follows = "home-manager";
     };
 
-    # Raspberry Pi 5 support (gerald): vendor kernel, firmware, config.txt, the bootloader.
+    # Raspberry Pi 4 support (gerald): vendor kernel, firmware, config.txt, the bootloader.
     # Deliberately NOT following our nixpkgs: its cachix holds the vendor kernel built against
     # its own pin, and gerald takes that kernel from `packages.aarch64-linux` (machines/gerald).
     nixos-raspberrypi.url = "github:nvmd/nixos-raspberrypi/main";
@@ -453,7 +453,7 @@
           ];
       };
 
-      # gerald: CrowPi L with a Raspberry Pi 5 (aarch64); lgo's tinkering and teaching box.
+      # gerald: CrowPi L with a Raspberry Pi 4 (aarch64); lgo's tinkering and teaching box.
       # The nixos-raspberrypi modules read `nixos-raspberrypi` as a module arg.
       clan.machines.gerald = {
         imports =
@@ -463,10 +463,10 @@
             nixpkgs-rpi # pkgs.rpi; the modules expect it. Take packages from `packages.*` instead (cached)
             inputs.nixos-raspberrypi.lib.inject-overlays
             trusted-nix-caches
-            raspberry-pi-5.base
-            raspberry-pi-5.display-vc4
-            raspberry-pi-5.bluetooth
-            raspberry-pi-5.wireless
+            raspberry-pi-4.base
+            raspberry-pi-4.display-vc4
+            raspberry-pi-4.bluetooth
+            raspberry-pi-4.wireless
           ])
           ++ [
             ./modules/themes

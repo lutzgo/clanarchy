@@ -40,7 +40,7 @@
   time.timeZone = lib.mkDefault "Europe/Berlin";
   clanarchy.users.admin.enable = lib.mkDefault true;
 
-  # mkDefault: gerald (Raspberry Pi 5) has no EFI and boots by the Pi firmware.
+  # mkDefault: gerald (Raspberry Pi 4) has no EFI and boots by the Pi firmware.
   boot.loader.systemd-boot.enable = lib.mkDefault true;
   # /boot is 1 GiB; nearly every generation adds a ~70 MB initrd. Older ones stay in the profile.
   boot.loader.systemd-boot.configurationLimit = 8;

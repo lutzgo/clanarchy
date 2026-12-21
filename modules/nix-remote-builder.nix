@@ -233,7 +233,7 @@ in {
         sshKey = gen.files."builder_ed25519".path;
         protocol = "ssh-ng";
         # aarch64 is QEMU user emulation on the builder (server block below),
-        # for gerald, the Raspberry Pi 5. Most of it substitutes from the caches.
+        # for gerald, the Raspberry Pi 4. Most of it substitutes from the caches.
         systems = ["x86_64-linux" "aarch64-linux"];
         # Subset of ernst's advertised system-features
         # (nixos-test benchmark big-parallel kvm) — `big-parallel` is the one
@@ -256,7 +256,7 @@ in {
       # Builds gerald's aarch64 closure (and lets fleet-prebuild cache it).
       # The binfmt module also adds aarch64-linux to nix's extra-platforms.
       boot.binfmt.emulatedSystems = ["aarch64-linux"];
-      # nixos-raspberrypi's cache holds the Pi 5 vendor kernel; under emulation
+      # nixos-raspberrypi's cache holds the Pi vendor kernel; under emulation
       # that kernel would take hours. Clients substitute through this builder.
       nix.settings.extra-substituters = ["https://nixos-raspberrypi.cachix.org"];
       nix.settings.extra-trusted-public-keys = [

@@ -23,7 +23,7 @@
 | `jens` | Framework 12 Intel (convertible) | Portable daily driver (lgo) | Umbriel + Noctalia |
 | `biene` | Lenovo laptop | Sabine's machine | Umbriel (mouse) + Noctalia |
 | `birte` | Steam Deck OLED | Handheld gaming | Steam Gaming Mode (Jovian), Plasma Bigscreen, Kodi |
-| `gerald` | CrowPi L, Raspberry Pi 5 (aarch64) | Tinkering and teaching (lgo) | Umbriel + Noctalia |
+| `gerald` | CrowPi L, Raspberry Pi 4 (aarch64) | Tinkering and teaching (lgo) | Umbriel + Noctalia |
 | `ernst` | AM5 / X870E homelab | NAS, VM host, GPU compute, ~20 services | the living-room TV: Kodi, Steam, Plasma Bigscreen |
 
 ## Navigation
