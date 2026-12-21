@@ -11,7 +11,7 @@ Hardware-specific options. Set these to match the physical machine.
 | `clanarchy.hardware.convertible.autoRotate.enable` | `boolean` | Rotate the compositor output to follow the accelerometer (umbriel-autorotate). Turn this off on hardware without an accelerometer (a Steam Deck has none), or to keep the sensor available to applications without anything acting on it automatically.  |
 | `clanarchy.hardware.convertible.autoRotate.output` | `string` | Compositor output name to rotate. The built-in panel on every laptop in this clan. |
 | `clanarchy.hardware.convertible.enable` | `boolean` | Whether to enable touch-first hardware support (2-in-1 or handheld): auto-rotation, touchscreen gestures, on-screen keyboard. |
-| `clanarchy.hardware.cpu` | `one of "amd", "intel"` | CPU/GPU vendor — selects hardware-specific drivers and env vars (ROCm vs Intel media). |
+| `clanarchy.hardware.cpu` | `one of "amd", "intel", "arm"` | CPU/GPU vendor — selects hardware-specific drivers and env vars (ROCm vs Intel media). `arm` (gerald, a Raspberry Pi) selects neither: no microcode, the SoC's GPU comes from its own modules. |
 | `clanarchy.hardware.gpu.amd.enable` | `boolean` | Whether to enable AMD GPU baseline (amdgpu kernel module + mesa + Rusticl). |
 | `clanarchy.hardware.gpu.amd.rocm.enable` | `boolean` | Whether to enable ROCm compute stack (HIP runtime, OpenCL ICD, rocminfo). |
 | `clanarchy.hardware.gpu.intel.enable` | `boolean` | Whether to enable Intel GPU media driver (intel-media-driver). |
