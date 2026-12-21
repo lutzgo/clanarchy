@@ -1,7 +1,15 @@
 ---
-import "@fontsource-variable/fraunces";
-import "@fontsource-variable/inter";
-import "@fontsource-variable/jetbrains-mono";
+// Monaspace (github.com/githubnext/monaspace), three of its voices:
+// Xenon (slab) for headings, Argon (humanist) for text, Neon for labels.
+import "@fontsource/monaspace-xenon/700.css";
+import "@fontsource/monaspace-xenon/800.css";
+import "@fontsource/monaspace-xenon/800-italic.css";
+import "@fontsource/monaspace-argon/400.css";
+import "@fontsource/monaspace-argon/400-italic.css";
+import "@fontsource/monaspace-argon/500.css";
+import "@fontsource/monaspace-argon/600.css";
+import "@fontsource/monaspace-neon/400.css";
+import "@fontsource/monaspace-neon/500.css";
 import "../styles/global.css";
 import { content, type Lang } from "../content";
 
@@ -48,6 +56,7 @@ const root = lang === "de" ? "/" : "/en/";
         <a class="brand" href={root}>Lutz<span>.</span>Go</a>
         {home && (
           <nav class="site-nav" aria-label={lang === "de" ? "Abschnitte" : "Sections"}>
+            <a href="#schwerpunkte">{c.nav.focus}</a>
             <a href="#profil">{c.nav.about}</a>
             <a href="#erfahrung">{c.nav.work}</a>
             <a href="#projekte">{c.nav.projects}</a>

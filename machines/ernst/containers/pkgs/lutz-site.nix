@@ -33,7 +33,7 @@ buildNpmPackage {
   };
 
   inherit nodejs;
-  npmDepsHash = "sha256-9gXtDQ1OnSf5+rCFvj6xrGvjZMj8+nJY5Qp4jaiv1mU=";
+  npmDepsHash = "sha256-akG2ur3MztBpjvvkBWAq6Beko3+qIY4WzA91iMntk/4=";
 
   env.ASTRO_TELEMETRY_DISABLED = "1";
 

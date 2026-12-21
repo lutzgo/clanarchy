@@ -12,6 +12,13 @@ export interface Project {
   tags: string[];
 }
 
+export interface Focus {
+  title: string;
+  roles: string;
+  text: string;
+  proof: string[];
+}
+
 export interface Station {
   when: string;
   title: string;
@@ -35,28 +42,56 @@ const common = {
 const de = {
   ...common,
   lang: "de" as Lang,
-  htmlTitle: "Lutz Go – IT-Infrastruktur, Digitalisierung, Bildung",
+  htmlTitle: "Lutz Go – Platform & DevOps, IT-Training, Wissenschaftskommunikation",
   description:
-    "Lutz Go: IT-Infrastruktur und Digitalisierung, Infrastruktur als Code, lokale KI – Informatiklehrer und Fortbildner in Düsseldorf.",
-  nav: { about: "Profil", work: "Erfahrung", projects: "Projekte", skills: "Kenntnisse", contact: "Kontakt" },
+    "Lutz Go aus Düsseldorf: Platform und DevOps Engineering, IT-Training und Fortbildung, Wissenschafts- und Nachhaltigkeitskommunikation.",
+  nav: { focus: "Schwerpunkte", about: "Profil", work: "Erfahrung", projects: "Projekte", skills: "Kenntnisse", contact: "Kontakt" },
   otherLang: { label: "English", href: "/en/" },
-  eyebrow: "Düsseldorf · IT-Infrastruktur · Digitalisierung · Bildung",
-  role: "Digitale Infrastruktur, die Menschen wirklich nutzen können.",
+  eyebrow: "Düsseldorf · Platform & DevOps · IT-Training · Wissenschaftskommunikation",
+  role: "Technik bauen – und so erklären, dass Menschen sie nutzen.",
   intro:
-    "Ich bin Naturwissenschaftler und Informatiklehrer und baue IT-Infrastruktur von der Architektur bis zum stabilen Betrieb: früher die Plattform einer Schule mit rund 740 Nutzerinnen und Nutzern, heute eine Infrastruktur aus fünf Maschinen – vollständig als Code, mit lokal betriebener KI.",
+    "Ich arbeite an der Schnittstelle von Technik, Bildung und Wissenschaftskommunikation: Ich baue und betreibe Linux- und Container-Infrastruktur, bilde Lehrkräfte fort und habe fast zehn Jahre als Wissenschaftsjournalist komplexe Themen für ein breites Publikum aufbereitet.",
   ctaCv: "Lebenslauf (PDF)",
   ctaMail: "E-Mail schreiben",
   stats: [
     { value: "740", label: "Nutzer:innen auf der Schulplattform" },
-    { value: "5", label: "Maschinen, deklarativ als Code" },
-    { value: "~20", label: "containerisierte Dienste" },
-    { value: "700+", label: "Pull Requests seit Februar 2026" },
+    { value: "~20", label: "selbst betriebene Dienste, alles als Code" },
+    { value: "10", label: "Jahre Unterricht und Fortbildung" },
+    { value: "9", label: "Jahre Wissenschaftsjournalismus" },
   ],
+  focusTitle: "Schwerpunkte",
+  focusLead: "Vier Felder, in denen ich arbeite – mit Belegen, nicht nur Behauptungen.",
+  focus: [
+    {
+      title: "Platform & DevOps",
+      roles: "Platform Engineer · DevOps Engineer · IT-Betrieb",
+      text: "Linux- und Container-Infrastruktur deklarativ aufbauen, automatisieren, überwachen und sicher betreiben.",
+      proof: ["Schulplattform für 740 Nutzer:innen", "Infrastruktur als Code, öffentlich auf GitHub", "SSO, Monitoring, lokale KI"],
+    },
+    {
+      title: "IT-Training & Enablement",
+      roles: "IT Trainer · Technische Schulung · Fortbildung",
+      text: "Menschen befähigen, neue Werkzeuge wirklich zu nutzen – vom Informatikunterricht bis zur Lehrkräftefortbildung.",
+      proof: ["Moderator im Kompetenzteam der Bezirksregierung", "Digitale Fortbildungen an der Ruhr-Universität Bochum", "Informatik bis zum Abitur"],
+    },
+    {
+      title: "Wissenschafts\u00ADkommunikation",
+      roles: "Science Communicator · Redaktion · Content",
+      text: "Forschung und Technik recherchieren, verständlich aufschreiben und für ganz unterschiedliche Zielgruppen aufbereiten.",
+      proof: ["WAZ, Evonik-Konzernredaktion, WDR Wissen", "Aufbau des WDR-Wissen-Webportals", "Mitautor eines Sammelbands (2023)"],
+    },
+    {
+      title: "Nachhaltigkeits\u00ADkommunikation",
+      roles: "Sustainability Communications",
+      text: "Als Biologe und Chemiker Umwelt- und Klimathemen fachlich fundiert so vermitteln, dass Menschen sie verstehen und danach handeln.",
+      proof: ["M.Ed. Biologie & Chemie", "Unternehmenskommunikation in der Chemieindustrie", "Gefahrstoff- und Risikobewertung"],
+    },
+  ] as Focus[],
   aboutTitle: "Profil",
   about: [
-    "Während der Pandemie hing der Distanzunterricht meiner Schule an einer Plattform, die ich neben dem Unterricht geplant, aufgebaut und betrieben habe: Moodle, Nextcloud, BigBlueButton, Jitsi, Matrix und E-Mail in der Hetzner Cloud, für rund 40 Lehrkräfte und 700 Schülerinnen und Schüler.",
+    "Angefangen habe ich als Wissenschafts- und Kulturjournalist: fast zehn Jahre für die WAZ, die Evonik-Konzernredaktion und das Webportal von WDR Wissen. Danach wurde ich Lehrer für Biologie, Chemie und Informatik – und während der Pandemie hing der Distanzunterricht meiner Schule an einer Plattform, die ich neben dem Unterricht geplant, aufgebaut und betrieben habe: Moodle, Nextcloud, BigBlueButton, Jitsi, Matrix und E-Mail für rund 740 Nutzerinnen und Nutzer.",
     "Seitdem betreibe ich privat eine deutlich größere Umgebung – deklarativ, versioniert, getestet und dokumentiert, mit Single Sign-on, Monitoring und KI-Assistenten, deren Daten das Haus nicht verlassen. Mich interessieren Systeme, die wiederkehrende Probleme dauerhaft abschaffen, statt sie immer wieder zu lösen.",
-    "Zehn Jahre Unterricht, Lehrkräftefortbildung und davor Wissenschaftsjournalismus haben mich darin geübt, komplexe Systeme schnell zu verstehen und so zu vermitteln, dass auch Menschen ohne IT-Hintergrund sie gern nutzen.",
+    "Was all das verbindet: komplexe Systeme schnell verstehen und so vermitteln, dass Menschen ohne Fachhintergrund sie verstehen und nutzen. Ich suche Aufgaben, in denen das zusammenkommt – Platform- oder DevOps-Engineering, technische Schulung und Enablement oder Wissenschafts- und Nachhaltigkeitskommunikation.",
   ],
   workTitle: "Erfahrung",
   work: [
@@ -82,8 +117,30 @@ const de = {
       ],
     },
     { when: "seit 2018", title: "Studienrat – Informatik, Biologie, Chemie", org: "Comenius- und Wim-Wenders-Gymnasium, Düsseldorf" },
-    { when: "2022 – 2025", title: "Moderator Lehrkräftefortbildung", org: "Kompetenzteam Biologie Sek. II, Bezirksregierung Düsseldorf" },
-    { when: "2006 – 2015", title: "Wissenschafts- und Kulturjournalist", org: "WAZ · Evonik Konzernredaktion · WDR Wissen" },
+    {
+      when: "2022 – 2025",
+      title: "Moderator Lehrkräftefortbildung",
+      org: "Kompetenzteam Biologie Sek. II, Bezirksregierung Düsseldorf",
+      points: ["Fortbildungen für Biologielehrkräfte im ganzen Regierungsbezirk konzipiert und durchgeführt."],
+    },
+    {
+      when: "2014 – 2016",
+      title: "Wissenschaftliche Hilfskraft – Didaktik der Chemie",
+      org: "Ruhr-Universität Bochum",
+      points: [
+        "Lehrkräftefortbildungen zu Videos und interaktiven H5P-Inhalten im naturwissenschaftlichen Unterricht mitkonzipiert und moderiert.",
+        "Moderation der interaktiven Ausstellung „Solvation Science“ (2017); Mitautor im Sammelband NeDiChe-Treff 2021.",
+      ],
+    },
+    {
+      when: "2006 – 2015",
+      title: "Wissenschafts- und Kulturjournalist",
+      org: "WAZ (Bochum) · Evonik-Konzernredaktion (Essen) · WDR Wissen (Dortmund)",
+      points: [
+        "Recherche und Texte für Tageszeitung, Unternehmenskommunikation und öffentlich-rechtlichen Rundfunk.",
+        "Mitarbeit am Aufbau des WDR-Wissen-Webportals; Praktika bei „Planet Wissen“ (WDR/SWR) und der Aachener Zeitung.",
+      ],
+    },
   ] as Station[],
   projectsTitle: "Projekte",
   projectsLead: "Alles öffentlich auf GitHub – inklusive der Fehler und wie sie behoben wurden.",
@@ -153,28 +210,56 @@ const de = {
 const en: typeof de = {
   ...common,
   lang: "en",
-  htmlTitle: "Lutz Go – IT infrastructure, digitalisation, education",
+  htmlTitle: "Lutz Go – Platform & DevOps, IT training, science communication",
   description:
-    "Lutz Go: IT infrastructure and digitalisation, infrastructure as code, local AI – computer science teacher and trainer in Düsseldorf, Germany.",
-  nav: { about: "About", work: "Experience", projects: "Projects", skills: "Skills", contact: "Contact" },
+    "Lutz Go from Düsseldorf: platform and DevOps engineering, IT training and enablement, science and sustainability communication.",
+  nav: { focus: "Focus", about: "About", work: "Experience", projects: "Projects", skills: "Skills", contact: "Contact" },
   otherLang: { label: "Deutsch", href: "/" },
-  eyebrow: "Düsseldorf · IT infrastructure · Digitalisation · Education",
-  role: "Digital infrastructure that people can actually use.",
+  eyebrow: "Düsseldorf · Platform & DevOps · IT training · Science communication",
+  role: "Building technology – and explaining it so people use it.",
   intro:
-    "I am a scientist and computer science teacher who builds IT infrastructure from architecture to stable operation: first a school's platform for about 740 users, now an infrastructure of five machines – entirely as code, with locally run AI.",
+    "I work where technology, education and science communication meet: I build and run Linux and container infrastructure, train teachers, and spent almost ten years as a science journalist making complex subjects clear to a wide audience.",
   ctaCv: "CV (PDF, German)",
   ctaMail: "Send an email",
   stats: [
     { value: "740", label: "users on the school platform" },
-    { value: "5", label: "machines, declared as code" },
-    { value: "~20", label: "containerised services" },
-    { value: "700+", label: "pull requests since February 2026" },
+    { value: "~20", label: "self-hosted services, all as code" },
+    { value: "10", label: "years of teaching and teacher training" },
+    { value: "9", label: "years of science journalism" },
+  ],
+  focusTitle: "Focus",
+  focusLead: "Four fields I work in – with evidence, not just claims.",
+  focus: [
+    {
+      title: "Platform & DevOps",
+      roles: "Platform engineer · DevOps engineer · IT operations",
+      text: "Building, automating, monitoring and securely running Linux and container infrastructure, declaratively.",
+      proof: ["School platform for 740 users", "Infrastructure as code, public on GitHub", "SSO, monitoring, local AI"],
+    },
+    {
+      title: "IT training & enablement",
+      roles: "IT trainer · Technical training · Teacher training",
+      text: "Helping people actually use new tools – from computer science lessons to in-service teacher training.",
+      proof: ["Moderator in a state teacher-training team", "Online training formats at Ruhr-Universität Bochum", "Computer science up to Abitur"],
+    },
+    {
+      title: "Science communication",
+      roles: "Science communicator · Editorial · Content",
+      text: "Researching science and technology, writing about it clearly and adapting it for very different audiences.",
+      proof: ["WAZ, Evonik corporate newsroom, WDR Wissen", "Helped build the WDR Wissen web portal", "Co-author of an edited volume (2023)"],
+    },
+    {
+      title: "Sustainability communication",
+      roles: "Sustainability communications",
+      text: "As a biologist and chemist, explaining environmental and climate topics with scientific grounding, so people understand them and act on them.",
+      proof: ["M.Ed. biology & chemistry", "Corporate communications in the chemical industry", "Hazardous-substance and risk assessment"],
+    },
   ],
   aboutTitle: "About",
   about: [
-    "During the pandemic my school's remote teaching ran on a platform I planned, built and operated alongside my teaching job: Moodle, Nextcloud, BigBlueButton, Jitsi, Matrix and email on Hetzner Cloud, for about 40 teachers and 700 students.",
+    "I started out as a science and culture journalist: almost ten years for the WAZ daily, Evonik's corporate newsroom and the WDR Wissen web portal. Then I became a teacher of biology, chemistry and computer science – and during the pandemic my school's remote teaching ran on a platform I planned, built and operated alongside my teaching: Moodle, Nextcloud, BigBlueButton, Jitsi, Matrix and email for about 740 users.",
     "Since then I have been running a much larger environment of my own – declarative, versioned, tested and documented, with single sign-on, monitoring and AI assistants whose data never leaves the house. I care about systems that remove recurring problems for good instead of solving them again and again.",
-    "Ten years of teaching, teacher training and, before that, science journalism have taught me to understand complex systems quickly and to explain them so that people without an IT background are glad to use them.",
+    "What connects all of this: understanding complex systems quickly and explaining them so that people without a specialist background understand and use them. I am looking for work where that comes together – platform or DevOps engineering, technical training and enablement, or science and sustainability communication.",
   ],
   workTitle: "Experience",
   work: [
@@ -200,8 +285,30 @@ const en: typeof de = {
       ],
     },
     { when: "since 2018", title: "Tenured teacher – computer science, biology, chemistry", org: "Comenius- and Wim-Wenders-Gymnasium, Düsseldorf" },
-    { when: "2022 – 2025", title: "Moderator, state teacher training", org: "Kompetenzteam Biologie Sek. II, Bezirksregierung Düsseldorf" },
-    { when: "2006 – 2015", title: "Science and culture journalist", org: "WAZ · Evonik corporate newsroom · WDR Wissen" },
+    {
+      when: "2022 – 2025",
+      title: "Moderator, state teacher training",
+      org: "Kompetenzteam Biologie Sek. II, Bezirksregierung Düsseldorf",
+      points: ["Designed and delivered in-service training for biology teachers across the district."],
+    },
+    {
+      when: "2014 – 2016",
+      title: "Research assistant – chemistry education",
+      org: "Ruhr-Universität Bochum",
+      points: [
+        "Co-designed and moderated teacher training on video and interactive H5P content in science teaching.",
+        "Moderated the interactive exhibition “Solvation Science” (2017); co-author in the NeDiChe-Treff 2021 volume.",
+      ],
+    },
+    {
+      when: "2006 – 2015",
+      title: "Science and culture journalist",
+      org: "WAZ (Bochum) · Evonik corporate newsroom (Essen) · WDR Wissen (Dortmund)",
+      points: [
+        "Research and writing for a daily newspaper, corporate communications and public broadcasting.",
+        "Helped build the WDR Wissen web portal; internships at “Planet Wissen” (WDR/SWR) and Aachener Zeitung.",
+      ],
+    },
   ],
   projectsTitle: "Projects",
   projectsLead: "All public on GitHub – including the mistakes and how they were fixed.",
