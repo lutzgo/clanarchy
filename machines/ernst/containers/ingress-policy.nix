@@ -403,6 +403,17 @@ in rec {
     # ManageSieve do not route through the proxy and cannot.  This single HTTP
     # path is the exception that file already names.
     (h "mta-sts")
+
+    # lgo's portfolio (pkgs/lutz-site.nix).  ITS READERS ARE STRANGERS, which
+    # is the whole point: a recruiter who follows the link in an application
+    # has no account here and must not be asked for one.  So this is the test
+    # at the top of this file answered by the audience rather than the client.
+    #
+    # NOTHING IS BEHIND THE DOOR, mta-sts's case exactly: the backend is a
+    # loopback nginx serving one store path — no application, no login, no
+    # write path, no JavaScript.  The CV it serves is the public variant
+    # (no birth date, address or phone).  Ledger row L32.
+    (h "lutz")
   ];
 
   ############################################################################

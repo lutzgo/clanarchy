@@ -1,0 +1,53 @@
+---
+import Base from "../../layouts/Base.astro";
+import { content } from "../../content";
+const c = content.de;
+---
+<Base lang="de" title="Datenschutz" alternate="/en/">
+  <div class="wrap legal">
+    <h1>Datenschutzerklärung</h1>
+
+    <h2>Verantwortlicher</h2>
+    <address>
+      {c.name}<br />
+      {c.postalAddress.map((line) => <>{line}<br /></>)}
+      <a href={`mailto:${c.email}`}>{c.email}</a>
+    </address>
+
+    <h2>Kurz gesagt</h2>
+    <p>
+      Diese Seite setzt keine Cookies, verwendet keine Analyse- oder Tracking-Werkzeuge und lädt keine Inhalte
+      von fremden Servern; auch die Schriften werden von diesem Server ausgeliefert.
+    </p>
+
+    <h2>Hosting und Server-Protokolle</h2>
+    <p>
+      Die Seite wird auf einem eigenen Server in Deutschland betrieben. Bei jedem Aufruf verarbeitet der Server
+      technisch notwendige Daten: IP-Adresse, Datum und Uhrzeit, aufgerufene Adresse, Statuscode und die
+      Browserkennung (User-Agent). Diese Daten dienen ausschließlich dem sicheren Betrieb, insbesondere der
+      Abwehr von Angriffen: Eine Sicherheitssoftware (CrowdSec) wertet die Protokolle aus und sperrt Adressen,
+      von denen Angriffe ausgehen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO; das berechtigte Interesse ist
+      der sichere und stabile Betrieb der Seite. Die Protokolle werden nicht mit anderen Daten zusammengeführt
+      und mit der Rotation des Systemprotokolls automatisch gelöscht.
+    </p>
+
+    <h2>Kontakt per E-Mail</h2>
+    <p>
+      Wenn Sie mir eine E-Mail schreiben, verarbeite ich Ihre Angaben, um Ihre Anfrage zu beantworten
+      (Art. 6 Abs. 1 lit. b bzw. f DSGVO). Sie werden nicht an Dritte weitergegeben.
+    </p>
+
+    <h2>Externe Links</h2>
+    <p>
+      Links zu GitHub und LinkedIn sind einfache Verweise. Erst wenn Sie einem Link folgen, gelten die
+      Datenschutzbestimmungen des jeweiligen Anbieters.
+    </p>
+
+    <h2>Ihre Rechte</h2>
+    <p>
+      Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Widerspruch und
+      Datenübertragbarkeit (Art. 15–21 DSGVO). Außerdem können Sie sich bei einer Aufsichtsbehörde beschweren,
+      etwa bei der Landesbeauftragten für Datenschutz und Informationsfreiheit Nordrhein-Westfalen.
+    </p>
+  </div>
+</Base>

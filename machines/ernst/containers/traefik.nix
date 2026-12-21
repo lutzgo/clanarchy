@@ -397,6 +397,11 @@
   # photos.goclan.org/book/ — same origin as Immich, so no CORS.
   immichBook = pkgs.callPackage ./pkgs/immich-book.nix {};
   immichBookPort = 8100;
+
+  # lgo's portfolio (pkgs/lutz-site.nix) at lutz.goclan.org, served the same
+  # way: a store path behind a loopback nginx.  Public by design — ledger L32.
+  lutzSite = pkgs.callPackage ./pkgs/lutz-site.nix {};
+  lutzSitePort = 8101;
   mnemeUid = (import ../allocations.nix).ids.mneme.uid;
 in {
   ##############################################################################
@@ -792,7 +797,7 @@ in {
         # argument list names the fifty-two it actually reads, so its
         # dependencies are visible without opening it.
         ########################################################################
-        dynamicConfigOptions = import ./traefik/dynamic.nix ({inherit withWan mnemeImagesPort immichBookPort;} // peers);
+        dynamicConfigOptions = import ./traefik/dynamic.nix ({inherit withWan mnemeImagesPort immichBookPort lutzSitePort;} // peers);
       };
 
       # The static server for mneme's pictures.  Loopback only — the
@@ -840,6 +845,45 @@ in {
             '';
           };
           locations."/".return = "404";
+        };
+        # lutz.goclan.org: a static site with no JavaScript, so the CSP can
+        # be `'self'` for everything and `'none'` for scripts.  The headers
+        # sit in each location because nginx drops server-level add_header
+        # in any location that has its own.
+        virtualHosts."lutz-site" = let
+          headers = ''
+            add_header Content-Security-Policy "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+            add_header X-Content-Type-Options nosniff always;
+            add_header Referrer-Policy strict-origin-when-cross-origin always;
+            add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()" always;
+            add_header Strict-Transport-Security "max-age=31536000" always;
+          '';
+        in {
+          listen = [
+            {
+              addr = "127.0.0.1";
+              port = lutzSitePort;
+            }
+          ];
+          root = "${lutzSite}";
+          extraConfig = ''
+            absolute_redirect off;
+            error_page 404 /404.html;
+          '';
+          locations."/" = {
+            tryFiles = "$uri $uri/ =404";
+            extraConfig =
+              headers
+              + ''
+                add_header Cache-Control "public, max-age=300" always;
+              '';
+          };
+          # Content-hashed by Astro: a changed file gets a new name.
+          locations."/_astro/".extraConfig =
+            headers
+            + ''
+              add_header Cache-Control "public, max-age=31536000, immutable" always;
+            '';
         };
       };
 

@@ -1,0 +1,72 @@
+---
+import "@fontsource-variable/fraunces";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
+import "../styles/global.css";
+import { content, type Lang } from "../content";
+
+interface Props {
+  lang: Lang;
+  title?: string;
+  description?: string;
+  /** The same page in the other language, for the switch and hreflang. */
+  alternate: string;
+  home?: boolean;
+}
+
+const { lang, title, description, alternate, home = false } = Astro.props;
+const c = content[lang];
+const pageTitle = title ? `${title} – ${c.name}` : c.htmlTitle;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const altLang: Lang = lang === "de" ? "en" : "de";
+const root = lang === "de" ? "/" : "/en/";
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description ?? c.description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang={lang} href={canonical} />
+    <link rel="alternate" hreflang={altLang} href={new URL(alternate, Astro.site)} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#f5f1ea" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#15171b" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="profile" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description ?? c.description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL(`${c.photo}.jpg`, Astro.site)} />
+    <meta property="og:locale" content={lang === "de" ? "de_DE" : "en_GB"} />
+  </head>
+  <body>
+    <a class="skip" href="#main">{lang === "de" ? "Zum Inhalt" : "Skip to content"}</a>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href={root}>Lutz<span>.</span>Go</a>
+        {home && (
+          <nav class="site-nav" aria-label={lang === "de" ? "Abschnitte" : "Sections"}>
+            <a href="#profil">{c.nav.about}</a>
+            <a href="#erfahrung">{c.nav.work}</a>
+            <a href="#projekte">{c.nav.projects}</a>
+            <a href="#kenntnisse">{c.nav.skills}</a>
+            <a href="#kontakt">{c.nav.contact}</a>
+          </nav>
+        )}
+        <a class="lang" href={alternate} hreflang={altLang} lang={altLang}>{altLang.toUpperCase()}</a>
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap">
+        <span>© {new Date().getFullYear()} {c.name} · {c.footer.built}</span>
+        <a href={c.imprintHref}>{c.footer.imprint}</a>
+        <a href={c.privacyHref}>{c.footer.privacy}</a>
+      </div>
+    </footer>
+  </body>
+</html>
