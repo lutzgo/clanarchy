@@ -6,9 +6,9 @@
 # (containers/traefik.nix), the way Immich Book is.  $out is the built site.
 #
 # The words live in ./lutz-site/src/content.ts, both languages side by side.
-# The CV in ./lutz-site/public/ is the PUBLIC variant (no birth date, address or
-# phone), compiled from ~/goclan/Beruf/LinkedIn/cv/cv_it_de.typ with
-# `--input public=true`.
+# The CVs in ./lutz-site/public/ are the PUBLIC variants (no birth date, address
+# or phone), compiled with `--input public=true` from ~/goclan/Beruf/LinkedIn/cv/:
+# lebenslauf-lutz-go.pdf from cv_it_de.typ, cv-lutz-go-en.pdf from cv_it_en.typ.
 #
 # After changing package.json or package-lock.json, refresh the hash:
 #   prefetch-npm-deps machines/ernst/containers/pkgs/lutz-site/package-lock.json
