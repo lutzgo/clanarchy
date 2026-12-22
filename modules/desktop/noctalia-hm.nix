@@ -46,8 +46,8 @@
   # It embeds a store path (the instructions file), so drop the string
   # context before parsing — only plain values are read from it.
   opencodeCfg =
-    if config.xdg.configFile ? "opencode/config.json"
-    then builtins.fromJSON (builtins.unsafeDiscardStringContext config.xdg.configFile."opencode/config.json".text)
+    if config.xdg.configFile ? "opencode/opencode.json"
+    then builtins.fromJSON (builtins.unsafeDiscardStringContext config.xdg.configFile."opencode/opencode.json".text)
     else null;
   opencodeProvider =
     if opencodeCfg != null
@@ -56,7 +56,7 @@
 
   # Where Mimir (plain OpenAI-compatible chat) talks to, or null for no Mimir.
   #   - a user with the `opencode` role (lgo): that role's provider — the SSH
-  #     tunnel to ernst's llama.cpp — and its model, read back from config.json;
+  #     tunnel to ernst's llama.cpp — and its model, read back from opencode.json;
   #   - a user ON the machine running llama-swap (go on ernst): straight to
   #     llama-swap's loopback port. The model is the fleet's default
   #     (clan.nix, roles.opencode defaultModel "ernst/qwen3.6-35b-a3b-64k").
@@ -64,13 +64,13 @@
   #     through the opencode role's tunnel, which brings its own key — a
   #     `clan vars generate` — and the OpenCode CLI with it.
   # OpenCode itself only where its role is: the companion runs `opencode
-  # serve`, which needs the CLI and the role's config.json.
+  # serve`, which needs the CLI and the role's opencode.json.
   #
   # WHICH widgets exist is decided from the username and the NixOS config,
   # never from `opencodeCfg`: that reads xdg.configFile's names, and Noctalia's
   # own config.toml is one of them — so a plugin list that depended on it is
   # an infinite recursion. The role is on lgo (miralda, jens); only the VALUES
-  # below read its config.json, lazily.
+  # below read its opencode.json, lazily.
   hasOpencode = isLgo;
   hasMimir = isLgo || osConfig.services.llama-swap.enable;
   mimir =
@@ -412,7 +412,7 @@ in {
             # The AI plugins, each only where it has something to talk to — see
             # `mimir`/`hasOpencode` at the top. opencode-companion, "auto": runs
             # its own `opencode serve` on loopback, which reads the role's
-            # config.json — so the model and the tunnel endpoint stay chosen in
+            # opencode.json — so the model and the tunnel endpoint stay chosen in
             # one place (clan.nix, roles.opencode.*).
             // lib.optionalAttrs hasOpencode {
               "weinguyen/opencode-companion" =

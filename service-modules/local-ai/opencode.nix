@@ -190,8 +190,10 @@
 
           home-manager.users.${settings.user} = {lib, ...}:
             {
+              # opencode.json, not config.json: OpenCode 2.x ignores config.json without a word (only
+              # its auto-detected ollama provider and the paid `opencode/*` defaults showed up).
               # Schema: `provider.<id>` with `npm` and `options.baseURL`; anything else is ignored silently.
-              xdg.configFile."opencode/config.json".text = builtins.toJSON {
+              xdg.configFile."opencode/opencode.json".text = builtins.toJSON {
                 "$schema" = "https://opencode.ai/config.json";
                 model = settings.defaultModel;
                 provider = providerAttrs;
