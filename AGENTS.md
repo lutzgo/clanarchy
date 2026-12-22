@@ -224,6 +224,9 @@ its prompt**. Don't, cosmetically.
 - [ ] The requested capability is in this change, or its absence is stated
 - [ ] Every defect from the last verification round is in this change
 - [ ] `check` passes
+- [ ] Before an install, or a deploy of a machine CI cannot build (gerald, aarch64): its
+      toplevel **builds** (`nix build .#nixosConfigurations.<m>.config.system.build.toplevel`,
+      plus `.diskoScript` for an install), not only `check`
 - [ ] Package tests pass, and new silent-failure behaviour has a test
 - [ ] The real code ran against the real system where that was possible
 - [ ] Every "does not apply here" claim has an observation behind it
