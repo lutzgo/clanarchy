@@ -78,6 +78,10 @@ in {
     fprintd.enable =
       lib.mkEnableOption "fingerprint authentication via fprintd (login, greeter, sudo, lock screen)";
 
+    virtualCamera.enable =
+      lib.mkEnableOption "the v4l2loopback virtual camera behind OBS's \"Start Virtual Camera\""
+      // {default = true;};
+
     remoteInput.enable =
       lib.mkEnableOption ''
         a RemoteDesktop portal backend on /dev/uinput, so Valent's (KDE
@@ -148,11 +152,11 @@ in {
     # V4L2 loopback — the virtual camera behind OBS's "Start Virtual Camera".
     # exclusive_caps=1 makes apps (Meet, Zoom, …) enumerate it as a capture
     # device; video_nr=10 keeps it clear of physical cameras at /dev/video0….
-    boot.extraModulePackages = [config.boot.kernelPackages.v4l2loopback];
-    boot.kernelModules = ["v4l2loopback"];
-    boot.extraModprobeConfig = lib.mkAfter ''
+    boot.extraModulePackages = lib.mkIf cfg.virtualCamera.enable [config.boot.kernelPackages.v4l2loopback];
+    boot.kernelModules = lib.mkIf cfg.virtualCamera.enable ["v4l2loopback"];
+    boot.extraModprobeConfig = lib.mkIf cfg.virtualCamera.enable (lib.mkAfter ''
       options v4l2loopback devices=1 video_nr=10 card_label="OBS Virtual Camera" exclusive_caps=1
-    '';
+    '');
     environment.systemPackages = [pkgs.v4l-utils];
 
     # Fingerprint. Per-service sub-attributes, so each service's other
