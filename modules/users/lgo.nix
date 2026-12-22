@@ -400,7 +400,7 @@ in {
           # the name their CA-signed host certificates carry. `ssh root@jens`
           # therefore works wherever ZeroTier does; `clan ssh <m>` also tries
           # iroh first. A machine without its AAAA record does not resolve.
-          "jens biene birte miralda" = {
+          "jens biene birte miralda gerald" = {
             HostName = "%h.goclan.org";
           };
           "miralda miralda.local miralda.goclan.org 10.0.10.171 ${zt "miralda"}" = {
@@ -466,6 +466,11 @@ in {
           # the same time, or it re-triggers a bug that looks like the network
           # being down.
           "birte birte.local birte.goclan.org birte.skynet.lan ${zt "birte"}" = {
+            PubkeyAuthentication = "unbound";
+          };
+          # gerald (2026-12-22): CA-signed host key too, same bug — the first
+          # ssh after its install died with "agent refused operation".
+          "gerald gerald.local gerald.goclan.org gerald.skynet.lan ${zt "gerald"}" = {
             PubkeyAuthentication = "unbound";
           };
           # Stage-1 (initrd) sshd for remote zroot unlock.  Different sshd,
