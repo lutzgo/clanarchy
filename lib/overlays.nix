@@ -61,6 +61,24 @@ in {
 
   eden = steamSafe prev.eden ["eden" "eden-cli" "eden-room"];
 
+  # DeACSM (ACSM Input plugin) loads libcrypto through oscrypto's ctypes.util.find_library,
+  # which finds nothing on NixOS: the plugin fails to initialise with "libcrypto could not
+  # be found". A symlinkJoin wrapper, so calibre itself stays a cache hit.
+  calibre =
+    (prev.symlinkJoin {
+      name = "calibre-${prev.calibre.version}-libcrypto";
+      paths = [prev.calibre];
+      nativeBuildInputs = [prev.makeWrapper];
+      postBuild = ''
+        for b in "$out"/bin/*; do
+          wrapProgram "$b" --prefix LD_LIBRARY_PATH : ${prev.lib.getLib prev.openssl}/lib
+        done
+      '';
+    })
+    // {
+      inherit (prev.calibre) meta version;
+    };
+
   # posthog (via open-webui → chromadb) is marked broken because of one failing test;
   # disable that test. The `broken` flag is lifted in clan.nix's pkgsForSystem.
   # `pythonPackagesExtensions`, because `python3.override` does not reach python3Packages.
