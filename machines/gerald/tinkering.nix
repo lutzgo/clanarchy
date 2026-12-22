@@ -14,12 +14,11 @@
 }: let
   python = pkgs.python3.withPackages (ps:
     with ps; [
-      # GPIO. rpi-lgpio provides `import RPi.GPIO` over lgpio, which also
-      # works on a Pi 5, should the board ever be swapped (RPi.GPIO does not).
-      # Never add rpi-gpio beside it; both install the RPi module.
+      # GPIO. RPi.GPIO drives a Pi 4's header natively; gpiozero uses it.
+      # Not lgpio/rpi-lgpio: its SWIG bindings call Python 2's PyInt_* and do
+      # not build on Python 3.14 (2026-12-21). A Pi 5 would need them back.
       gpiozero
-      lgpio
-      rpi-lgpio
+      rpi-gpio
       gpiod
       smbus2
       spidev

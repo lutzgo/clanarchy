@@ -91,6 +91,10 @@
   clanarchy.desktop.umbriel = {
     enable = true;
     outputs."HDMI-A-1".scale = 1.25;
+    # Off: any extra kernel module makes our nixpkgs' module aggregator copy
+    # `modules.cer`, which the vendor kernel (built by the flake's older pin)
+    # does not ship — the build fails. Back on with the 26.11 pin.
+    virtualCamera.enable = false;
   };
   clanarchy.desktop.greeter.enable = true;
   # No clanarchy.desktop.gamescope: Steam is x86_64 only.
