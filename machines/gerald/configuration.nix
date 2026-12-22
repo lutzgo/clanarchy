@@ -49,6 +49,14 @@
   # platform says). They go in as passthru, which is not part of the
   # derivation, so the kernel's drv hash — and the cache hit — is unchanged.
   # Drop the extend when nixos-raspberrypi's pin reaches 26.11.
+  # Plymouth needs a DRM device in the initrd. nixos-raspberrypi only makes
+  # vc4 (and i2c_brcmstb, its HDMI DDC) *available* there, so the display
+  # came up in stage 2, after Plymouth had given up — the same reason the
+  # x86 machines load i915/amdgpu early. Its consoleLogLevel 7 (mkDefault)
+  # also overrode `quiet`; 4 is what the rest of the fleet runs.
+  boot.initrd.kernelModules = ["vc4" "i2c_brcmstb"];
+  boot.consoleLogLevel = 4;
+
   boot.kernelPackages = nixos-raspberrypi.packages.aarch64-linux.linuxPackages_rpi4.extend (_: super: {
     kernel = super.kernel.overrideAttrs (old: {
       passthru =
