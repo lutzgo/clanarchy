@@ -55,6 +55,10 @@
   # x86 machines load i915/amdgpu early. Its consoleLogLevel 7 (mkDefault)
   # also overrode `quiet`; 4 is what the rest of the fleet runs.
   boot.initrd.kernelModules = ["vc4" "i2c_brcmstb"];
+  # …and it was still text-only: Plymouth uses text displays everywhere when
+  # an active console is serial (nixos-raspberrypi adds console=serial0),
+  # unless told to ignore those. plymouth.debug showed it never probed DRM.
+  boot.kernelParams = ["plymouth.ignore-serial-consoles"];
   boot.consoleLogLevel = 4;
 
   boot.kernelPackages = nixos-raspberrypi.packages.aarch64-linux.linuxPackages_rpi4.extend (_: super: {
@@ -80,7 +84,14 @@
   clanarchy.singlePasswordBoot = {
     enable = true;
     user = "lgo";
+    noRtc = true; # a Pi 4 has no clock battery; see the option
   };
+
+  # Grayscale antialiasing, not the fleet's RGB subpixel: at a fractional
+  # scale on this 11.6" 1080p panel (driver board EDID claims 60 cm, so its
+  # subpixel order is unknown), subpixel AA gives colour fringes and soft
+  # edges. lgo, 2026-12-22: "make the text more crispy"; the scale stays.
+  fonts.fontconfig.subpixel.rgba = lib.mkForce "none";
 
   clanarchy.locale = {
     language = "en_US";
