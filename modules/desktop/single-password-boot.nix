@@ -119,6 +119,25 @@ in {
       '';
     };
 
+    noRtc = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        For a machine without a battery-backed clock (gerald, a Pi 4).
+        systemd-cryptsetup caches the passphrase with a 150 s timeout, and key
+        expiry is WALL-CLOCK time. Such a machine boots at a guessed date;
+        systemd-timesyncd then jumps the clock forward to its saved timestamp
+        (47 days on 2026-12-22), which expires the key between the LUKS unlock
+        and the autologin, so the keyring stays locked and asks for the
+        password.
+
+        On: an early stage-2 unit, ordered before timesyncd, clears the key's
+        expiry, and a timer on the monotonic clock invalidates it 5 minutes
+        later. Stage 2 on purpose: a stage-1 unit is what put jens in
+        emergency mode (#372).
+      '';
+    };
+
     command = lib.mkOption {
       type = lib.types.str;
       default = "${config.programs.umbriel.package}/bin/start-umbriel";
@@ -198,6 +217,39 @@ in {
       control = "optional";
       modulePath = "${pkgs.linux-pam}/lib/security/pam_exec.so";
       args = ["quiet" "${unlockScript}"];
+    };
+
+    # See `noRtc`. KeyringMode=inherit for the same reason as greetd's: a
+    # private keyring does not possess the key stage 1 cached. `|| true`: no
+    # cached key (no prompt, or a key file) is not a failure.
+    systemd.services.clanarchy-luks-key-keep = lib.mkIf cfg.noRtc {
+      description = "Keep the cached LUKS passphrase across the boot clock jump";
+      unitConfig.DefaultDependencies = false;
+      wantedBy = ["sysinit.target"];
+      before = ["sysinit.target" "systemd-timesyncd.service" "time-set.target"];
+      serviceConfig = {
+        Type = "oneshot";
+        KeyringMode = "inherit";
+        ExecStart = pkgs.writeShellScript "clanarchy-luks-key-keep" ''
+          id=$(${pkgs.keyutils}/bin/keyctl search @u user cryptsetup 2>/dev/null) || exit 0
+          ${pkgs.keyutils}/bin/keyctl timeout "$id" 0 || true
+        '';
+      };
+    };
+    systemd.services.clanarchy-luks-key-drop = lib.mkIf cfg.noRtc {
+      description = "Invalidate the cached LUKS passphrase";
+      serviceConfig = {
+        Type = "oneshot";
+        KeyringMode = "inherit";
+        ExecStart = pkgs.writeShellScript "clanarchy-luks-key-drop" ''
+          id=$(${pkgs.keyutils}/bin/keyctl search @u user cryptsetup 2>/dev/null) || exit 0
+          ${pkgs.keyutils}/bin/keyctl invalidate "$id" || true
+        '';
+      };
+    };
+    systemd.timers.clanarchy-luks-key-drop = lib.mkIf cfg.noRtc {
+      wantedBy = ["timers.target"];
+      timerConfig.OnBootSec = "5min";
     };
   };
 }
