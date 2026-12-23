@@ -362,4 +362,14 @@
     users = ["go"];
     libraryRoot = "/srv/games";
   };
+
+  # Gaming Mode taste, on top of the role's flags (HDR, the TV's GPU):
+  #   --mouse-sensitivity 1.5  the pointer was too slow across a 4K TV from
+  #                            the sofa (gamescope multiplies mouse motion).
+  #   --adaptive-sync          VRR "if available". MEASURED 2026-12-23: the
+  #                            LG reports no VRR range on HDMI-A-1 (min 0,
+  #                            max 0), so this does nothing until VRR/
+  #                            FreeSync is switched on in the TV's own
+  #                            settings. Harmless until then.
+  programs.steam.gamescopeSession.args = ["--mouse-sensitivity" "1.5" "--adaptive-sync"];
 }
