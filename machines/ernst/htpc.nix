@@ -268,6 +268,9 @@
     # as `disconnected`, and gamescope answers a card with no connected
     # output by segfaulting.  See modules/roles/htpc.nix.
     display.gpuPciAddress = "0000:03:00.0";
+    # The same card, by Vulkan ID, so gamescope draws on it rather than on
+    # the iGPU's KVM head. Navi 31 (1002:744c); the iGPU is 1002:13c0.
+    display.gpuVkDevice = "1002:744c";
 
     # Hand the card back at the one moment the session is about to need
     # it.  Not while a session merely exists — this machine autologins

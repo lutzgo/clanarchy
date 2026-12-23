@@ -763,6 +763,32 @@ in {
       '';
     };
 
+    display.gpuVkDevice = lib.mkOption {
+      type = lib.types.nullOr (lib.types.strMatching "[0-9a-f]{4}:[0-9a-f]{4}");
+      default = null;
+      example = "1002:744c";
+      description = ''
+        PCI `vendor:device` ID of the TV's GPU, passed to gamescope as
+        `--prefer-vk-device`. Read it with
+        `cat /sys/bus/pci/devices/<gpuPciAddress>/{vendor,device}`.
+
+        THIS IS THE ONLY THING THAT PICKS GAMESCOPE'S SCREEN. gamescope
+        (3.17, `DRMBackend.cpp`) first chooses a Vulkan device and then
+        opens THAT device's KMS node. Without a preference it takes the
+        first device Mesa lists, and Mesa lists the firmware's boot GPU
+        first. On ernst that is the iGPU (`boot_vga=1`), whose HDMI goes to
+        the KVM. MEASURED 2026-12-23: Big Picture rendered at 2560x1440
+        into the KVM, Steam's sound came out of the TV, and the TV showed
+        the black kernel console.
+
+        The udev rule below that denies the couch user every card but the
+        TV's does NOT stop this. gamescope gets its card from logind
+        (libseat `TakeDevice`), which opens it as root for any session on
+        seat0, so file permissions never come into it. That rule only
+        constrains Kodi, which opens cards itself.
+      '';
+    };
+
     display.gpuPciAddress = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -1051,6 +1077,10 @@ in {
 
     # Hand the couch session exactly one GPU: the TV's.
     #
+    # FOR KODI ONLY. gamescope gets its card from logind, not from open(),
+    # so these permissions never reach it; `display.gpuVkDevice` is what
+    # pins gamescope (see that option, 2026-12-23).
+    #
     # Kodi's GBM backend has no device selection. It opens DRM cards in
     # enumeration order and keeps the first with a *connected* connector —
     # `KODI_GBM_DEVICE` does not exist in Kodi 21 (set it and the binary never
@@ -1277,7 +1307,9 @@ in {
     #   gamescope --steam ${args} -- steam ${steamArgs}
     # so this lands before the `--`, i.e. as a gamescope flag rather than a
     # Steam one. See programs/steam.nix in nixpkgs.
-    programs.steam.gamescopeSession.args = lib.mkIf cfg.display.hdr.enable ["--hdr-enabled"];
+    programs.steam.gamescopeSession.args =
+      lib.optional cfg.display.hdr.enable "--hdr-enabled"
+      ++ lib.optionals (cfg.display.gpuVkDevice != null) ["--prefer-vk-device" cfg.display.gpuVkDevice];
 
     # Steam and Proton are unfree, and on ernst nothing else allows that:
     # clan.nix's pkgsForSystem sets `allowUnfree` but never reaches a
