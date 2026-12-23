@@ -1,0 +1,108 @@
+--- a/src/paperless_ai/taxonomy.py	2026-12-23 18:59:21.303658152 +0100
++++ b/src/paperless_ai/taxonomy.py	2026-12-23 19:02:57.876243985 +0100
+@@ -1,4 +1,5 @@
+ import json
++import os
+ from collections import defaultdict
+ from typing import TYPE_CHECKING
+ from typing import Final
+@@ -21,7 +22,15 @@
+     from llama_index.core.schema import NodeWithScore
+ 
+ 
+-MAX_TAG_CANDIDATES: Final = 10
++MAX_TAG_CANDIDATES: Final = 200
++MAX_DOCUMENT_TYPE_CANDIDATES: Final = 100
++
++# clanarchy: tags the model must never see or set — access-control tags, not
++# topics.  Comma-separated names, case-insensitive; read by
++# documents/workflows/ai.py too.
++def ai_excluded_tag_names() -> set[str]:
++    raw = os.environ.get("PAPERLESS_AI_EXCLUDED_TAGS", "")
++    return {n.strip().casefold() for n in raw.split(",") if n.strip()}
+ MAX_SINGLE_VALUE_CANDIDATES: Final = 5
+ 
+ 
+@@ -124,8 +133,8 @@
+     and capped. ``similar_documents`` may come from either the vector-RAG
+     adapter or the full-text fallback adapter - both produce this same shape.
+     """
+-    if not similar_documents:
+-        return empty_taxonomy_candidates()
++    # clanarchy: no early return.  Tags and document types are offered in
++    # full below, so an empty neighbourhood still yields candidates.
+ 
+     # Both adapters guarantee at most one SimilarDocument per document_id, so
+     # this never silently drops a duplicate's weight.
+@@ -145,6 +154,7 @@
+         Prefetch("tags", queryset=Tag.objects.filter(is_inbox_tag=False)),
+     )
+ 
++    excluded = ai_excluded_tag_names()
+     tag_weights: dict[int, float] = defaultdict(float)
+     document_type_weights: dict[int, float] = defaultdict(float)
+     correspondent_weights: dict[int, float] = defaultdict(float)
+@@ -153,6 +163,8 @@
+     for neighbour in neighbours:
+         weight = document_weights[neighbour.pk]
+         for tag in neighbour.tags.all():
++            if tag.name.casefold() in excluded:
++                continue
+             tag_weights[tag.pk] += weight
+         if neighbour.document_type_id:
+             document_type_weights[neighbour.document_type_id] += weight
+@@ -161,6 +173,17 @@
+         if neighbour.storage_path_id:
+             storage_path_weights[neighbour.storage_path_id] += weight
+ 
++    # clanarchy: offer the WHOLE tag and document-type vocabulary, weight 0
++    # so neighbours' choices still rank first.  Upstream offers only what
++    # similar documents carry (at most 10 tags), so with untagged neighbours
++    # the model never saw the list, invented names, and a workflow that may
++    # not create tags matched nothing.  Both lists are short and curated.
++    for tag_id, tag_name in Tag.objects.filter(is_inbox_tag=False).values_list("pk", "name"):
++        if tag_name.casefold() not in excluded:
++            tag_weights.setdefault(tag_id, 0.0)
++    for type_id in DocumentType.objects.values_list("pk", flat=True):
++        document_type_weights.setdefault(type_id, 0.0)
++
+     return TaxonomyCandidates(
+         tags=_visible_ranked_candidates(
+             tag_weights,
+@@ -174,7 +197,7 @@
+             DocumentType,
+             "view_documenttype",
+             user,
+-            MAX_SINGLE_VALUE_CANDIDATES,
++            MAX_DOCUMENT_TYPE_CANDIDATES,
+         ),
+         correspondents=_visible_ranked_candidates(
+             correspondent_weights,
+--- a/src/documents/workflows/ai.py	2026-12-23 19:02:57.859902217 +0100
++++ b/src/documents/workflows/ai.py	2026-12-23 19:02:57.884873289 +0100
+@@ -24,6 +24,7 @@
+ from paperless_ai.matching import resolve_document_type_ids
+ from paperless_ai.matching import resolve_storage_path_ids
+ from paperless_ai.matching import resolve_tag_ids
++from paperless_ai.taxonomy import ai_excluded_tag_names
+ 
+ logger = logging.getLogger("paperless.workflows.ai")
+ 
+@@ -95,11 +96,16 @@
+     """
+     Matched tags, plus newly created ones if create_missing is set.
+     """
+-    tags = list(matched)
++    # clanarchy: an excluded (access-control) tag is never set, whether it
++    # came back as a candidate id, a fuzzy name match, or a new name.
++    excluded = ai_excluded_tag_names()
++    tags = [t for t in matched if t.name.casefold() not in excluded]
+     if not create_missing:
+         return tags
+ 
+     for name in extract_unmatched_names(names, matched):
++        if name.strip().casefold() in excluded:
++            continue
+         tag, created = Tag.objects.get_or_create(
+             name=name[:128],
+             owner=owner,

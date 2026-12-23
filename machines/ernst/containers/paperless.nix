@@ -67,10 +67,19 @@
 #   |             | so a correspondent set by the model moves the file.  Storage
 #   |             | paths are left out: the action cannot create them.
 #
-# Tags are only ever ADDED by the action, never removed, and `create_missing`
-# lets it invent new ones.  So the tag list needs pruning now and then; the
-# junk from the folder import (timestamps, months, `citizengo`) was deleted by
-# hand on 2026-12-23 before the first full run.
+# THE CONSUMPTION DIRECTORY MUST STAY EMPTY.  With SUBDIRS_AS_TAGS every
+# consume attempt creates the folder names as tags BEFORE it fails, and the
+# consumer retries what is left on every start.  On 2026-12-23 four broken
+# citizengo-import files (an empty PDF, an encrypted .eml) had been sitting in
+# inbox/citizengo/… and recreated `citizengo`, `Dokumente`, `2024`, `03` each
+# time the container restarted.
+#
+# Tags are only ever ADDED by the action, never removed, and only from the
+# EXISTING list (see the two actions in the provisioning script): a new tag
+# is created by hand and the model starts using it.  The junk from the folder
+# import (116 tags: timestamps, months, years, `citizengo`) was deleted by
+# hand on 2026-12-23 before the first full run; a CSV and a pg_dump of the
+# state before are in /srv/state/migrate/paperless-pre-ai-sort-2026-12-23.
 #
 # ── WHAT IS DELIBERATELY NOT HERE ─────────────────────────────────────────────
 #
@@ -648,9 +657,26 @@
     # The Manual trigger is the re-run handle: select documents in the UI (or
     # bulk_edit `run_workflow`) to sort them again.
     #
+    # THREE ACTIONS, ONE MODEL CALL EACH, because `create_missing` is one flag
+    # for every field.  Measured on the trial run (2026-12-23, 5 documents):
+    # with it on, the model invented 3–5 new tags per document (AWO,
+    # Essensgeld, Kita, Psychiatrie, "Behörden & Ämter" next to the existing
+    # "Behörden & Amt"), which across 470 documents is a tag list nobody can
+    # use.  So:
+    #   1. title, correspondent, date — may CREATE a correspondent, which is
+    #      right: a new sender is a new correspondent.
+    #   2. document type — may NOT create.  The first full run made 67 types
+    #      for 470 documents; they were merged by hand to a short list, and a
+    #      new type is created by hand.
+    #   3. tags — may NOT create; a suggestion only lands when it matches an
+    #      existing tag (difflib ratio >= 0.8, paperless_ai/matching.py).  The
+    #      vocabulary is grown by hand, by creating the tag.
+    # Each action is its own Celery task.  They do not clobber each other:
+    # the first saves with update_fields, the second only adds to the m2m.
+    #
     # Declared whole on every run, Nextcloud's aiServices rule: an edit in the
     # workflow editor is put back on the next deploy.
-    ai_wf, ai_action, ai_created = ensure_workflow(
+    ai_wf, _, ai_created = ensure_workflow(
         "Sort with the local model",
         10,
         [
@@ -659,11 +685,55 @@
         ],
         WorkflowAction.WorkflowActionType.APPLY_AI_SUGGESTIONS,
     )
+    # ── THE TAXONOMY IS UNOWNED, OR THE MODEL CANNOT SEE IT ──────────────
+    #
+    # The action runs as the DOCUMENT's owner, and 430 of 470 documents have
+    # none, so it matches only against unowned tags, correspondents and types
+    # (paperless_ai/matching.py: permitted_object_ids with user None).  On
+    # 2026-12-23 51 of 61 tags were owned by lgo (created in the UI), and the
+    # trial created an unowned second "Gesundheit" beside lgo's.  The archive
+    # is household property (the `household` group above), so the labels are
+    # too.  Re-asserted every deploy; a tag created in the UI between deploys
+    # is invisible to the model until the next one.
+    from documents.models import Correspondent, DocumentType, StoragePath, Tag
+    for model in (Tag, Correspondent, DocumentType, StoragePath):
+        n = model.objects.exclude(owner=None).update(owner=None)
+        print(f"{model.__name__}: {n} made unowned")
+
+    # And the old scikit-learn auto-matching is OFF: it tagged recipes
+    # "Käufe & Produkte" and flight tickets "Anleitung", runs before the
+    # workflow, and the model only ever ADDS tags, so its guesses stayed.
+    # A tag created in the UI defaults to Auto; this puts it back to None.
+    for model in (Tag, Correspondent, DocumentType):
+        n = model.objects.exclude(matching_algorithm=model.MATCH_NONE).update(
+            matching_algorithm=model.MATCH_NONE
+        )
+        print(f"{model.__name__}: auto-matching turned off on {n}")
+
     F = WorkflowAction.AISuggestionField
-    ai_action.ai_suggestion_fields = [F.TITLE, F.TAGS, F.CORRESPONDENT, F.DOCUMENT_TYPE, F.CREATED]
-    ai_action.ai_overwrite_existing = True
-    ai_action.ai_create_missing = True
-    ai_action.save()
+    ai_specs = [
+        ([F.TITLE, F.CORRESPONDENT, F.CREATED], True),
+        ([F.DOCUMENT_TYPE], False),
+        ([F.TAGS], False),
+    ]
+    ai_actions = list(
+        ai_wf.actions.filter(
+            type=WorkflowAction.WorkflowActionType.APPLY_AI_SUGGESTIONS,
+        ).order_by("order", "id")
+    )
+    while len(ai_actions) < len(ai_specs):
+        ai_actions.append(
+            WorkflowAction.objects.create(
+                type=WorkflowAction.WorkflowActionType.APPLY_AI_SUGGESTIONS,
+            )
+        )
+    for i, (act, (fields, create)) in enumerate(zip(ai_actions, ai_specs)):
+        act.order = i
+        act.ai_suggestion_fields = fields
+        act.ai_overwrite_existing = True
+        act.ai_create_missing = create
+        act.save()
+    ai_wf.actions.set(ai_actions[: len(ai_specs)])
     print(f"workflow 'Sort with the local model': {'created' if ai_created else 'updated'}")
   '';
 in {
@@ -1109,6 +1179,40 @@ in {
       services.paperless = {
         enable = true;
 
+        # ── ONE LINE OF UPSTREAM'S PROMPT, PATCHED ───────────────────────────
+        #
+        # classification.j2 asks for the party the document is "from, or was
+        # sent to".  In a household archive that is nearly always the family:
+        # after the first full run (2026-12-23) "Lutz Go" was the correspondent
+        # of 79 documents, mostly invoices and letters ADDRESSED to him, and
+        # generic stand-ins (Arztpraxis 27, Schule, Applicant) filled the rest.
+        # The templates are package data (jinja2 PackageLoader), so the fix is
+        # a patch.  `--replace-fail` breaks the build when upstream rewords the
+        # line, which is when this needs looking at again.
+        #
+        # doInstallCheck off: the check is the whole paperless test suite, and
+        # the change is one line of prompt text.  The frontend is a passthru
+        # derivation and is not rebuilt.
+        #
+        # And paperless-ai-full-vocabulary.patch: upstream shows the model only
+        # the tags and types that up to 10 SIMILAR documents carry.  With the
+        # archive's old tags stripped (2026-12-23) half the documents came back
+        # untagged — the model never saw the list, invented names, and the tag
+        # action may not create.  The patch offers the whole (short, curated)
+        # tag and type lists, neighbours' choices still ranked first.
+        package = pkgs.paperless-ngx.overrideAttrs (old: {
+          patches = (old.patches or []) ++ [./paperless-ai-full-vocabulary.patch];
+          postPatch =
+            (old.postPatch or "")
+            + ''
+              substituteInPlace src/paperless_ai/prompts/classification.j2 \
+                --replace-fail \
+                  '- correspondents: the person, institution or company the document is from, or was sent to' \
+                  '- correspondents: the institution, company or person that SENT or ISSUED the document (letterhead, sender, issuer). Never the household member it is addressed to: the Go family receives almost everything in this archive, so name a family member only for something they wrote themselves, such as their own e-mail or CV. Leave it empty rather than use a generic word such as Arztpraxis, Schule or Applicant.'
+            '';
+          doInstallCheck = false;
+        });
+
         # ── `::` AND NOT `0.0.0.0`, AND THE DIFFERENCE IS A REAL BUG ────────
         #
         # This becomes GRANIAN_HOST.  Traefik arrives over IPv4 on eth0 and
@@ -1344,6 +1448,15 @@ in {
           # A cold swap is ~15 s, and each document is two calls (classify,
           # then localize).  Karakeep's 300 s, for the same reason.
           PAPERLESS_AI_LLM_REQUEST_TIMEOUT = 300;
+          # ── NEVER LET THE MODEL SET AN ACCESS TAG ──────────────────────────
+          # `Familie` is not a topic: it is what mneme-go (the family agent —
+          # voice in the house, the TV account, room "Go") may read.  On
+          # 2026-12-23 the tag pass put it on 43 documents, income declarations
+          # and a marriage certificate among them.  paperless-ai-full-vocabulary
+          # .patch drops every tag named here from the candidates AND from the
+          # result, fuzzy matches included.  Keep in step with clan.nix
+          # `principals.go.documents.tag`.
+          PAPERLESS_AI_EXCLUDED_TAGS = "Familie";
         };
       };
 
