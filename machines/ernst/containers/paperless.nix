@@ -43,6 +43,35 @@
 # Unlike `cloud`, it DOES get a `wanLoginPaths` entry, and the distinction is
 # the point rather than an inconsistency — see that block in traefik.nix.
 #
+# ── THE ARCHIVE SORTS ITSELF ──────────────────────────────────────────────────
+#
+# lgo, 2026-12-23: "I uploaded a document without setting anything, and this
+# should trigger tagging, renaming, ordering."  Paperless 3.x ships exactly that
+# as a workflow action, "Apply AI suggestions", which WRITES title, tags,
+# correspondent, document type and created date instead of only offering them
+# in the UI.  The workflow "Sort with the local model" below fires on
+# Document Added and has a Manual trigger too, so the whole archive is re-run
+# with one bulk "Run workflow" (Documents → select all → Run workflow).
+#
+#   | model       | `qwen3.6-35b-a3b-64k` on llama-swap, the one Hermes, mneme,
+#   |             | Karakeep and Nextcloud already name.  The GPU group is
+#   |             | exclusive and the card is shared with the TV, so any other
+#   |             | text model would evict theirs on every scan.
+#   | the leg     | doc0's HOST end, `exposeOn` entry `paperless` in clan.nix —
+#   |             | Nextcloud's dav0 shape: the leg mneme uses to read paperless
+#   |             | carries paperless's requests to the model the other way.
+#   | embeddings  | NONE.  Without a backend the classifier picks its candidate
+#   |             | tags from Tantivy "More Like This" neighbours, which is
+#   |             | enough for 470 documents and needs no new model download.
+#   | ordering    | PAPERLESS_FILENAME_FORMAT below, year/correspondent/title,
+#   |             | so a correspondent set by the model moves the file.  Storage
+#   |             | paths are left out: the action cannot create them.
+#
+# Tags are only ever ADDED by the action, never removed, and `create_missing`
+# lets it invent new ones.  So the tag list needs pruning now and then; the
+# junk from the folder import (timestamps, months, `citizengo`) was deleted by
+# hand on 2026-12-23 before the first full run.
+#
 # ── WHAT IS DELIBERATELY NOT HERE ─────────────────────────────────────────────
 #
 # * A PROMETHEUS SCRAPE TARGET.  Paperless exposes no OpenMetrics endpoint, so
@@ -52,16 +81,6 @@
 #   made.  What it gets instead is `ContainerSystemdUnitFailed` for free: the
 #   `clanarchy-container-units` collector walks `machinectl list` on a
 #   one-minute timer, so any failed unit in here becomes a host-side metric.
-#
-# * PAPERLESS'S OWN AI.  The LLM title/tag suggestions and the in-app document
-#   chat merged against upstream's v3.0.0 milestone; ernst's stable pin carries
-#   2.20.15.  Taking them would mean a cross-channel module AND package import
-#   onto a stable machine, plus an embedding model llama-swap does not have and
-#   that M20 refused on the grounds that the only offer was an unpinned runtime
-#   HuggingFace download.  Recorded as a decision in docs/history.md, deferred
-#   until 26.11 ships 3.x in-tree.  What 2.20.15 DOES have and what this relies
-#   on instead is the scikit-learn classifier, which learns tags, correspondents
-#   and document types from the household's own corrections.
 #
 # * A HOMEPAGE WIDGET.  A plain link tile ships instead.  The widget needs an
 #   API token, and adding a prompt to the `homepage-tokens` generator does not
@@ -553,7 +572,7 @@
     # agent answers confidently about part of the archive and claims ignorance
     # about the rest, with nothing to tell the household which is which.
     #
-    # There is no `PAPERLESS_DEFAULT_PERMISSIONS_*` at 2.20.15 — checked in
+    # There was no `PAPERLESS_DEFAULT_PERMISSIONS_*` at 2.20.15 — checked in
     # settings.py; it does not exist.  What paperless offers instead is a
     # WORKFLOW, which is a database object, so it is provisioned here for the
     # same reason the group is.
@@ -573,23 +592,38 @@
     agents.permissions.clear()
     user.groups.set([agents])
 
-    trigger, _ = WorkflowTrigger.objects.get_or_create(
-        type=WorkflowTrigger.WorkflowTriggerType.DOCUMENT_ADDED,
-    )
-    action, _ = WorkflowAction.objects.get_or_create(
-        type=WorkflowAction.WorkflowActionType.ASSIGNMENT,
+    # Triggers and actions are looked up THROUGH their workflow, never by type
+    # alone: the AI workflow below has its own Document Added trigger, and a
+    # bare get_or_create(type=DOCUMENT_ADDED) would then hit two rows and raise.
+    def ensure_workflow(name, order, trigger_types, action_type):
+        workflow, created = Workflow.objects.get_or_create(
+            name=name,
+            defaults={"order": order, "enabled": True},
+        )
+        workflow.order = order
+        workflow.enabled = True
+        workflow.save()
+        triggers = []
+        for t in trigger_types:
+            trig = workflow.triggers.filter(type=t).first()
+            if trig is None:
+                trig = WorkflowTrigger.objects.create(type=t)
+            triggers.append(trig)
+        workflow.triggers.set(triggers)
+        act = workflow.actions.filter(type=action_type).first()
+        if act is None:
+            act = WorkflowAction.objects.create(type=action_type)
+        workflow.actions.set([act])
+        return workflow, act, created
+
+    workflow, action, wf_created = ensure_workflow(
+        "Share with the household",
+        0,
+        [WorkflowTrigger.WorkflowTriggerType.DOCUMENT_ADDED],
+        WorkflowAction.WorkflowActionType.ASSIGNMENT,
     )
     action.assign_view_groups.set([group, agents])
     action.save()
-
-    workflow, wf_created = Workflow.objects.get_or_create(
-        name="Share with the household",
-        defaults={"order": 0, "enabled": True},
-    )
-    workflow.enabled = True
-    workflow.save()
-    workflow.triggers.set([trigger])
-    workflow.actions.set([action])
     print(
         f"workflow: {'created' if wf_created else 'updated'}, "
         f"view for {sorted(g.name for g in action.assign_view_groups.all())}"
@@ -606,6 +640,31 @@
             assign_perm("view_document", grp, doc)
         backfilled += 1
     print(f"backfill: view granted on {backfilled} existing document(s)")
+
+    # ── SORT WITH THE LOCAL MODEL (see "THE ARCHIVE SORTS ITSELF" above) ──
+    #
+    # overwrite: a new document's title is its filename (`scan_2026_…`) and its
+    # date the upload day, so without it the action would leave both alone.
+    # The Manual trigger is the re-run handle: select documents in the UI (or
+    # bulk_edit `run_workflow`) to sort them again.
+    #
+    # Declared whole on every run, Nextcloud's aiServices rule: an edit in the
+    # workflow editor is put back on the next deploy.
+    ai_wf, ai_action, ai_created = ensure_workflow(
+        "Sort with the local model",
+        10,
+        [
+            WorkflowTrigger.WorkflowTriggerType.DOCUMENT_ADDED,
+            WorkflowTrigger.WorkflowTriggerType.MANUAL,
+        ],
+        WorkflowAction.WorkflowActionType.APPLY_AI_SUGGESTIONS,
+    )
+    F = WorkflowAction.AISuggestionField
+    ai_action.ai_suggestion_fields = [F.TITLE, F.TAGS, F.CORRESPONDENT, F.DOCUMENT_TYPE, F.CREATED]
+    ai_action.ai_overwrite_existing = True
+    ai_action.ai_create_missing = True
+    ai_action.save()
+    print(f"workflow 'Sort with the local model': {'created' if ai_created else 'updated'}")
   '';
 in {
   ##############################################################################
@@ -1268,6 +1327,23 @@ in {
           # `INFERENCE_NUM_WORKERS = 1` reasoning in CPU form: a 40-page scan
           # should not pin the box.
           PAPERLESS_TASK_WORKERS = 2;
+
+          # ── The local model (see "THE ARCHIVE SORTS ITSELF" in the header) ──
+          # doc0's host end; the `paperless` exposeOn entry in clan.nix opens it
+          # to this container's leg address and nothing else, so no key.
+          PAPERLESS_AI_ENABLED = true;
+          PAPERLESS_AI_LLM_BACKEND = "openai-like";
+          PAPERLESS_AI_LLM_ENDPOINT = "http://[${docHost}]:11434/v1";
+          PAPERLESS_AI_LLM_MODEL = "qwen3.6-35b-a3b-64k";
+          PAPERLESS_AI_LLM_API_KEY = "sk-no-key-required";
+          # German titles and tags whatever the uploader's UI language.
+          PAPERLESS_AI_LLM_OUTPUT_LANGUAGE = "de-de";
+          # The model has 64K shared by four slots; the prompt is the first
+          # 4000 characters plus the candidate list, well inside 16K.
+          PAPERLESS_AI_LLM_CONTEXT_SIZE = 16384;
+          # A cold swap is ~15 s, and each document is two calls (classify,
+          # then localize).  Karakeep's 300 s, for the same reason.
+          PAPERLESS_AI_LLM_REQUEST_TIMEOUT = 300;
         };
       };
 
