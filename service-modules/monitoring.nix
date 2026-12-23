@@ -250,6 +250,35 @@ in {
           '';
         };
 
+        fritzSatip = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = ''
+            Probe the FRITZ!Box's SAT>IP description from inside the
+            `tvheadend` container's network namespace, every minute, via
+            node_exporter's textfile collector. Backs the
+            `FritzSatipUnreachable` alert.
+
+            WHY, measured on ernst 2026-12-23: on 2026-12-19 at 02:08 the
+            onboard I226-V that carries `fritzlan0` logged `PCIe link lost,
+            device now detached`. The interface still read UP/LOWER_UP and
+            the bridge port still read forwarding, so nothing looked wrong
+            at the link level. Tvheadend logged `No route to host` for four
+            days, and Kodi only ever said "No free adapter available". It
+            was found when somebody tried to watch TV.
+
+            The probe fetches the same URL Tvheadend uses (`--satip_xml`),
+            over the same path, so it fails for every cause at once: a
+            detached NIC, a pulled cable, the cable in the IPv4-silent guest
+            port, the FRITZ!Box powered off. It does this by entering the
+            container's netns with the HOST's curl (`nsenter --net`), not with
+            `nixos-container run`. That way it needs no tool inside the
+            container and opens no login session there every minute.
+
+            ernst only: the FRITZ segment exists only there.
+          '';
+        };
+
         podmanHealth = lib.mkOption {
           type = lib.types.bool;
           default = false;
@@ -382,6 +411,58 @@ in {
             "b.barracudacentral.org"
             "bl.spamcop.net"
           ];
+        };
+
+        # The FRITZ!Box SAT>IP leg (machines/ernst/containers/tvheadend.nix). The container holds
+        # the only address on that segment; the host has none on br-fritz by design.
+        fritzSatip = {
+          container = "tvheadend";
+          url = "http://192.168.178.1:49000/satipdesc.xml";
+        };
+
+        # FRITZ!Box SAT>IP reachability, from inside the tvheadend container's netns with the host's
+        # curl. `up` is emitted on every run, 0 included, and also 0 when the container is not running:
+        # TV is dead either way. `tuners` is the frontend count the box advertises (X_SATIPCAP).
+        fritzSatipCollector = pkgs.writeShellApplication {
+          name = "clanarchy-fritz-satip-collector";
+          runtimeInputs = [pkgs.systemd pkgs.util-linux pkgs.curl pkgs.gnugrep pkgs.gnused pkgs.coreutils];
+          text = ''
+            out=${textfileDir}/fritz-satip.prom
+            tmp=$(mktemp "$out.XXXXXX")
+            trap 'rm -f "$tmp"' EXIT
+
+            up=0
+            tuners=""
+            if leader=$(machinectl show ${fritzSatip.container} -p Leader --value 2>/dev/null) \
+               && [ -n "$leader" ] && [ "$leader" != 0 ]; then
+              # 5 s: a healthy box answers in milliseconds; a dead link fails in ~3 s.
+              if xml=$(nsenter --net="/proc/$leader/ns/net" \
+                         curl -fsS --max-time 5 ${fritzSatip.url} 2>/dev/null); then
+                up=1
+                # e.g. `<satip:X_SATIPCAP xmlns:satip="…">DVBC-4</satip:X_SATIPCAP>`, possibly
+                # comma-separated ("DVBC-4,DVBT-2"). Sum the counts.
+                tuners=$(grep -o 'X_SATIPCAP[^>]*>[^<]*' <<<"$xml" \
+                           | sed 's/.*>//' | tr ',' '\n' \
+                           | sed -n 's/.*-\([0-9][0-9]*\)$/\1/p' \
+                           | paste -sd+ || true)
+              fi
+            fi
+
+            {
+              echo "# HELP clanarchy_fritz_satip_up 1 if the FRITZ!Box SAT>IP description answered from the tvheadend container's network namespace."
+              echo "# TYPE clanarchy_fritz_satip_up gauge"
+              echo "clanarchy_fritz_satip_up $up"
+              if [ -n "$tuners" ]; then
+                echo "# HELP clanarchy_fritz_satip_tuners Tuner frontends the FRITZ!Box advertises in X_SATIPCAP."
+                echo "# TYPE clanarchy_fritz_satip_tuners gauge"
+                echo "clanarchy_fritz_satip_tuners $((tuners))"
+              fi
+            } > "$tmp"
+
+            chmod 0644 "$tmp"
+            mv -f "$tmp" "$out"
+            trap - EXIT
+          '';
         };
 
         # Failed units inside the nspawn containers, via `systemctl -M` (no exporter per container).
@@ -723,7 +804,8 @@ in {
               || settings.exporters.ipv6Guard
               || settings.exporters.mailReputation
               || settings.exporters.podmanHealth
-              || settings.exporters.hba)
+              || settings.exporters.hba
+              || settings.exporters.fritzSatip)
             "--collector.textfile.directory=${textfileDir}";
         };
 
@@ -736,7 +818,8 @@ in {
             || settings.exporters.ipv6Guard
             || settings.exporters.mailReputation
             || settings.exporters.podmanHealth
-            || settings.exporters.hba)
+            || settings.exporters.hba
+            || settings.exporters.fritzSatip)
           "d ${textfileDir} 0755 root root -";
 
         systemd.services.clanarchy-container-units = lib.mkIf settings.exporters.containers {
@@ -841,6 +924,30 @@ in {
           wantedBy = ["timers.target"];
           timerConfig = {
             OnBootSec = "1m";
+            OnUnitActiveSec = "1m";
+          };
+        };
+
+        systemd.services.clanarchy-fritz-satip = lib.mkIf settings.exporters.fritzSatip {
+          description = "Probe the FRITZ!Box SAT>IP link from the tvheadend container for node_exporter";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.getExe fritzSatipCollector;
+            # Not PrivateNetwork: it joins the container's netns via /proc/<leader>/ns/net, which
+            # needs the host's /proc and CAP_SYS_ADMIN (it runs as root).
+            PrivateDevices = true;
+            ProtectHome = true;
+            ProtectSystem = "strict";
+            ReadWritePaths = [textfileDir];
+            NoNewPrivileges = true;
+          };
+        };
+
+        systemd.timers.clanarchy-fritz-satip = lib.mkIf settings.exporters.fritzSatip {
+          description = "Probe the FRITZ!Box SAT>IP link every minute";
+          wantedBy = ["timers.target"];
+          timerConfig = {
+            OnBootSec = "3m";
             OnUnitActiveSec = "1m";
           };
         };
@@ -2462,6 +2569,24 @@ in {
                                 annotations = {
                                   summary = "{{ $labels.exe }} has dumped core {{ $value }} times in an hour on {{ $labels.instance }}";
                                   description = "{{ $labels.exe }} is crash-looping with {{ $labels.signal }}. Inspect with: coredumpctl list {{ $labels.exe }}";
+                                };
+                              }
+
+                              # FRITZ!Box SAT>IP leg dead: Live TV is down. The link can read UP while the NIC is
+                              # detached (2026-12-19), so this probes the path, not the link. `absent()` covers a dead
+                              # collector; scoped to the machine that runs it. 15m rides out a FRITZ!Box reboot.
+                              {
+                                alert = "FritzSatipUnreachable";
+                                expr = ''
+                                  (clanarchy_fritz_satip_up == 0)
+                                  or
+                                  (absent(clanarchy_fritz_satip_up{instance="ernst"}) == 1)
+                                '';
+                                "for" = "15m";
+                                labels.severity = "critical";
+                                annotations = {
+                                  summary = "Tvheadend cannot reach the FRITZ!Box tuners — Live TV is down";
+                                  description = "The SAT>IP description at 192.168.178.1:49000 has not answered from the tvheadend container for 15 minutes (or the probe stopped reporting). Kodi shows this as \"No free adapter available\". First check `journalctl -k -g fritzlan0`: if it says `PCIe link lost, device now detached`, the onboard I226-V fell off the bus, and as root on ernst `echo 1 > /sys/bus/pci/devices/0000:0b:00.0/remove; echo 1 > /sys/bus/pci/rescan` brings it back without a reboot, then `systemctl -M tvheadend restart tvheadend`. Otherwise check the cable is in a normal FRITZ LAN port (not the guest port) and that the box is powered. Probe log: journalctl -u clanarchy-fritz-satip.";
                                 };
                               }
 

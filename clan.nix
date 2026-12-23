@@ -1561,6 +1561,11 @@
           # so only storcli can read it. storcli is allowed as unfree in
           # modules/roles/htpc.nix, which holds ernst's only unfree predicate.
           exporters.hba = true;
+          # The FRITZ!Box SAT>IP leg Tvheadend tunes through. On 2026-12-19 the
+          # onboard I226-V behind fritzlan0 detached from PCIe while the link
+          # still read UP, and Live TV was dead for four days before anybody
+          # noticed. See the option for why it probes the path, not the link.
+          exporters.fritzSatip = true;
           # Crash loops.  ernst is where processes crash unattended: the couch
           # session relaunches Kodi on its own, and the containers restart
           # their services, so a process can die repeatedly without any unit
