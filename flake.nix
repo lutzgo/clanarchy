@@ -489,6 +489,8 @@
             ./machines/ernst/hardware-configuration.nix
             ./machines/ernst/networking.nix
             ./machines/ernst/htpc.nix
+            # seat1: a login console on the KVM (iGPU head + KVM keyboard/mice).
+            ./machines/ernst/kvm-console.nix
             # Stylix for the TV greeter. Here because the module comes from `inputs`, which cannot be
             # used in an `imports` list inside a machine file.
             inputs.stylix.nixosModules.stylix
