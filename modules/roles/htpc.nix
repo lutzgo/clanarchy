@@ -697,16 +697,27 @@
   # Steam's Big Picture "Switch to Desktop" button shells out to
   # `steamos-session-select`.  Provide it under that name so the in-UI
   # button works instead of only our own launcher.
+  #
+  # It REQUESTS the switch rather than running the switcher, like every
+  # other in-session front end (see requestFile). Until 2026-12-23 it ran
+  # `clanarchy-session-select` itself: as the couch user, from inside
+  # Steam's process tree, so the switcher's own pkill of gamescope took
+  # down Steam, the runtime's launcher service and with it this script,
+  # before it reached `systemctl restart display-manager`.
+  #
+  # Steam's client runs in the Steam Runtime container since the 2026-12
+  # client update, and reaches this as
+  #   steam-runtime-launch-client --alongside-steam -- steamos-session-select <word>
+  # The launcher service runs outside the container with the FHS env's PATH,
+  # which includes /run/current-system/sw/bin. Verified on ernst 2026-12-23.
   steamosShim = pkgs.writeShellApplication {
     name = "steamos-session-select";
-    runtimeInputs = [sessionSelect];
     text = ''
-      # Steam passes "plasma" / "plasma-wayland" / "desktop" here; anything
-      # we don't recognise falls through to the usage error. "Switch to
-      # Desktop" lands in Plasma Bigscreen, as on a Steam Deck under Jovian
-      # (birte).
-      mode="''${1:-desktop}"
-      exec clanarchy-session-select "$mode"
+      # Steam passes "plasma" / "plasma-wayland" / "desktop" here; the
+      # switcher (run by the root listener) maps them, and rejects words it
+      # does not know. "Switch to Desktop" lands in Plasma Bigscreen, as on a
+      # Steam Deck under Jovian (birte).
+      exec ${lib.getExe sessionRequest} "''${1:-desktop}"
     '';
   };
 
@@ -717,7 +728,8 @@
     desktopName = "Return to Gaming Mode";
     comment = "Restart into the Steam Big Picture session";
     icon = "steam";
-    exec = "${sessionSelect}/bin/clanarchy-session-select gamescope";
+    # A request, not the switcher: see steamosShim above.
+    exec = "${lib.getExe sessionRequest} gamescope";
     categories = ["Game"];
   };
 
@@ -732,7 +744,8 @@
     desktopName = "Return to Media Mode";
     comment = "Restart into the ${kodi.name} session";
     icon = "kodi";
-    exec = "${sessionSelect}/bin/clanarchy-session-select kodi";
+    # A request, not the switcher: see steamosShim above.
+    exec = "${lib.getExe sessionRequest} kodi";
     categories = ["AudioVideo"];
   };
 in {
@@ -1299,20 +1312,36 @@ in {
       # Steam keeps non-Steam shortcuts in a binary blob under a directory
       # named after the account's steamid — unknowable at build time — so this
       # is a runtime merge; modules/gaming-shortcuts.nix has the detail.
-      shortcuts = lib.optional kodi.enable {
-        name = "Media Mode";
-        exe = "/run/current-system/sw/bin/clanarchy-session-request";
-        arguments = "kodi";
-        tags = ["Media"];
-        icon =
-          if kodi.steamArtwork == null
-          then null
-          else kodi.steamArtwork.icon;
-        coverArt =
-          if kodi.steamArtwork == null
-          then null
-          else kodi.steamArtwork.cover;
-      };
+      #
+      # "Desktop Mode" is the same kind of entry for Plasma Bigscreen. Steam's
+      # own Power → "Switch to Desktop" is Steam's code path, and it changes
+      # with Steam: on 2026-12-23, after that morning's client update, it did
+      # nothing at all on ernst — no log line, no helper run, the TV stuck in
+      # Big Picture. A library entry runs our command whatever Steam does.
+      shortcuts =
+        lib.optional kodi.enable {
+          name = "Media Mode";
+          exe = "/run/current-system/sw/bin/clanarchy-session-request";
+          arguments = "kodi";
+          tags = ["Media"];
+          icon =
+            if kodi.steamArtwork == null
+            then null
+            else kodi.steamArtwork.icon;
+          coverArt =
+            if kodi.steamArtwork == null
+            then null
+            else kodi.steamArtwork.cover;
+        }
+        ++ [
+          {
+            name = "Desktop Mode";
+            exe = "/run/current-system/sw/bin/clanarchy-session-request";
+            arguments = "desktop";
+            tags = ["Media"];
+            icon = kodiSwitchers."Desktop".thumb;
+          }
+        ];
     };
 
     # The session switches in Kodi's Favourites (see kodiSwitchers).
@@ -1765,6 +1794,10 @@ in {
           cfg.gpu.preempt.units;
       };
     };
+
+    # Plasma's own "Kodi" entry would start a second, windowed client — see
+    # menuEntry.enable in modules/desktop/kodi.nix.
+    clanarchy.desktop.kodi.menuEntry.enable = false;
 
     # Host-side listener for session-change requests — from Kodi's favourites
     # and Steam's "Media Mode" entry (see requestFile).
