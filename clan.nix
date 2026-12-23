@@ -589,6 +589,14 @@
               address = "fdca:fe99::1";
               allowedSource = "fdca:fe99::2";
             }
+            # Paperless's "Apply AI suggestions" workflow, over the container's existing doc0
+            # leg — the /64 mneme uses the other way round to read the archive. Same resident
+            # model, so it evicts nothing (containers/paperless.nix, "THE ARCHIVE SORTS ITSELF").
+            {
+              name = "paperless";
+              address = "fdca:fe95::1";
+              allowedSource = "fdca:fe95::2";
+            }
           ];
         };
 
