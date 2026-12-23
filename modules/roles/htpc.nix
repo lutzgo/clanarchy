@@ -1311,6 +1311,22 @@ in {
       lib.optional cfg.display.hdr.enable "--hdr-enabled"
       ++ lib.optionals (cfg.display.gpuVkDevice != null) ["--prefer-vk-device" cfg.display.gpuVkDevice];
 
+    # HDR for the GAMES, not just the compositor. `--hdr-enabled` puts the
+    # output in HDR, but a game only renders HDR if its swapchain can ask
+    # for an HDR colour space. Under gamescope that takes the gamescope WSI
+    # Vulkan layer (ENABLE_GAMESCOPE_WSI) and, for D3D titles through
+    # Proton, DXVK_HDR. Without them, HDR-capable games offer no HDR toggle
+    # and are tone-mapped up from SDR like everything else.
+    #
+    # 64-bit layer only: Proton's DXVK for current titles (Anno 117 on
+    # ernst) is 64-bit. A 32-bit game would need pkgsi686Linux.gamescope-wsi
+    # in extraPackages32.
+    programs.steam.gamescopeSession.env = lib.mkIf cfg.display.hdr.enable {
+      DXVK_HDR = "1";
+      ENABLE_GAMESCOPE_WSI = "1";
+    };
+    hardware.graphics.extraPackages = lib.mkIf cfg.display.hdr.enable [pkgs.gamescope-wsi];
+
     # Steam and Proton are unfree, and on ernst nothing else allows that:
     # clan.nix's pkgsForSystem sets `allowUnfree` but never reaches a
     # deployed machine, and the laptops' blanket `allowUnfree` is set per
@@ -1485,6 +1501,24 @@ in {
     systemd.services.greetd.serviceConfig.ExecStopPost = [
       "${pkgs.systemd}/bin/loginctl terminate-user ${cfg.user}"
     ];
+
+    # greetd as Type=simple, not nixpkgs' Type=idle.
+    #
+    # Idle makes systemd hold every process of the unit back until the job
+    # queue is empty, for at most 5 s plus a 1 s grace. That covers this
+    # ExecStopPost too, and a session switch is a `restart`, whose own job
+    # is in the queue the whole time. So every switch waited the full 6 s
+    # before the terminate-user above even ran. MEASURED on ernst
+    # 2026-12-23: greetd's stop took 5.4–6.6 s on every switch since
+    # 2026-12-05 (when the ExecStopPost was added), with only a
+    # not-yet-exec'd `(loginctl)` in the cgroup. The same ExecStopPost in a
+    # transient unit, with one other job queued, took 9527 ms as Type=idle
+    # and 39 ms as Type=simple.
+    #
+    # Idle exists to keep boot messages from scribbling over a text
+    # greeter on tty1. Here the session takes the VT in graphics mode
+    # (gamescope, Kodi on GBM, KWin), so there is nothing for it to protect.
+    systemd.services.greetd.serviceConfig.Type = lib.mkForce "simple";
 
     # Make "once per start of the display manager" true. greetd runs
     # initial_session once per BOOT: it leaves /run/greetd.run behind and
