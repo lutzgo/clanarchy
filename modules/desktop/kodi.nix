@@ -104,6 +104,30 @@
   # Referenced through /run/current-system/sw/bin for the same reason
   # exe is: the Steam app id is derived from the exe string, so a
   # store path that moves each rebuild would orphan the library entry.
+  # The client with its own `kodi.desktop` marked NoDisplay — see
+  # menuEntry.enable. Everything else is the package itself, symlinked.
+  clientWithoutMenuEntry = pkgs.symlinkJoin {
+    name = "${cfg.package.name}-no-menu-entry";
+    paths = [cfg.package];
+    postBuild = ''
+      # A directory symlinked whole from the package cannot be written
+      # into; turn each level into a real directory of links first.
+      for d in $out/share $out/share/applications; do
+        if [ -L "$d" ]; then
+          t=$(readlink -f "$d")
+          rm "$d"
+          mkdir "$d"
+          ln -s "$t"/* "$d"/
+        fi
+      done
+      entry=$out/share/applications/kodi.desktop
+      rm "$entry"
+      sed '0,/^\[Desktop Entry\]$/s//[Desktop Entry]\nNoDisplay=true/' \
+        ${cfg.package}/share/applications/kodi.desktop > "$entry"
+      grep -qx 'NoDisplay=true' "$entry"
+    '';
+  };
+
   mediaClientTvLauncher = pkgs.writeShellApplication {
     name = "clanarchy-media-client-tv";
     text = ''
@@ -771,6 +795,22 @@ in {
       '';
     };
 
+    menuEntry.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Whether the client's own "Kodi" entry shows in desktop app menus.
+
+        Off where the client is a session arm of its own (the couch role):
+        there, the entry starts a SECOND, windowed Kodi inside the desktop,
+        on the same profile as the session's. MEASURED on ernst 2026-12-23:
+        started that way from Plasma Bigscreen, it segfaulted within two
+        minutes (script.embuary.helper calling getInfoLabel during a skin
+        reload). The way to Kodi from the desktop is the role's "Return to
+        Media Mode" entry, which switches sessions.
+      '';
+    };
+
     remoteControl.enable = lib.mkEnableOption ''
       network remote control of the media client — opens Kodi's web
       interface and EventServer to the LAN, for phone remotes like Kore or
@@ -813,7 +853,13 @@ in {
     # Installed system-wide, so `exe` can be a stable /run/current-system/sw/bin
     # path rather than a store path that moves on every rebuild.
     environment.systemPackages =
-      [cfg.package]
+      [
+        (
+          if cfg.menuEntry.enable
+          then cfg.package
+          else clientWithoutMenuEntry
+        )
+      ]
       ++ lib.optional (cfg.scaleFactor != null) mediaClientTvLauncher;
 
     # Phone-remote access to the media client.

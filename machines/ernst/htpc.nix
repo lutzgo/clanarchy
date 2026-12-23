@@ -346,6 +346,15 @@
   # terminal: go's shell stays bash, lgo's own shell setup carries mail
   # credentials and does not belong on the couch account. The size is the
   # TV's, not the one foot-hm derives from clanarchy.display.scale.
+  # llama-swap is preempted before every session start (gpu.preempt.units
+  # above), so the television waits for it to stop. Its default 90 s stop
+  # timeout let a graceful shutdown drain an in-flight request first.
+  # MEASURED on ernst 2026-12-23: 30 s ("received signal terminated"
+  # 13:41:22 → "shutdown complete" 13:41:52, a /v1/chat/completions in
+  # flight), and greetd started only after that. The cut costs one failed
+  # request its caller retries; waiting costs a black TV.
+  systemd.services.llama-swap.serviceConfig.TimeoutStopSec = "5s";
+
   home-manager.users.go = {
     imports = [../../modules/desktop/foot-hm.nix];
     home.username = "go";
