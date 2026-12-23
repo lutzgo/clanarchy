@@ -1111,10 +1111,30 @@ in {
     # iGPU for VAAPI (machines/ernst/containers/jellyfin.nix) and how ROCm
     # reaches the dGPU. This restricts who may *drive a display*, not who may
     # compute.
-    services.udev.extraRules = lib.mkIf (cfg.display.gpuPciAddress != null) ''
-      SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess", GROUP="root", MODE="0660"
-      SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ENV{ID_PATH}=="pci-${cfg.display.gpuPciAddress}", TAG+="uaccess", GROUP="video", MODE="0660", SYMLINK+="${lib.removePrefix "/dev/" tvCard}"
-    '';
+    #
+    # ITS OWN FILE, SORTED BETWEEN 70-uaccess AND 71-seat, and not
+    # `extraRules` (99-local.rules). systemd's 70-uaccess.rules tags every
+    # card `uaccess`, and 73-seat-late.rules then queues the builtin that
+    # grants the active session user an ACL. Stripping the tag in 99 came
+    # after that grant was already queued, so any udev event on the iGPU's
+    # card while the couch user was logged in (every deploy triggers one)
+    # handed them `user:go:rw-` on it anyway. Nothing ever revokes such an
+    # ACL. MEASURED on ernst 2026-12-23: card2 was group root as intended
+    # and still carried that ACL, with `uaccess` in its sticky TAGS but not
+    # in CURRENT_TAGS. Here the tag is gone before 71/73 look for it, so the
+    # builtin is never queued. DRM cards keep `seat`/`master-of-seat`, which
+    # 71-seat.rules adds by subsystem on its own line. ID_PATH already
+    # exists here, from 60-drm.rules.
+    services.udev.packages = lib.mkIf (cfg.display.gpuPciAddress != null) [
+      (pkgs.writeTextFile {
+        name = "clanarchy-couch-gpu-udev-rules";
+        destination = "/lib/udev/rules.d/70-zz-clanarchy-couch-gpu.rules";
+        text = ''
+          SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess", GROUP="root", MODE="0660"
+          SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ENV{ID_PATH}=="pci-${cfg.display.gpuPciAddress}", TAG+="uaccess", GROUP="video", MODE="0660", SYMLINK+="${lib.removePrefix "/dev/" tvCard}"
+        '';
+      })
+    ];
 
     # Make the TV's HDMI audio the default sink — see tvAudioNodeMatch above.
     #
