@@ -169,6 +169,16 @@ in {
             type = lib.types.str;
             description = "Picture for the entry.";
           };
+          priority = lib.mkOption {
+            type = lib.types.int;
+            default = 100;
+            description = ''
+              Position among the declared entries, lowest first. Declared
+              entries always sit at the TOP of Kodi's Favourites, ahead of
+              anything added by hand, so the session switches stay
+              reachable however long the list grows.
+            '';
+          };
         };
       });
       default = {};
@@ -1138,9 +1148,16 @@ in {
     #
     # MERGED, NOT OWNED. Entries are keyed by name: these two are added if
     # missing and corrected if their command drifted; every other favourite
-    # in the file is left alone. Unlike guisettings.xml, creating the file is
-    # fine — Kodi has none until the first favourite exists, and an absent
-    # file is exactly the state this fills.
+    # in the file is kept, in its own order. Unlike guisettings.xml, creating
+    # the file is fine — Kodi has none until the first favourite exists, and
+    # an absent file is exactly the state this fills.
+    #
+    # AND PLACED FIRST. They used to be appended, so they ended up wherever
+    # the list happened to end. On ernst 2026-12-23 "Gaming Mode" was 15th of
+    # 16, behind fourteen MediathekView shows, and the couch user left Kodi
+    # through its Exit (15 s of graceful shutdown) because the switch could
+    # not be found. Kodi shows Favourites in file order, so the declared
+    # entries are written right after the opening tag, sorted by `priority`.
     systemd.services.clanarchy-kodi-favourites = lib.mkIf (cfg.favourites != {} || cfg.removedFavourites != []) {
       description = "Add the session-switch favourites to Kodi, before the session starts";
 
@@ -1154,49 +1171,45 @@ in {
         Group = config.users.users.${cfg.user}.group;
         ExecStart = lib.getExe (pkgs.writeShellApplication {
           name = "clanarchy-kodi-favourites";
-          runtimeInputs = [pkgs.coreutils pkgs.gnugrep];
-          text = ''
+          runtimeInputs = [pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.diffutils];
+          text = let
+            declared =
+              lib.sort (a: b: a.priority < b.priority || (a.priority == b.priority && a.name < b.name))
+              (lib.mapAttrsToList (name: f: f // {inherit name;}) cfg.favourites);
+            lineOf = f: "    <favourite name=\"${f.name}\" thumb=\"${f.thumb}\">System.Exec(&quot;${f.command}&quot;)</favourite>";
+            # Every entry this unit manages, by name: the declared ones (re-placed)
+            # and the removed ones (dropped). Never empty: the unit is only
+            # defined when one of the two lists is not.
+            managedNames = map (f: f.name) declared ++ cfg.removedFavourites;
+            dropArgs = lib.concatMapStringsSep " " (n: "-e ${lib.escapeShellArg "<favourite name=\"${n}\""}") managedNames;
+          in ''
             fav="$HOME/.kodi/userdata/favourites.xml"
             mkdir -p "$(dirname "$fav")"
             [ -s "$fav" ] || printf '<favourites>\n</favourites>\n' > "$fav"
+            grep -qF '<favourites' "$fav" \
+              || { echo "favourites.xml has no <favourites> root; leaving it alone" >&2; exit 1; }
 
-            ensure() {
-              name="$1"; line="$2"
-              # Already exactly right: leave the file (and its mtime) alone.
-              grep -qxF "$line" "$fav" && return 0
+            tmp=$(mktemp "$fav.XXXXXX")
+            trap 'rm -f "$tmp"' EXIT
+            {
+              # Everything up to and including the opening tag (an XML
+              # declaration, if Kodi ever writes one, stays where it is).
+              sed -n '0,/<favourites/p' "$fav"
+              ${lib.concatMapStringsSep "\n" (f: "printf '%s\\n' ${lib.escapeShellArg (lineOf f)}") declared}
+              # Then every other entry, in its own order.
+              sed '0,/<favourites/d' "$fav" \
+                | grep -vF ${dropArgs} \
+                | grep -vxF '</favourites>' || true
+              printf '</favourites>\n'
+            } > "$tmp"
 
-              tmp=$(mktemp "$fav.XXXXXX")
-              trap 'rm -f "$tmp"' RETURN
-              # Drop a stale entry of ours (same name, other command), then
-              # add the current one just before the closing tag.
-              grep -vF "<favourite name=\"$name\"" "$fav" \
-                | grep -vxF '</favourites>' > "$tmp" || true
-              printf '%s\n</favourites>\n' "$line" >> "$tmp"
-              grep -qF '<favourites' "$tmp" \
-                || { echo "refusing to install a favourites.xml without its root" >&2; return 1; }
-              chmod --reference="$fav" "$tmp"
-              mv -f "$tmp" "$fav"
-              echo "kodi favourite '$name' set"
-            }
+            # Already right: leave the file (and its mtime) alone.
+            if cmp -s "$tmp" "$fav"; then exit 0; fi
 
-            drop() {
-              name="$1"
-              grep -qF "<favourite name=\"$name\"" "$fav" || return 0
-              tmp=$(mktemp "$fav.XXXXXX")
-              trap 'rm -f "$tmp"' RETURN
-              grep -vF "<favourite name=\"$name\"" "$fav" > "$tmp" || true
-              grep -qF '<favourites' "$tmp" \
-                || { echo "refusing to install a favourites.xml without its root" >&2; return 1; }
-              chmod --reference="$fav" "$tmp"
-              mv -f "$tmp" "$fav"
-              echo "kodi favourite '$name' removed"
-            }
-
-            ${lib.concatMapStringsSep "\n" (name: "drop ${lib.escapeShellArg name}") cfg.removedFavourites}
-
-            ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: f: "ensure ${lib.escapeShellArg name} ${lib.escapeShellArg
-                "    <favourite name=\"${name}\" thumb=\"${f.thumb}\">System.Exec(&quot;${f.command}&quot;)</favourite>"}")
-              cfg.favourites)}
+            chmod --reference="$fav" "$tmp"
+            mv -f "$tmp" "$fav"
+            trap - EXIT
+            echo "kodi favourites updated: ${lib.concatMapStringsSep ", " (f: f.name) declared} first${lib.optionalString (cfg.removedFavourites != []) "; removed if present: ${lib.concatStringsSep ", " cfg.removedFavourites}"}"
           '';
         });
       };

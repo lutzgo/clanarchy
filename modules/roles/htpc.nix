@@ -677,13 +677,16 @@
   kodiSwitchers = {
     # "Desktop" is Plasma Bigscreen; it ships no app icon, so its splash
     # preview is the picture.
+    # `priority`: Gaming Mode first, it is the switch the sofa uses.
     "Desktop" = {
+      priority = 1;
       bin = pkgs.writeShellScriptBin "clanarchy-switch-to-desktop" ''
         exec ${lib.getExe sessionRequest} desktop
       '';
       thumb = "${pkgs.kdePackages.plasma-bigscreen}/share/plasma/look-and-feel/org.kde.plasma.bigscreen/contents/previews/splash.png";
     };
     "Gaming Mode" = {
+      priority = 0;
       bin = pkgs.writeShellScriptBin "clanarchy-switch-to-gaming" ''
         exec ${lib.getExe sessionRequest} gamescope
       '';
@@ -1296,7 +1299,7 @@ in {
     clanarchy.desktop.kodi.favourites =
       lib.mapAttrs (_: f: {
         command = "/run/current-system/sw/bin/${f.bin.name}";
-        inherit (f) thumb;
+        inherit (f) thumb priority;
       })
       kodiSwitchers;
     # "Bigscreen" was a favourite until Bigscreen became the desktop
