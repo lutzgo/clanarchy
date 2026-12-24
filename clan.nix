@@ -721,6 +721,20 @@
             };
           };
 
+          # QWEN4-35B-A3B WAS MEASURED AND NOT TAKEN (2026-12-24, by hand on ernst, TV session up,
+          # scripts/ai-bench.py --needle-tokens 50000 plus a three-round variant of its battery):
+          #
+          #   qwen3.6 here (Q4_K_XL, cpu-moe 3)        91.4 tok/s  20/20  60/60 first call  peak 22283 MiB
+          #   qwen4 UD-IQ4_XS, engram on CPU, cpu-moe 0  74.3 tok/s  17/20                    peak 21925 MiB
+          #   same + MTP (--spec-type draft-mtp)        89.8 tok/s  17/20  54/60 first call  over budget
+          #   same + MTP, cpu-moe 2                     78.4 tok/s  18/20                    peak 22450 MiB
+          #
+          # Peaks are the model's share (TV's 341 MiB taken off). Qwen4 looks before it acts (searches
+          # the mailbox before drafting, reads a light's state before switching it): 59/60 within three
+          # rounds, so not wrong, but a round slower on exactly the voice and Paperless requests that
+          # must be one call. Worth a re-run when llama.cpp's Qwen4 support matures or a model-watch
+          # notice brings a better fit. Weights: /srv/state/local-ai/trial-qwen4 (not declared).
+          #
           # The resident weights at 64K, the window Hermes needs. Same GGUF and mmproj.
           # q8_0 halves the KV cache; --n-cpu-moe 3 pays for the rest.
           "qwen3.6-35b-a3b-64k" = {
