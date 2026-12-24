@@ -55,7 +55,7 @@ forward-auth (`docs` is an `appApiHosts` name; see
 |---|---|
 | `admin` | A local paperless password, generated. **The recovery path** — it still works when Authelia, the OIDC registration or Traefik is what is broken. Read it with `clan vars get ernst paperless-admin/admin-pass`. |
 | `lgo`, `sgo` | "Sign in with Authelia" in the browser. Those are the Authelia usernames — first initial plus surname, so Sarinah is `sgo`; she can also log in with `sarinah@goclan.org`. The account materialises on first login (`PAPERLESS_SOCIAL_AUTO_SIGNUP`) and lands in the `household` group, so there is no row in this repo to add and nothing to grant by hand. |
-| `mneme` | Not a human. A read-only API token for lgo's and sgo's agents — four `view_*` permissions, no password, provisioned by `paperless-provision.service`. |
+| `mneme` | Not a human. The API token for lgo's and sgo's agents — four `view_*` permissions plus `change_document` and `add_correspondent` for corrections (never delete or upload), no password, provisioned by `paperless-provision.service`. |
 | `mneme-go` | The same for the family agent (voice, room "Go"), which only reads documents tagged **`Familie`**: put that tag on what the whole family may ask about. |
 
 Self-registration is off and pinned off. Nobody can create an account against
@@ -190,7 +190,7 @@ difference from `Scan Inbox`, which consumes and deletes.
 **Each person sets it up once**, because the app keeps its settings per user:
 
 1. In paperless: your avatar → **My Profile** → mint an **API token** (not the
-   `mneme` one — that is read-only and belongs to the agent).
+   `mneme` one — that belongs to the agent).
 2. In Nextcloud: **Settings → Personal → Paperless**, and enter
 
    | Field | Value |
@@ -266,6 +266,24 @@ The split is deliberate: search is cheap and read is not, so the model finds
 first and reads only what it needs. A long document comes back in parts and the
 reply says how many remain — without that, the model would answer from page one
 while believing it had read the whole thing.
+
+### Correcting a document from chat
+
+lgo's and sgo's Hermes also have two correction tools (MCP only, so never by
+voice; the family agent `go` has neither):
+
+| Tool | What it does |
+|---|---|
+| `document_vocabulary` | The document types, tags and correspondents that exist |
+| `document_update` | Change one document's title, correspondent, type, date or tags |
+
+Say what is wrong — *"Der Reisepass ist nicht von BRAUN, sondern von der
+Bundesdruckerei"* — and Hermes searches, corrects and reports before/after.
+It cannot delete, upload, or invent tags or types (both lists are curated); a
+new correspondent only when it says so explicitly. **It never adds or removes
+`Familie`** or any other tag that limits who may read: sharing a document with
+the family agent stays a decision made in the web UI. Every change is in
+Paperless's history under the user `mneme`.
 
 **Ask with words that are on the paper**, not with a question. It is a
 full-text index over OCR'd text, so *"Versicherung Beitrag"* finds things that

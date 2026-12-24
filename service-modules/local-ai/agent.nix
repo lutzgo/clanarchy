@@ -414,6 +414,18 @@
                 closed (an unknown tag means no documents). Empty: no limit.
               '';
             };
+            write = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = ''
+                Also offer Hermes (MCP only, never the voice loop) `document_update` and
+                `document_vocabulary`: correct a document's title, correspondent, type, date and tags.
+                No delete, no upload, no new tags or types, and never an access tag: every
+                `documents.tag` of any principal is protected automatically. The token's account
+                needs `change_document` and `add_correspondent` (paperless.nix grants them to
+                `mneme`). Not for a principal limited to a tag.
+              '';
+            };
           };
         };
       }));
@@ -444,6 +456,12 @@
 
       declared =
         roles.models.machines.${machine.name}.settings.models or {};
+
+      # Every tag some principal is limited to decides who may read a document, so no principal's
+      # correction tools may add or remove it.
+      accessTags =
+        lib.unique (lib.filter (t: t != "")
+          (lib.mapAttrsToList (_: q: q.documents.tag or "") settings.principals));
 
       # One instance per principal. `settings` below is the shared options overlaid with the
       # principal's own, so the body reads as it did with a single instance.
@@ -482,6 +500,10 @@
               {
                 assertion = !p.family || settings.finance.url == "";
                 message = "roles.agent.principals.${name} is the family agent (voice, unknown speaker): it gets no finance tools.";
+              }
+              {
+                assertion = !settings.documents.write || (settings.documents.enable && settings.mcp.enable && settings.documents.tag == "" && !p.family);
+                message = "roles.agent.principals.${name}: documents.write needs documents.enable and mcp.enable, and is never for the family agent or a principal limited to a tag.";
               }
               {
                 assertion = !p.family || !settings.documents.enable || settings.documents.tag != "";
@@ -639,6 +661,10 @@
                   ]
                   ++ lib.optional (settings.documents.enable && settings.documents.tag != "")
                   "--documents-tag ${lib.escapeShellArg settings.documents.tag}"
+                  ++ lib.optionals (settings.documents.enable && settings.documents.write) [
+                    "--documents-write"
+                    "--documents-protected-tags ${lib.escapeShellArg (lib.concatStringsSep "," accessTags)}"
+                  ]
                   ++ lib.optionals settings.imageGen.enable [
                     "--image-url ${settings.imageGen.url}"
                     "--image-output-dir ${settings.imageGen.outputDir}"

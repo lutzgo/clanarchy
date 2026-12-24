@@ -28,6 +28,7 @@ in
         ./mail.py
         ./calendar_tools.py
         ./finance.py
+        ./documents_write.py
         ./nextcloud_tools.py
         ./collective.py
         ./lint.py

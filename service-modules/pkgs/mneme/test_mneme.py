@@ -998,12 +998,13 @@ def test_voice_gets_the_calendar_and_the_handoff_but_never_mail_or_finances() ->
     import os
     import tempfile
     d = tempfile.mkdtemp()
-    for n in ("mail", "cal", "fin", "hermes"):
+    for n in ("mail", "cal", "fin", "hermes", "doc"):
         with open(os.path.join(d, n), "w") as f:
             f.write("secret")
     soul = os.path.join(os.path.dirname(os.path.abspath(__file__)), "soul")
     cfg = mneme.parse_args([
         "--model", "m", "--soul-dir", soul, "--mcp",
+        "--documents-url", "http://p", "--documents-token-file", os.path.join(d, "doc"), "--documents-write",
         "--mail-host", "fdca::2", "--mail-user", "u", "--mail-password-file", os.path.join(d, "mail"),
         "--calendar-url", "http://cal/", "--calendar-user", "u", "--calendar-password-file", os.path.join(d, "cal"),
         "--nextcloud-notes-files",
@@ -1015,6 +1016,8 @@ def test_voice_gets_the_calendar_and_the_handoff_but_never_mail_or_finances() ->
     mcp = {t["function"]["name"] for t in m.mcp_tools.schemas()}
     assert {"calendar_events", "calendar_add_event", "todo_list", "todo_add", "hand_to_hermes"} <= voice, voice
     assert not any(n.startswith(("mail_", "finance_", "notes_", "files_")) for n in voice), voice
+    assert "document_search" in voice and "document_update" not in voice, voice
+    assert {"document_update", "document_vocabulary", "document_search"} <= mcp, mcp
     assert "hand_to_hermes" not in mcp and {"finance_accounts", "calendar_events", "notes_append", "files_read"} <= mcp, mcp
 
 
@@ -1231,6 +1234,101 @@ def test_a_documents_tag_limits_search_and_read_and_fails_closed() -> None:
         assert out.startswith("Refused") and "does not exist" in out, out
     free = Toolbox(None, documents_url="http://p", documents_token="t", session_factory=lambda: _FakePaperless())
     assert "Gehalt" in asyncio.run(free.call("document_search", {"query": "Beitrag"}))
+
+
+class _FakePaperlessEdit:
+    """Paperless for the correction tools: one document carrying Familie (5) and Steuer (6)."""
+
+    def __init__(self):
+        self.calls = []
+        self.lists = {
+            "document_types": [{"id": 1, "name": "Brief"}, {"id": 2, "name": "Schulmaterial"}],
+            "tags": [{"id": 5, "name": "Familie"}, {"id": 6, "name": "Steuer"}, {"id": 7, "name": "Kinder"}],
+            "correspondents": [{"id": 10, "name": "Stadt Düsseldorf"}],
+        }
+        self.doc = {"id": 3, "title": "scan_0001", "correspondent": None, "document_type": 1,
+                    "created": "2026-01-02", "tags": [5, 6]}
+
+    def get(self, url, headers=None, params=None, timeout=None):
+        self.calls.append(("GET", url, None))
+        for kind, rows in self.lists.items():
+            if url.endswith(f"/api/{kind}/"):
+                return _FakeResponse(200, {"results": rows})
+        if url.endswith("/api/documents/3/"):
+            return _FakeResponse(200, dict(self.doc))
+        return _FakeResponse(404, {})
+
+    def patch(self, url, headers=None, json=None, timeout=None):
+        self.calls.append(("PATCH", url, json))
+        self.doc.update(json)
+        return _FakeResponse(200, dict(self.doc))
+
+    def post(self, url, headers=None, json=None, timeout=None):
+        self.calls.append(("POST", url, json))
+        return _FakeResponse(201, {"id": 11, "name": json["name"]})
+
+
+def _doc_edit(p, **over):
+    import documents_write
+    cfg = {"url": "http://p/", "token": "t", "protected_tags": ("Familie",)}
+    return documents_write.DocumentEditTools(session_factory=lambda: p, **{**cfg, **over})
+
+
+def test_document_update_patches_only_the_given_fields_by_name() -> None:
+    p = _FakePaperlessEdit()
+    out = asyncio.run(_doc_edit(p).call("document_update", {
+        "document_id": 3, "title": "  Arbeitsblatt  Chemie ", "document_type": "schulmaterial",
+        "correspondent": "Stadt Düsseldorf", "created": "2025-09-01", "add_tags": ["Kinder"], "remove_tags": ["Steuer"]}))
+    (method, url, body), = [c for c in p.calls if c[0] != "GET"]
+    assert method == "PATCH" and url == "http://p/api/documents/3/", url
+    # Familie (5) stays on: the tool never touches an access tag, not even by rewriting the list.
+    assert body == {"title": "Arbeitsblatt Chemie", "document_type": 2, "correspondent": 10,
+                    "created": "2025-09-01", "tags": [5, 7]}, body
+    assert out.startswith("Changed ") and "After:  [id 3] Arbeitsblatt Chemie · from Stadt Düsseldorf" in out, out
+    assert "Nothing changed. Now: [id 3]" in asyncio.run(_doc_edit(p).call("document_update", {"document_id": 3}))
+
+
+def test_document_update_refuses_access_tags_and_new_tags_or_types() -> None:
+    for args, says in (
+        ({"add_tags": ["familie"]}, "web interface"),
+        ({"remove_tags": ["Familie"]}, "web interface"),
+        ({"add_tags": ["Urlaub"]}, "new tags are not made here"),
+        ({"document_type": "Kassenbon"}, "no document type is called"),
+        ({"correspondent": "BRAUN"}, "new_correspondent=true"),
+        ({"created": "gestern"}, "Refused"),
+    ):
+        p = _FakePaperlessEdit()
+        out = asyncio.run(_doc_edit(p).call("document_update", {"document_id": 3, **args}))
+        assert out.startswith("Refused") and says in out, (args, out)
+        assert all(c[0] == "GET" for c in p.calls), p.calls
+    vocab = asyncio.run(_doc_edit(_FakePaperlessEdit()).call("document_vocabulary", {}))
+    assert "Tags: Kinder, Steuer" in vocab and "Familie" not in vocab, vocab
+
+
+def test_document_update_creates_a_correspondent_only_when_asked() -> None:
+    p = _FakePaperlessEdit()
+    out = asyncio.run(_doc_edit(p).call("document_update",
+                                        {"document_id": 3, "correspondent": "Bundesdruckerei", "new_correspondent": True}))
+    writes = [c for c in p.calls if c[0] != "GET"]
+    assert writes[0] == ("POST", "http://p/api/correspondents/", {"name": "Bundesdruckerei", "matching_algorithm": 0})
+    assert writes[1][2] == {"correspondent": 11} and "from Bundesdruckerei" in out, out
+    assert _doc_edit(None, token="").schemas() == []
+
+
+def test_document_write_is_mcp_only_and_never_with_a_tag_limit() -> None:
+    import contextlib
+    import io
+    base = ["--model", "m", "--soul-dir", "/x", "--upstream", "http://u/v1",
+            "--documents-url", "http://p", "--documents-token-file", "/t"]
+    for extra in (["--documents-write"], ["--mcp", "--documents-write", "--documents-tag", "Familie"]):
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                mneme.parse_args(base + extra)
+            except SystemExit:
+                continue
+        raise AssertionError(extra)
+    cfg = mneme.parse_args(base + ["--mcp", "--documents-write", "--documents-protected-tags", "Familie"])
+    assert cfg.documents_write and cfg.documents_protected_tags == "Familie"
 
 
 def test_wiki_writers_take_the_repository_lock() -> None:
