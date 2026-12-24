@@ -502,6 +502,8 @@
             ./machines/ernst/disc-rip.nix
             # Prebuilds every machine so the cache has them before a deploy.
             ./machines/ernst/fleet-prebuild.nix
+            # A daily ntfy notice when a model that could replace the resident one appears.
+            ./machines/ernst/model-watch.nix
             ./machines/ernst/zellij.nix # lgo's zellij for root/admin/go
             ./machines/ernst/containers/jellyfin.nix
             # The *arr stack: one container declared in common.nix, merged from the other files.
