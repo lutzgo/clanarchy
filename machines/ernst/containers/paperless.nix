@@ -66,6 +66,9 @@
 #   | ordering    | PAPERLESS_FILENAME_FORMAT below, year/correspondent/title,
 #   |             | so a correspondent set by the model moves the file.  Storage
 #   |             | paths are left out: the action cannot create them.
+#   | title rules | PAPERLESS_AI_TYPE_TITLE_RULES below: a title such as
+#   |             | "Bezugsmitteilung 08/2026" fixes the type whatever the
+#   |             | model picked (paperless-ai-full-vocabulary.patch).
 #
 # THE CONSUMPTION DIRECTORY MUST STAY EMPTY.  With SUBDIRS_AS_TAGS every
 # consume attempt creates the folder names as tags BEFORE it fails, and the
@@ -1457,6 +1460,25 @@ in {
           # result, fuzzy matches included.  Keep in step with clan.nix
           # `principals.go.documents.tag`.
           PAPERLESS_AI_EXCLUDED_TAGS = "Familie";
+          # Title rules for the document type: [regex, type], case-insensitive,
+          # first match wins, applied after the model (same patch).  On the
+          # 2026-12-23 re-run the model filed every monthly Bezugsmitteilung
+          # as "Bescheinigung" and worksheets as "Anleitung".  The names must
+          # be existing document types; a rule naming a missing one does nothing.
+          PAPERLESS_AI_TYPE_TITLE_RULES = builtins.toJSON [
+            [
+              "bez(ug|üge)s?-?\\s?mitteilung|gehalts(abrechnung|mitteilung)|lohnabrechnung|entgeltabrechnung"
+              "Gehaltsabrechnung"
+            ]
+            [
+              "arbeitsblatt|aufgabenblatt|übungsblatt|stundenplan|klassenarbeit|(^|[\\s-])aufgaben\\b"
+              "Schulmaterial"
+            ]
+            [
+              "grundriss|floor ?plan"
+              "Sonstiges"
+            ]
+          ];
         };
       };
 
