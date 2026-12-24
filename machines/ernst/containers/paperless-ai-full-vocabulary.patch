@@ -1,5 +1,5 @@
---- a/src/paperless_ai/taxonomy.py	2026-12-23 18:59:21.303658152 +0100
-+++ b/src/paperless_ai/taxonomy.py	2026-12-23 19:02:57.876243985 +0100
+--- a/src/paperless_ai/taxonomy.py	2026-12-24 08:05:03.925623590 +0100
++++ b/src/paperless_ai/taxonomy.py	2026-12-24 08:05:03.940826878 +0100
 @@ -1,4 +1,5 @@
  import json
 +import os
@@ -78,9 +78,9 @@
          ),
          correspondents=_visible_ranked_candidates(
              correspondent_weights,
---- a/src/documents/workflows/ai.py	2026-12-23 19:02:57.859902217 +0100
-+++ b/src/documents/workflows/ai.py	2026-12-23 19:02:57.884873289 +0100
-@@ -24,6 +24,7 @@
+--- a/src/documents/workflows/ai.py	2026-12-24 08:05:03.933623674 +0100
++++ b/src/documents/workflows/ai.py	2026-12-24 08:05:12.924000513 +0100
+@@ -24,9 +24,32 @@
  from paperless_ai.matching import resolve_document_type_ids
  from paperless_ai.matching import resolve_storage_path_ids
  from paperless_ai.matching import resolve_tag_ids
@@ -88,7 +88,32 @@
  
  logger = logging.getLogger("paperless.workflows.ai")
  
-@@ -95,11 +96,16 @@
++
++# clanarchy: title rules for the document type, from the environment as a
++# JSON list of [regex, type name] pairs, matched case-insensitively against
++# the title, first match wins.  The model files some kinds of document
++# under a near miss every time (a monthly Bezugsmitteilung as
++# "Bescheinigung"), and a rule settles that for good.  A rule naming a
++# type that does not exist is ignored.
++def title_rule_document_type(title: str) -> DocumentType | None:
++    import json
++    import os
++    import re
++
++    try:
++        rules = json.loads(os.environ.get("PAPERLESS_AI_TYPE_TITLE_RULES", "[]"))
++    except ValueError:
++        logger.exception("PAPERLESS_AI_TYPE_TITLE_RULES is not valid JSON")
++        return None
++    for pattern, type_name in rules:
++        if re.search(pattern, title or "", re.IGNORECASE):
++            return DocumentType.objects.filter(name__iexact=type_name).first()
++    return None
++
+ AISuggestionField = WorkflowAction.AISuggestionField
+ ObjT = TypeVar("ObjT", bound=MatchingModel)
+ 
+@@ -95,11 +118,16 @@
      """
      Matched tags, plus newly created ones if create_missing is set.
      """
@@ -106,3 +131,28 @@
          tag, created = Tag.objects.get_or_create(
              name=name[:128],
              owner=owner,
+@@ -215,6 +243,24 @@
+             document.document_type = document_type
+             updated_fields.append("document_type")
+ 
++    # clanarchy: a title rule beats the model's type.  It runs in the title
++    # step and in the type step alike: they are separate tasks and may
++    # finish in either order, so the type step reads the title as saved now
++    # rather than as it was when the task loaded the document.
++    if AISuggestionField.TITLE in selected or AISuggestionField.DOCUMENT_TYPE in selected:
++        current_title = (
++            document.title
++            if "title" in updated_fields
++            else Document.objects.filter(pk=document.pk)
++            .values_list("title", flat=True)
++            .first()
++        )
++        ruled = title_rule_document_type(current_title)
++        if ruled and ruled.pk != document.document_type_id:
++            document.document_type = ruled
++            if "document_type" not in updated_fields:
++                updated_fields.append("document_type")
++
+     if should_set(AISuggestionField.STORAGE_PATH):
+         choice = suggestions["storage_paths"]
+         names = choice["new_names"]
