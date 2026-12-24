@@ -61,6 +61,24 @@ in {
 
   eden = steamSafe prev.eden ["eden" "eden-cli" "eden-room"];
 
+  # dumbpipe 0.39's `listen-tcp` breaks out of its accept loop when ONE incoming
+  # connection fails `incoming.accept()`, so the iroh ssh listener
+  # (clan-core/p2p-ssh-iroh) exits 0 about once a minute and is revived by
+  # Restart=always: 429 times in 6 h on ernst (2026-12-24), every ssh through
+  # the tunnel cut each time. Fixed upstream in 0.40.0 (dumbpipe #112: warn and
+  # continue). Still iroh 1.x, so the laptops' 0.39 clients connect (tested).
+  # Drop once nixpkgs has dumbpipe >= 0.40.
+  dumbpipe = prev.dumbpipe.overrideAttrs (finalAttrs: _: {
+    version = "0.40.4";
+    src = prev.fetchFromGitHub {
+      owner = "n0-computer";
+      repo = "dumbpipe";
+      tag = "v${finalAttrs.version}";
+      hash = "sha256-M/+LF1ha3r63Ac+tOElNRsU38bX0B1fvAoOT15HSgRg=";
+    };
+    cargoHash = "sha256-Lr3rCmYH03o5r00XYOMa/TbEMWFOIl4yrspLq85SSoM=";
+  });
+
   # DeACSM (ACSM Input plugin) loads libcrypto through oscrypto's ctypes.util.find_library,
   # which finds nothing on NixOS: the plugin fails to initialise with "libcrypto could not
   # be found". A symlinkJoin wrapper, so calibre itself stays a cache hit.
