@@ -63,7 +63,7 @@ in
       # All four modules into one directory: python puts a script's own directory
       # on sys.path, so `from memory import Wiki` resolves with no PYTHONPATH and
       # no package boilerplate.
-      for m in mneme memory tools mcp_endpoint media media_mcp mail calendar_tools nextcloud_tools collective finance lint; do
+      for m in mneme memory tools mcp_endpoint media media_mcp mail calendar_tools nextcloud_tools collective finance documents_write lint; do
         install -Dm0644 "$m.py" "$out/lib/mneme/$m.py"
       done
 
@@ -85,6 +85,18 @@ in
         --add-flags "$out/lib/mneme/media_mcp.py"
 
       runHook postInstall
+    '';
+
+    # The tests run from the source tree, where every module is present; the daemon runs from
+    # $out, where only the list above is. 2026-12-24: documents_write.py was in the file set but
+    # not in that list, the tests passed, and all three mneme units died on import after deploy.
+    # `--help` imports every module the daemon imports, from $out.
+    doInstallCheck = true;
+    installCheckPhase = ''
+      runHook preInstallCheck
+      $out/bin/mneme --help > /dev/null
+      $out/bin/mneme-media-mcp --help > /dev/null 2>&1 || true
+      runHook postInstallCheck
     '';
 
     # Consumed by service-modules/local-ai.nix so the unit cannot name a path
