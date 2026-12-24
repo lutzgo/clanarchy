@@ -186,22 +186,83 @@ say "host units"
 hf=$(ssh -o ConnectTimeout=8 "root@${host}" 'systemctl --failed --no-legend' 2>/dev/null)
 if [ -z "$hf" ]; then ok "none failed"; else bad "failed on the host:"; printf '%s\n' "$hf"; fi
 
+# Prints what a remote section printed, and counts each `!!` line in it as a
+# finding. The remote loops below print their own `!!`, which used to reach
+# the screen without setting $fail, so the script ended "nothing to report"
+# under a finding.
+remote() {
+  local out rc
+  out=$(cat)
+  rc=$1
+  [ -n "$out" ] && printf '%s\n' "$out"
+  case "$out" in *'   !! '*) fail=1 ;; esac
+  return "$rc"
+}
+
 say "units inside every container"
 # `--collect` is not optional: without it the probe unit lingers as a failed
 # unit and alerts on itself.
-ssh -o ConnectTimeout=20 "root@${host}" '
+out=$(ssh -o ConnectTimeout=20 "root@${host}" '
   for c in $(machinectl list --no-legend | awk "{print \$1}"); do
     out=$(systemd-run --machine="$c" --collect --pipe --quiet \
             systemctl --failed --no-legend 2>&1)
     if [ -n "$out" ]; then printf "   !! %s:\n%s\n" "$c" "$out"; else printf "   ok %s\n" "$c"; fi
-  done' 2>/dev/null || bad "could not enumerate containers"
+  done' 2>/dev/null)
+remote $? <<<"$out" || bad "could not enumerate containers"
+
+say "restart loops, on the host and in every container"
+# A unit that crashes and is restarted (Restart=on-failure/always) is never
+# "failed": it sits in `activating (auto-restart)` between attempts, so the
+# two sections above stay clean. That is how #739 took all three mneme
+# units down for an evening while this script said "nothing to report"
+# (2026-12-24, ModuleNotFoundError every 5 s, 1728 crashes each).
+#
+# Every crash, though, leaves systemd's "unit failed" journal record
+# (MESSAGE_ID d9b373ed…, with UNIT=). Counted from the moment the running
+# generation was switched in, three or more for one unit is a loop. A unit
+# that EXITS CLEANLY and is restarted by Restart=always (the iroh dumbpipe
+# does that about once a minute) writes no such record and is not counted.
+# Units in auto-restart at this moment are reported too, for a check run so
+# soon after the switch that a fresh loop has not failed three times yet.
+out=$(ssh -o ConnectTimeout=20 "root@${host}" bash -s 2>/dev/null <<'REMOTE'
+scan=$(cat <<'SCAN'
+since=$1 where=$2
+PATH=/run/current-system/sw/bin:$PATH  # systemd-run --machine starts with none
+journalctl --since "@$since" MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c \
+    -o export --no-pager 2>/dev/null | sed -n 's/^UNIT=//p' |
+  grep -v '^run-' | sort | uniq -c |  # run-*: ad-hoc systemd-run, this probe's own included
+  while read -r n u; do
+    if [ "$n" -ge 3 ]; then
+      printf '   !! %s%s failed %s times since the deploy\n' "$where" "$u" "$n"
+    else
+      printf '   .. %s%s failed %s time(s) since the deploy\n' "$where" "$u" "$n"
+    fi
+  done
+for u in $(systemctl list-units --all --no-legend --plain --state=auto-restart | awk '{print $1}'); do
+  printf '   !! %s%s is waiting to be restarted (auto-restart)\n' "$where" "$u"
+done
+SCAN
+)
+# The generation's switch time: the symlink is replaced at every switch.
+since=$(stat -c %Y /run/current-system)
+sh -c "$scan" sh "$since" ''
+for c in $(machinectl list --no-legend | awk '{print $1}'); do
+  printf '%s\n' "$scan" |
+    systemd-run --machine="$c" --collect --pipe --quiet /bin/sh -s "$since" "$c: " 2>&1
+done
+REMOTE
+)
+rc=$?
+remote "$rc" <<<"$out" || bad "could not scan for restart loops"
+case "$out" in *'   !! '*) ;; *) [ "$rc" -eq 0 ] && ok "no unit keeps crashing" ;; esac
 
 say "podman containers"
-ssh -o ConnectTimeout=10 "root@${host}" '
+out=$(ssh -o ConnectTimeout=10 "root@${host}" '
   for u in $(systemctl list-units --no-legend "podman-*.service" | awk "{print \$1}"); do
     s=$(systemctl is-active "$u" 2>/dev/null)
     if [ "$s" = active ]; then printf "   ok %s\n" "$u"; else printf "   !! %s is %s\n" "$u" "$s"; fi
-  done' 2>/dev/null || bad "could not enumerate podman units"
+  done' 2>/dev/null)
+remote $? <<<"$out" || bad "could not enumerate podman units"
 
 say "bridge VLAN tags"
 # A vb-* port with no tag is a container that is up and unreachable. br0 has
@@ -214,11 +275,12 @@ printf '   %s ports tagged 90, %s vb-* ports present\n' "${tagged:-?}" "${ports:
 say "the dirs units that guard a dataset"
 # These REFUSE rather than create when a mount is wrong, so an inactive one is
 # a service whose state would have landed on a filesystem that rolls back.
-ssh -o ConnectTimeout=10 "root@${host}" '
+out=$(ssh -o ConnectTimeout=10 "root@${host}" '
   for u in $(systemctl list-units --no-legend "*-dirs.service" | awk "{print \$1}"); do
     s=$(systemctl show -p Result --value "$u" 2>/dev/null)
     if [ "$s" = success ]; then printf "   ok %s\n" "$u"; else printf "   !! %s result=%s\n" "$u" "$s"; fi
-  done' 2>/dev/null || bad "could not enumerate dirs units"
+  done' 2>/dev/null)
+remote $? <<<"$out" || bad "could not enumerate dirs units"
 
 printf '\n'
 if [ "$fail" -eq 0 ]; then
