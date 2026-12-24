@@ -928,12 +928,15 @@
             # unlike `generate_image` it evicts nothing — it is a database query
             # against a container that is already running.
             #
-            # READ-ONLY BY CONSTRUCTION, not by the model behaving.  The token
-            # belongs to a non-superuser account with four `view_*` permissions;
-            # DELETE, PATCH and the upload endpoint were each measured answering
-            # 403 to it.  So the worst a confused model can do here is read the
-            # household's own paper back to the household.
+            # NO DELETE AND NO UPLOAD BY CONSTRUCTION, not by the model behaving.
+            # The token belongs to a non-superuser account with four `view_*`
+            # permissions plus, since 2026-12-24, `change_document` and
+            # `add_correspondent`, so a person can tell Hermes "that passport is
+            # not from BRAUN" (`documents.write`).  DELETE and the upload endpoint
+            # still answer 403.  Tags, types and the access tag are guarded in
+            # mneme (documents_write.py).
             documents.enable = true;
+            documents.write = true;
             documents.url = "http://[fdca:fe95::2]:28981";
             # By generator name: the module asks clan for the path. A literal path here went
             # stale when clan's layout changed, and document search was off for five weeks.
@@ -972,6 +975,7 @@
             };
             memory.enable = true;
             documents.enable = true;
+            documents.write = true;
             documents.url = "http://[fdca:fe95::2]:28981";
             documents.tokenGenerator = "paperless-mneme-token";
           };

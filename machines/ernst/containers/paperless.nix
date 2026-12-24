@@ -348,7 +348,8 @@
   # stdin, so this costs nothing.
   ##############################################################################
   provisionScript = pkgs.writeText "paperless-provision.py" ''
-    # Provision mneme's read-only account and its API token.  Run by
+    # Provision mneme's accounts and their API tokens: view, plus metadata
+    # corrections for `mneme`, never delete or upload.  Run by
     # paperless-provision.service, inside the container, as the paperless user.
     #
     # BOTH WRITES ARE UPSERTS, so this is idempotent across deploys by
@@ -364,10 +365,10 @@
     TOKEN_FILE = "${mnemeTokenDst}"
     GO_TOKEN_FILE = "${mnemeGoTokenDst}"
 
-    # FOUR VIEW PERMISSIONS AND NOTHING ELSE.  An agent with a tool is a thing
-    # that can be talked into something, so this is scoped rather than
-    # convenient: a tool that can only read cannot be talked into deleting the
-    # household's records.
+    # FOUR VIEW PERMISSIONS, plus EDIT_PERMS below for `mneme` only.  An agent
+    # with a tool is a thing that can be talked into something, so this is
+    # scoped rather than convenient: no tool here can be talked into deleting
+    # the household's records.
     PERMS = [
         "view_document",
         "view_tag",
@@ -398,7 +399,12 @@
     user.set_unusable_password()
     user.save()
 
-    user.user_permissions.set(Permission.objects.filter(codename__in=PERMS))
+    # mneme (lgo's and sgo's agents) may also CORRECT metadata: Hermes's
+    # document_update (clan.nix `documents.write`).  Still no delete_* and no
+    # add_document, so nothing can be removed or uploaded through this token.
+    # mneme-go below keeps the four view permissions and nothing else.
+    EDIT_PERMS = ["change_document", "add_correspondent"]
+    user.user_permissions.set(Permission.objects.filter(codename__in=PERMS + EDIT_PERMS))
 
     # ── DELETE THEN CREATE, BECAUSE `key` IS THE PRIMARY KEY ──────────────
     #
@@ -598,8 +604,10 @@
     # A group with NO model permissions, and that is the whole reason it exists
     # separately from `household`.  Django unions a user's own permissions with
     # those of every group it belongs to, so putting mneme in `household` would
-    # hand it `delete_document` — the one thing the read-only account is built
-    # not to have.  This group carries object-level view and nothing else.
+    # hand it `delete_document` — the one thing the agents' account is built
+    # not to have.  This group carries object-level view and, for the documents
+    # someone owns, object-level change (mneme's model-level change_document
+    # reaches the unowned ones only).  mneme-go is not in it.
     agents, _ = Group.objects.get_or_create(name=AGENTS_GROUP)
     agents.permissions.clear()
     user.groups.set([agents])
@@ -635,6 +643,7 @@
         WorkflowAction.WorkflowActionType.ASSIGNMENT,
     )
     action.assign_view_groups.set([group, agents])
+    action.assign_change_groups.set([agents])
     action.save()
     print(
         f"workflow: {'created' if wf_created else 'updated'}, "
@@ -650,6 +659,7 @@
     for doc in Document.objects.all():
         for grp in (group, agents):
             assign_perm("view_document", grp, doc)
+        assign_perm("change_document", agents, doc)
         backfilled += 1
     print(f"backfill: view granted on {backfilled} existing document(s)")
 
@@ -1523,7 +1533,7 @@ in {
       #
       # One thing paperless keeps in its DATABASE rather than in a setting, so
       # it is unreachable from `settings` above: mneme's API token, and the
-      # read-only account it belongs to.
+      # account it belongs to (no delete, no upload).
       #
       # It is an UPSERT — `update_or_create` both times — so this unit is
       # idempotent across deploys by construction rather than by a stamp file.

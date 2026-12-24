@@ -52,6 +52,7 @@ from aiohttp import web
 
 import mcp_endpoint
 from calendar_tools import CalendarTools
+from documents_write import DocumentEditTools
 from finance import FinanceTools
 from nextcloud_tools import NextcloudTools
 from collective import CollectiveTools
@@ -650,12 +651,23 @@ class Mneme:
                 host_header=cfg.finance_host_header,
                 session_factory=lambda: self.session,
             )
+        # Corrections to the paper archive's metadata. MCP only (Hermes): a voice in the room is
+        # anyone, and a changed sender or type is not something to do on a misheard sentence.
+        self.document_edit = None
+        if cfg.documents_write and documents_url:
+            self.document_edit = DocumentEditTools(
+                url=documents_url,
+                token=documents_token,
+                protected_tags=tuple(cfg.documents_protected_tags.split(",")),
+                session_factory=lambda: self.session,
+            )
         # Voice: the house's own tools plus the calendar (the household decided calendar and tasks
         # act directly). Mail and finances stay with Hermes, reached through hand_to_hermes.
         self.voice_tools = mcp_endpoint.Combined(self.tools, self.calendar, self.collective)
         # Hermes is the MCP client; it must not hand tasks to itself.
         self.mcp_tools = mcp_endpoint.Combined(
-            self.tools, self.mail, self.calendar, self.nextcloud, self.collective, self.finance, exclude=("hand_to_hermes",))
+            self.tools, self.mail, self.calendar, self.nextcloud, self.collective, self.finance, self.document_edit,
+            exclude=("hand_to_hermes",))
 
     async def context_for(self, messages: list[dict[str, Any]]) -> str:
         shared = await self.collective.index_text() if self.collective else ""
@@ -1089,6 +1101,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                         help="Shared memory is read-only except for notes appended to its Inbox page.")
     parser.add_argument("--documents-tag", default="",
                         help="Only documents carrying this Paperless tag are searched or read (fails closed).")
+    parser.add_argument("--documents-write", action="store_true",
+                        help="Offer MCP clients document_update and document_vocabulary (metadata corrections).")
+    parser.add_argument("--documents-protected-tags", default="",
+                        help="Comma-separated access tags document_update never adds or removes.")
 
     # ── M29b: memory, web search, images ────────────────────────────────────
     #
@@ -1144,6 +1160,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         parser.error("--collective requires --calendar-url")
     if args.collective_inbox_only and not args.collective:
         parser.error("--collective-inbox-only requires --collective")
+    if args.documents_write and not (args.mcp and args.documents_url):
+        parser.error("--documents-write requires --mcp and --documents-url")
+    if args.documents_write and args.documents_tag:
+        parser.error("--documents-write cannot be combined with --documents-tag: a principal limited "
+                     "to one tag must not change the archive")
     if args.finance_url and not (args.mcp and args.finance_token_file):
         parser.error("--finance-url requires --mcp and --finance-token-file")
     if args.mail_host and not (args.mcp and args.mail_user and args.mail_password_file):
@@ -1184,6 +1205,7 @@ def main(argv: list[str] | None = None) -> None:
                 ("notes-files", bool(cfg.calendar_url and cfg.nextcloud_notes_files)),
                 ("shared-memory" + ("(inbox)" if cfg.collective_inbox_only else ""), bool(cfg.calendar_url and cfg.collective)),
                 ("finance", bool(cfg.finance_url)),
+                ("document corrections", bool(cfg.documents_write and cfg.documents_url)),
             )
             if on
         ]
