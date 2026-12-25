@@ -121,6 +121,26 @@ in {
     serviceConfig = {
       User = "root";
       PAMName = "kmscon-seat1";
+      # Take fbcon off the VTs first. fbcon draws on fb0, which IS this
+      # card (the iGPU is boot_vga), and on every VT switch it forces its
+      # own mode onto it, master or not (drm_fb_helper_set_par restores
+      # with force). greetd and logind touch tty1 at every couch session
+      # start, end and switch, so the first one after boot replaced
+      # kmscon's framebuffer with fbcon's blank 1920x1080 one. kmscon never
+      # recovers from that: it logged "atomic pageflip failed, -22" for
+      # two days while the KVM stayed black (2026-12-23 14:38 →
+      # 2026-12-25; it went wrong 80 s after the live test that passed).
+      # Unbinding hands the VTs to the dummy console. fbcon was only ever on
+      # this head; the TV runs gamescope/Kodi and never shows it. Boot and
+      # the unlock prompt come before this unit, so they still show; a
+      # kernel panic after boot will not show on the KVM.
+      ExecStartPre = pkgs.writeShellScript "kvm-unbind-fbcon" ''
+        for v in /sys/class/vtconsole/vtcon*; do
+          case "$(cat "$v/name")" in
+            *"frame buffer"*) echo 0 > "$v/bind" ;;
+          esac
+        done
+      '';
       ExecStart = lib.concatStringsSep " " [
         (lib.getExe pkgs.kmscon)
         # EXPLICIT, although `--help` says "[on]": the code defaults it off
