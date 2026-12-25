@@ -1528,6 +1528,12 @@ in {
         mode = "2770";
       };
 
+      # Tika is a JVM, and a JVM stopped by SIGTERM exits 143, not 0. So every
+      # restart of this container (or of the unit) logged "Failed with result
+      # 'exit-code'": six "failures" in four days, each one a clean stop, and
+      # noise in post-deploy-check's restart-loop count (2026-12-24).
+      systemd.services.tika.serviceConfig.SuccessExitStatus = [143];
+
       ##########################################################################
       # ── Provisioning that only the Django layer can express ────────────────
       #
