@@ -184,8 +184,18 @@
       default = "sabine";
       description = "Home Manager user to configure Chromium for (reserved for future use).";
     };
+    interface.options.webrtcDirectSites = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [];
+      example = ["https://10.0.10.20"];
+      description = ''
+        Origins exempt from the WebRtcIPHandlingPolicy below: WebRTC may use
+        every interface there. For LAN appliances that stream video over
+        WebRTC, such as an IP KVM, which get nothing through a relay.
+      '';
+    };
 
-    perInstance = {...}: {
+    perInstance = {settings, ...}: {
       nixosModule = {pkgs, ...}: {
         environment.systemPackages = [pkgs.ungoogled-chromium];
 
@@ -213,6 +223,16 @@
 
           # ── Network leaks ────────────────────────────────────────────
           WebRtcIPHandlingPolicy = "disable_non_proxied_udp";
+          # disable_non_proxied_udp leaves WebRTC only TCP relays. A LAN
+          # appliance then streams nothing: the GL.iNet KVM's video showed
+          # "Relay, 0 kbps", a black page, while ernst drove its HDMI fine
+          # (2026-12-25). First match wins; other sites keep the policy above.
+          WebRtcIPHandlingUrl =
+            map (url: {
+              inherit url;
+              handling = "default";
+            })
+            settings.webrtcDirectSites;
           NetworkPredictionOptions = 2; # 2 = disabled
           SearchSuggestEnabled = false;
 
