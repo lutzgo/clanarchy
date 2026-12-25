@@ -1644,6 +1644,9 @@
           installUrl = "https://addons.mozilla.org/firefox/downloads/latest/${id}/latest.xpi";
         };
         lgoLibrewolfExtensions = map amo ["addon@karakeep.app" "floccus@handmadeideas.org"];
+        # The GL.iNet Comet KVM on ernst's iGPU HDMI (mgmt LAN). Its video is
+        # WebRTC, which Chromium's managed policy otherwise forces onto relays.
+        lanWebrtcSites = ["https://10.0.10.20"];
       in {
         module.input = "self";
         module.name = "@clanarchy/software";
@@ -1670,13 +1673,19 @@
         # browsers — lgo
         roles.librewolf.machines.miralda.settings.user = "lgo";
         roles.firefox.machines.miralda.settings.user = "lgo";
-        roles.chromium.machines.miralda.settings.user = "lgo";
+        roles.chromium.machines.miralda.settings = {
+          user = "lgo";
+          webrtcDirectSites = lanWebrtcSites;
+        };
         roles.chrome.machines.miralda.settings.user = "lgo";
         roles.edge.machines.miralda = {};
         # browsers — lgo on jens, the same five
         roles.librewolf.machines.jens.settings.user = "lgo";
         roles.firefox.machines.jens.settings.user = "lgo";
-        roles.chromium.machines.jens.settings.user = "lgo";
+        roles.chromium.machines.jens.settings = {
+          user = "lgo";
+          webrtcDirectSites = lanWebrtcSites;
+        };
         roles.chrome.machines.jens.settings.user = "lgo";
         roles.edge.machines.jens = {};
         # browsers — lgo on gerald: the three built for aarch64. Chrome and
