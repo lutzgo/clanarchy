@@ -1259,6 +1259,8 @@
           };
           media.jellyfinUrl = "https://jellyfin.goclan.org";
           media.immichUrl = "https://photos.goclan.org";
+          # Token of this agent's person (hermes-go: the `go` account), from Excaliself's Settings.
+          drawings.url = "https://draw.goclan.org";
           leg = {
             veth = "ai4";
             hostAddress6 = "fdca:fe97::1";
@@ -1288,6 +1290,8 @@
           # The server-wide read-only key lgo's agent already holds; no second prompt.
           media.jellyfinKeyGenerator = "hermes-jellyfin";
           media.immichUrl = "https://photos.goclan.org";
+          # Token of this agent's person (hermes-go: the `go` account), from Excaliself's Settings.
+          drawings.url = "https://draw.goclan.org";
           leg = {
             veth = "aib";
             hostAddress6 = "fdca:fe9b::1";
@@ -1319,6 +1323,8 @@
           };
           media.jellyfinUrl = "https://jellyfin.goclan.org";
           media.jellyfinKeyGenerator = "hermes-jellyfin";
+          # Token of this agent's person (hermes-go: the `go` account), from Excaliself's Settings.
+          drawings.url = "https://draw.goclan.org";
           leg = {
             veth = "aic";
             hostAddress6 = "fdca:fe9c::1";
