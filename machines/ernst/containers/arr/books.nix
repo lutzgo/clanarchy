@@ -623,6 +623,32 @@ in {
         Group = "media";
 
         ExecStart = lib.getExe bindery;
+
+        # The wanted-list sweep runs weekly, not on the 12 h default.
+        # Measured 2026-12-27: 6,917 wanted books (whole authors, so every
+        # anthology and edition OpenLibrary lists) at the default cadence
+        # came to ~71,000 Prowlarr queries in 24 h, against ~1,500 for every
+        # other *arr together. That use-up got The Pirate Bay disabled at
+        # escalation level 8, kept 1337x answering 429, and starved Sonarr
+        # of both. A newly added book is still searched at once
+        # (SearchAndGrabBook on add); only the repeat sweep slows down.
+        #
+        # 168h is upstream's maximum. The value lives in Bindery's
+        # `settings` table, UI-only, so it is written before Bindery opens
+        # the database, as Prowlarr's history retention is
+        # (./indexers.nix). Runs as `bindery`, so a WAL file it leaves keeps
+        # the right owner. "-" because a first start has no database yet.
+        ExecStartPre = [
+          "-${pkgs.writeShellScript "bindery-search-interval" ''
+            db=/var/lib/bindery/bindery.db
+            [ -f "$db" ] || exit 0
+            exec ${lib.getExe pkgs.sqlite} "$db" \
+              "INSERT INTO settings (key, value) VALUES ('search.interval', '168h')
+               ON CONFLICT(key) DO UPDATE SET value = excluded.value,
+                                              updated_at = CURRENT_TIMESTAMP;"
+          ''}"
+        ];
+
         Restart = "on-failure";
         RestartSec = "30s";
 

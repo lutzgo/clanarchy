@@ -75,6 +75,40 @@ inbound port**, because IVPN does not forward ports. Since the switch to AirVPN
 `connection_status: connected`, not `firewalled`. The thin swarms (the
 `swarm1_2` column above) are reachable now; a 0-seed release is still dead.
 
+## The wanted list is the multiplier
+
+**Measured 2026-12-27.** "qBittorrent always shows 0 B/s" turned out to be an
+idle client: everything complete, nothing queued. The load was all upstream.
+Bindery had **6,917 wanted books** from 56 whole authors (Poe 918, Asimov 799,
+Dickens 748), mostly anthologies, single poems and reprints OpenLibrary lists
+under a famous name. Searching all of them every 12 h came to ~71,000
+Prowlarr queries a day. That got The Pirate Bay disabled for most of the time,
+kept 1337x at 429, and sent ~150 grabs a day, of which ~3 % imported.
+
+What was done about it:
+
+- **`search.interval` is 168h**, written by the unit's `ExecStartPre`
+  (`machines/ernst/containers/arr/books.nix`). A book added by hand is still
+  searched at once.
+- **3,834 books with neither a release date nor any ratings were excluded**
+  (Bindery's own `excluded` flag: never auto-grabbed, hidden, not re-added on
+  author refresh). The list is noisy both ways, so this is reversible: the ids
+  are in `/srv/state/bindery/maintenance/excluded-2026-12-27.ids`, and there
+  is a ZFS snapshot `zdata/state@pre-bindery-prune-2026-12-27`. One book comes
+  back with the author page's "show excluded" toggle. To undo all of it, stop
+  `bindery` in the `arr` container and run
+  `UPDATE books SET excluded=0 WHERE id IN (...)` with that file.
+- **Knaben is disabled in Prowlarr.** Every download it routed through its
+  1337x mirror failed with HTTP 501, and it only mirrors indexers that are
+  configured directly anyway. Bindery's Prowlarr sync then removed it.
+
+The profile filters (`min_popularity`, `skip_missing_isbn`, …) do **not**
+prune: they apply only to books an author refresh adds new, and
+`min_popularity` needs a Hardcover token, which is not set.
+
+Before monitoring a prolific or public-domain author as a whole, expect this
+again. Monitor the books, not the author.
+
 ## The sweep
 
 **Use `scripts/bindery-sweep-dead.sh`.** It does exactly what the commands below

@@ -2676,6 +2676,21 @@ in {
                                   description = "Miniflux has failed to fetch at least one feed on every poll for 12 hours, so nothing from it reaches Karakeep. Miniflux → Feeds shows the error per feed: fix or replace the URL, or remove the subscription.";
                                 };
                               }
+                            )
+                            ++ lib.optional (settings.mediaStack.qbittorrentAddress != "") (
+                              # 0 B/s alone is normal: an idle client with everything complete.
+                              # It is a fault only while there is work that should be moving.
+                              # metaDL is left out because a dead magnet is Cleanuparr's job.
+                              {
+                                alert = "QbittorrentStuck";
+                                expr = ''max_over_time(qbittorrent_global_download_speed_bytes[6h]) == 0 and on() sum(qbittorrent_torrent_states{name=~"downloading|forcedDL|stalledDL|queuedDL"}) > 0'';
+                                "for" = "30m";
+                                labels.severity = "warning";
+                                annotations = {
+                                  summary = "qBittorrent has work but has downloaded nothing for 6h";
+                                  description = "Torrents are downloading, stalled or queued, and the download rate has been 0 for 6 hours. Check in this order: Cleanuparr's stall rules (dead torrents holding queue slots), packet loss through the tunnel (`ping -c 20 1.1.1.1` in the guest, not `wg show`), then Prowlarr indexer status. See the queue notes in machines/ernst/microvms/wg-qbittorrent.nix.";
+                                };
+                              }
                             );
                         }
                       ];
