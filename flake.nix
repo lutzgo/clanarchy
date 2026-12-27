@@ -547,6 +547,7 @@
             ./machines/ernst/containers/mail.nix
             ./machines/ernst/containers/matrix.nix
             ./machines/ernst/containers/ovumcy.nix
+            ./machines/ernst/containers/excaliself.nix
             ./machines/ernst/containers/collabora.nix
             ./machines/ernst/containers/rtc.nix
             ./machines/ernst/containers/firefly.nix

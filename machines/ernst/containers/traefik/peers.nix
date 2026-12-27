@@ -284,6 +284,10 @@ rec {
   karakeepAddr = "10.0.90.29";
   karakeepPort = 3000;
 
+  # Excaliself, self-hosted Excalidraw.
+  excaliselfAddr = "10.0.90.42";
+  excaliselfPort = 3000;
+
   # Matrix (continuwuity) for the household and the agent; clients carry access tokens.
   matrixAddr = "10.0.90.35";
   matrixPort = 6167;
