@@ -81,6 +81,16 @@
             description = "Immich base URL (also the prefix of photo links). Empty: no photo tools. Prompts for an API key.";
           };
         };
+        drawings.url = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          example = "https://draw.goclan.org";
+          description = ''
+            Excaliself base URL. Empty: no drawing tools. Prompts for an access token of the person
+            this agent works for (Excaliself -> Settings -> AI assistants -> New token), so it
+            needs their first sign-in before the deploy that sets it.
+          '';
+        };
         matrix = {
           homeserver = lib.mkOption {
             type = lib.types.str;
@@ -223,6 +233,7 @@
           then settings.media.jellyfinKeyGenerator
           else "${name}-jellyfin";
         immich = settings.media.immichUrl != "";
+        drawings = settings.drawings.url != "";
         matrix = settings.matrix.homeserver != "";
         hass = settings.homeAssistant.url != "";
         # A blank answer would stage an empty key and re-prompt on every deploy.
@@ -253,6 +264,7 @@
           You may draft and prepare; sending, deleting, merging and deploying are the person's.
           Mail you write goes to Drafts and is never sent; say so when you have saved one.
           ${settings.extraRules}
+          ${lib.optionalString drawings "Drawings and diagrams live in Excaliself (`mcp__drawings__`); a change to an existing drawing is a proposal the person applies there, so give them the drawing's link."}
 
           ${builtins.readFile ../pkgs/mneme/soul/IRON_RULES.md}
         '';
@@ -269,6 +281,10 @@
           (lib.mkIf immich {
             clan.core.vars.generators."${name}-immich" =
               keyPrompt "Immich" "Account Settings -> API Keys; grant read permissions only";
+          })
+          (lib.mkIf drawings {
+            clan.core.vars.generators."${name}-drawings" =
+              keyPrompt "Excaliself access token" "signed in as the agent's person: Settings -> AI assistants -> New token";
           })
           {
             assertions = [
@@ -332,6 +348,12 @@
                 // lib.optionalAttrs immich {
                   MEDIA_IMMICH_KEY = {
                     file = config.clan.core.vars.generators."${name}-immich".files."key".path;
+                    required = true;
+                  };
+                }
+                // lib.optionalAttrs drawings {
+                  DRAWINGS_TOKEN = {
+                    file = config.clan.core.vars.generators."${name}-drawings".files."key".path;
                     required = true;
                   };
                 };
@@ -424,6 +446,14 @@
                   mcpServers =
                     {
                       house.url = "http://${host}:${toString house.port}/mcp";
+                    }
+                    // lib.optionalAttrs drawings {
+                      # Hermes fills ${DRAWINGS_TOKEN} from its .env, and refuses to start the server
+                      # while it is unset rather than send a literal placeholder.
+                      drawings = {
+                        url = "${settings.drawings.url}/api/mcp";
+                        headers.Authorization = "Bearer \${DRAWINGS_TOKEN}";
+                      };
                     }
                     // lib.optionalAttrs (jellyfin || immich) {
                       # Read-only Jellyfin and Immich tools. Hermes fills the key references from its .env.

@@ -236,15 +236,6 @@
   goPassFile = "${secretsDir}/go-pass";
   goPassGen = config.clan.core.vars.generators.nextcloud-go-password;
 
-  # Whiteboard's collaboration server signs nothing itself: it accepts a websocket only with a
-  # JWT that Nextcloud signed with this shared key. Two copies of one secret, because the two
-  # readers differ: systemd (root) reads the env file, occ (as `nextcloud`) the bare key.
-  whiteboardEnvFile = "${secretsDir}/whiteboard.env";
-  whiteboardKeyFile = "${secretsDir}/whiteboard-jwt";
-  whiteboardGen = config.clan.core.vars.generators.nextcloud-whiteboard;
-  # The server's own port, reached only from Traefik at https://cloud.goclan.org/whiteboard.
-  whiteboardPort = 3002;
-
   # noreply@'s password, declared in containers/mail.nix beside the mailbox it
   # belongs to.  Both containers are on ernst, so a per-machine var reaches
   # both — this is the same reach-across every consumer makes for the OIDC
@@ -372,12 +363,6 @@ in {
       # Written through .tmp + mv so a half-written file is never read: unlike
       # the two installs above, this one is BUILT here rather than copied, so
       # there is a window to get wrong.
-      install -m 0400 -o root -g root /dev/null ${whiteboardEnvFile}.tmp
-      printf 'JWT_SECRET_KEY=%s\n' "$(cat ${whiteboardGen.files."jwt-secret".path})" > ${whiteboardEnvFile}.tmp
-      mv -f ${whiteboardEnvFile}.tmp ${whiteboardEnvFile}
-      install -m 0400 -o ${toString nextcloudUid} -g ${toString nextcloudGid} \
-        ${whiteboardGen.files."jwt-secret".path} ${whiteboardKeyFile}
-
       umask 077
       printf '{"mail_smtppassword":"%s"}\n' \
         "$(cat ${systemSenderGen.files."noreply.plain".path})" > ${smtpSecretFile}.tmp
@@ -426,19 +411,6 @@ in {
     runtimeInputs = [pkgs.coreutils pkgs.openssl];
     script = ''
       openssl rand -base64 48 | tr -d '\n=+/' | cut -c1-40 > "$out/password"
-    '';
-  };
-
-  # The Whiteboard JWT key. Rotating it ends every open whiteboard session, nothing more.
-  clan.core.vars.generators.nextcloud-whiteboard = {
-    files."jwt-secret".secret = true;
-    files."jwt-secret".restartUnits = [
-      "nextcloud-secrets.service"
-      "container@nextcloud.service"
-    ];
-    runtimeInputs = [pkgs.coreutils pkgs.openssl];
-    script = ''
-      openssl rand -hex 32 | tr -d '\n' > "$out/jwt-secret"
     '';
   };
 
@@ -544,10 +516,6 @@ in {
         peer = "fdca:fe99::1";
         port = nextcloudPort;
       } # mneme's calendar tools
-      {
-        peer = traefikAddr;
-        port = whiteboardPort;
-      } # the Whiteboard collaboration websocket, at cloud.goclan.org/whiteboard
     ];
 
     config = {
@@ -790,7 +758,6 @@ in {
             tables # structured lists — the stock/inventory use case
             files_automatedtagging # Flow rules that tag files on upload
             richdocuments # Nextcloud Office, editing in containers/collabora.nix
-            whiteboard # Excalidraw boards as files; live collaboration via the server below
             integration_openai # the AI provider: llama-swap on ernst, see `aiServices`
             ;
 
@@ -869,21 +836,6 @@ in {
           };
         };
         extraAppsEnable = true;
-      };
-
-      # ── Whiteboard's collaboration server ─────────────────────────────────
-      #
-      # Relays live edits between browsers on one board. Boards are saved by the APP into
-      # Nextcloud as files; this server keeps only an in-memory LRU cache, so its state dir (on
-      # the container rootfs, DynamicUser) holds nothing worth keeping. Every websocket needs a
-      # JWT Nextcloud signed for a user who may open that file.
-      services.nextcloud-whiteboard-server = {
-        enable = true;
-        settings = {
-          NEXTCLOUD_URL = "https://${hostName}";
-          PORT = toString whiteboardPort;
-        };
-        secrets = [whiteboardEnvFile];
       };
 
       # ── THE PAPERLESS APP IS A FILE ACTION, NOT A SECOND INBOX (M32) ──────
@@ -1272,11 +1224,6 @@ in {
           nextcloud-occ config:app:set integration_openai services --lazy --sensitive \
             --value=${lib.escapeShellArg aiServices}
           nextcloud-occ config:app:set integration_openai service_id_counter --type=integer --value=1
-
-          # ── Whiteboard → its collaboration server ─────────────────────────
-          # The key passes through argv for the life of one occ call, as the OIDC secret above.
-          nextcloud-occ config:app:set whiteboard collabBackendUrl --value='https://${hostName}/whiteboard'
-          nextcloud-occ config:app:set whiteboard jwt_secret_key --value="$(cat ${whiteboardKeyFile})" >/dev/null
 
           nextcloud-occ richdocuments:activate-config \
             || echo "nextcloud-provision: Collabora discovery not reachable yet (${officeUrl})" >&2

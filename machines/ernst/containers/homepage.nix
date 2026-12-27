@@ -1031,6 +1031,13 @@ in {
                 };
               }
               {
+                "Excaliself" = {
+                  icon = "excalidraw.png";
+                  href = pub "draw";
+                  description = "Whiteboards and diagrams";
+                };
+              }
+              {
                 "Ovumcy" = {
                   icon = "mdi-calendar-heart";
                   href = pub "cycle";

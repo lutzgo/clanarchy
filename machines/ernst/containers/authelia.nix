@@ -542,6 +542,10 @@
   oidcMinifluxGen = config.clan.core.vars.generators.authelia-oidc-miniflux;
   oidcKarakeepGen = config.clan.core.vars.generators.authelia-oidc-karakeep;
 
+  # Excaliself: better-auth's genericOAuth with provider id `oidc`.
+  excaliselfRedirectUri = "https://draw.${baseDomain}/api/auth/callback/oidc";
+  oidcExcaliselfGen = config.clan.core.vars.generators.authelia-oidc-excaliself;
+
   # ── M32's relying party ───────────────────────────────────────────────────
   #
   # django-allauth's path, and it is the fourth distinct shape in this file —
@@ -1137,6 +1141,28 @@ in {
         echo "          - 'openid'"
         echo "          - 'profile'"
         echo "          - 'email'"
+
+        # ── Excaliself ────────────────────────────────────────────────────
+        # Read from better-auth 1.7.16's genericOAuth, not assumed: PKCE S256 on by default,
+        # client_secret_post when a secret is set, email from userinfo when the ID token has
+        # none. Excaliself needs `email_verified: true` to link an existing member.
+        echo "      - client_id: 'excaliself'"
+        echo "        client_name: 'Excaliself'"
+        printf "        client_secret: '"
+        tr -d '[:space:]' < ${oidcExcaliselfGen.files."excaliself-client-secret-digest".path}
+        echo "'"
+        echo "        public: false"
+        echo "        authorization_policy: 'two_factor'"
+        echo "        require_pkce: true"
+        echo "        pkce_challenge_method: 'S256'"
+        echo "        consent_mode: 'implicit'"
+        echo "        token_endpoint_auth_method: 'client_secret_post'"
+        echo "        redirect_uris:"
+        echo "          - '${excaliselfRedirectUri}'"
+        echo "        scopes:"
+        echo "          - 'openid'"
+        echo "          - 'profile'"
+        echo "          - 'email'"
       } > ${oidcClientFile}.new
       chown ${toString autheliaUid}:${toString autheliaGid} ${oidcClientFile}.new
       chmod 0400 ${oidcClientFile}.new
@@ -1597,6 +1623,26 @@ in {
         exit 1
       fi
       printf '%s' "$digest" > "$out/karakeep-client-secret-digest"
+    '';
+  };
+
+  # `authelia-oidc-excaliself` — same shape as Karakeep's; staged by containers/excaliself.nix.
+  clan.core.vars.generators.authelia-oidc-excaliself = {
+    files."excaliself-client-secret".secret = true;
+    files."excaliself-client-secret-digest".secret = true;
+    files."excaliself-client-secret-digest".restartUnits = ["authelia-secrets.service" "container@authelia.service"];
+    files."excaliself-client-secret".restartUnits = ["excaliself-secrets.service" "container@excaliself.service"];
+    runtimeInputs = [pkgs.authelia pkgs.gnused pkgs.coreutils];
+    script = ''
+      set -euo pipefail
+      secret=$(authelia crypto rand --length 72 --charset alphanumeric \
+                 | sed -n 's/^Random Value: //p' | tr -d '\n')
+      [ -n "$secret" ] || { echo "  ✗ no client secret for Excaliself" >&2; exit 1; }
+      printf '%s' "$secret" > "$out/excaliself-client-secret"
+      digest=$(authelia crypto hash generate pbkdf2 --variant sha512 --password "$secret" \
+                 | sed -n 's/^Digest: //p')
+      [ -n "$digest" ] || { echo "  ✗ pbkdf2 produced no digest for the Excaliself client secret" >&2; exit 1; }
+      printf '%s' "$digest" > "$out/excaliself-client-secret-digest"
     '';
   };
 

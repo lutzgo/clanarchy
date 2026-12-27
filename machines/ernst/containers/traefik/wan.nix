@@ -128,8 +128,6 @@
     # are already safe.  Same three separate acts as every other name here —
     # this entry, a public A record, and the ledger row in docs/ledger.md.
     "nextcloud"
-    # Its Whiteboard websocket (cloud.goclan.org/whiteboard): same hostname, JWT-gated.
-    "whiteboard"
 
     # Home Assistant (M24).  Off-LAN reach is the requirement rather than a
     # side effect, and in a sharper form than Nextcloud's: the companion app is
@@ -261,6 +259,10 @@
 
     # Ovumcy: Authelia with 2FA, Sarinah only (personalHosts); ledger row L27.
     "cycle"
+
+    # Excaliself: guest share links and MCP clients from outside. No password login (SSO_ONLY):
+    # Authelia's OIDC with 2FA is the only way to an account or a token. Ledger row L33.
+    "draw"
 
     # Matrix: Element X on the phone away from home, and federation. Continuwuity's own accounts are
     # the boundary (generated passwords, token-only registration); see `wanLoginPaths.matrix`.
@@ -404,6 +406,11 @@
     # as the Komga and Subsonic caveat above; CrowdSec's status-based 401
     # scenario is what actually covers it.
     karakeep = "(PathPrefix(`/api/auth/callback/credentials`) || PathPrefix(`/api/auth/signin`))";
+
+    # Excaliself (better-auth): sign-in starts. Its MCP OAuth token endpoint takes PKCE codes, no secret.
+    # With SSO_ONLY the server refuses passwords; this is belt and braces like Karakeep's.
+    # NOT `/api/auth/callback/oidc`, Authelia's successful return.
+    draw = "PathPrefix(`/api/auth/sign-in`)";
 
     # Music Assistant's HTTP login and its first-run setup.  NOT `/ws`:
     # control rides one long-lived websocket, and a reconnect storm after a

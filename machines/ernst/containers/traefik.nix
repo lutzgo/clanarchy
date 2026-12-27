@@ -310,6 +310,8 @@
     mtaStsPort
     karakeepAddr
     karakeepPort
+    excaliselfAddr
+    excaliselfPort
     matrixAddr
     matrixPort
     ovumcyAddr

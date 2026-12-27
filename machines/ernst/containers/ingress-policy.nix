@@ -286,6 +286,12 @@ in rec {
     #   * CrowdSec reading Traefik's access log.
     (h "karakeep")
 
+    # Excaliself: guests open share links without an account, Hermes and other MCP clients send
+    # a bearer token, and MCP's OAuth flow is driven by a server, none of which can follow a
+    # 302. Karakeep's defence: passwords are off (`SSO_ONLY`), so an account or a token is only
+    # ever obtained through Authelia's OIDC with 2FA (containers/excaliself.nix).
+    (h "draw")
+
     # Matrix: every client (Element, the agent) sends an access token, and a 302 to a
     # login page breaks the client-server API.
     (h "matrix")

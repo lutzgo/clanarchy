@@ -202,6 +202,11 @@
       ip = "10.0.90.41";
       kind = "nspawn";
     };
+    excaliself = {
+      seq = 34;
+      ip = "10.0.90.42";
+      kind = "nspawn";
+    };
   };
 
   # 08 and 09 lapsed and were never reclaimed; 0d was taken back by CWA. 22
@@ -615,6 +620,11 @@
       uid = 3055;
       gid = 3055;
       where = "service-modules/local-ai/hermes.nix";
+    };
+    excaliself = {
+      uid = 3056;
+      gid = 3056;
+      where = "containers/excaliself.nix";
     };
 
     # Upstream-static, recorded so they are never renumbered into the block.

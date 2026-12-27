@@ -61,6 +61,8 @@
   mtaStsPort,
   karakeepAddr,
   karakeepPort,
+  excaliselfAddr,
+  excaliselfPort,
   matrixAddr,
   matrixPort,
   ovumcyAddr,
@@ -83,9 +85,6 @@
   ...
 }: {
   http.middlewares = {
-    # Nextcloud Whiteboard's collaboration server lives at the root of its own port.
-    whiteboard-strip.stripPrefix.prefixes = ["/whiteboard"];
-
     # ── M7: Authelia forward-auth ──────────────────────────────────
     #
     # Every request to a protected router is paused here while Traefik
@@ -650,17 +649,6 @@
       service = "nextcloud";
     };
 
-    # Whiteboard's live-collaboration websocket, under the Nextcloud hostname so the app needs
-    # no new name. No forward-auth, like its host: the server refuses a socket without a JWT
-    # Nextcloud signed. Also on the WAN (wan.nix), wherever Nextcloud is.
-    whiteboard = {
-      rule = "Host(`cloud.${baseDomain}`) && PathPrefix(`/whiteboard`)";
-      entryPoints = ["websecure"];
-      middlewares = ["whiteboard-strip"];
-      priority = 500;
-      service = "whiteboard";
-    };
-
     # ── Paperless-ngx (M32) — NO forward-auth, and the reason is in ──
     #    containers/ingress-policy.nix under `(h "docs")`.
     #
@@ -821,6 +809,14 @@
       rule = "Host(`karakeep.${baseDomain}`)";
       entryPoints = ["websecure"];
       service = "karakeep";
+    };
+
+    # Excaliself: no forward-auth (appApiHosts, Karakeep's posture); Authelia is its only login,
+    # through OIDC. Guests on share links, Hermes and MCP clients carry no Authelia session.
+    draw = {
+      rule = "Host(`draw.${baseDomain}`)";
+      entryPoints = ["websecure"];
+      service = "draw";
     };
 
     # Firefly III: Authelia (lgo and sgo, personalHosts), then the shared-ledger header.
@@ -1116,7 +1112,6 @@
     # M23 — its own nspawn container on .26, answering on plain 80
     # from the module's own nginx.
     nextcloud.loadBalancer.servers = [{url = "http://${nextcloudAddr}:${toString nextcloudPort}/";}];
-    whiteboard.loadBalancer.servers = [{url = "http://${nextcloudAddr}:3002/";}];
     paperless.loadBalancer.servers = [{url = "http://${paperlessAddr}:${toString paperlessPort}/";}];
 
     # M24 — its own nspawn container on .27.  Plain HTTP, and a
@@ -1132,6 +1127,7 @@
     # here.
     miniflux.loadBalancer.servers = [{url = "http://${minifluxAddr}:${toString minifluxPort}/";}];
     karakeep.loadBalancer.servers = [{url = "http://${karakeepAddr}:${toString karakeepPort}/";}];
+    draw.loadBalancer.servers = [{url = "http://${excaliselfAddr}:${toString excaliselfPort}/";}];
     matrix.loadBalancer.servers = [{url = "http://${matrixAddr}:${toString matrixPort}/";}];
     finance.loadBalancer.servers = [{url = "http://${fireflyAddr}:${toString fireflyPort}/";}];
     cycle.loadBalancer.servers = [{url = "http://${ovumcyAddr}:${toString ovumcyPort}/";}];
