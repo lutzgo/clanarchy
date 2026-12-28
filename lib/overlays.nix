@@ -120,6 +120,31 @@ in {
                 >> src/mcp/client/streamable_http.py
             '';
         });
+
+        # open-webui and romm pull these in; their test suites fail against sqlalchemy 2.1
+        # ("requested < 2.1.0") and fastapi 0.162 (span counts). Only the tests:
+        # neither enables OpenTelemetry here. Drop once nixpkgs builds them.
+        opentelemetry-instrumentation-sqlalchemy =
+          pyPrev.opentelemetry-instrumentation-sqlalchemy.overridePythonAttrs {doCheck = false;};
+        opentelemetry-instrumentation-fastapi =
+          pyPrev.opentelemetry-instrumentation-fastapi.overridePythonAttrs {doCheck = false;};
+
+        # chromadb (open-webui): its conftest writes item._nodeid, which pytest 9.2
+        # removed, so collection dies with INTERNALERROR. Tests only; drop with the above.
+        chromadb = pyPrev.chromadb.overridePythonAttrs {doCheck = false;};
       })
     ];
+
+  # RomM 5.4.1's package.json pins engines {node: 24}, and npm enforces it (engine-strict),
+  # but nixpkgs' default nodejs is 26 since 2026-12: EBADENGINE. The frontend is a vite
+  # build that only needs a working node. Drop once nixpkgs' romm builds.
+  romm = prev.romm.overrideAttrs (old: {
+    passthru =
+      old.passthru
+      // {
+        frontend = old.passthru.frontend.overrideAttrs (f: {
+          npmFlags = (f.npmFlags or []) ++ ["--engine-strict=false"];
+        });
+      };
+  });
 }
