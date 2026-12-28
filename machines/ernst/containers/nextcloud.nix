@@ -644,6 +644,11 @@ in {
         # Immich upload died at exactly 60.000 s on 2026-09-14.
         maxUploadSize = "16G";
 
+        # The admin overview flagged the module's 8 MB as "nearly full"
+        # (2026-12-28): ~40 apps' class and string names do not fit.  The rest
+        # of the module's opcache defaults stay; phpOptions is additive.
+        phpOptions."opcache.interned_strings_buffer" = "32";
+
         settings = {
           # ── THE LINE THAT MAKES THE BRUTE-FORCE CONTROL REAL ──────────────
           #
@@ -673,6 +678,10 @@ in {
           # Required for the Contacts app's phone-number handling; without it
           # every admin page carries a warning about it.
           default_phone_region = "DE";
+
+          # One PHP server, so any fixed value in 0-1023 is right; it feeds the
+          # Snowflake IDs and silences the "server ID isn't configured" check.
+          serverid = 1;
 
           # ── THE LINE WITHOUT WHICH OIDC CANNOT WORK AT ALL, AND THE ──────
           #    SECURITY TRADE IT MAKES
@@ -1209,6 +1218,14 @@ in {
 
           # Share-by-mail ships in the tarball; SMTP above is what makes it send.
           nextcloud-occ app:enable sharebymail
+
+          # Two shipped apps this server cannot use, each behind an admin-page
+          # notice.  logreader reads only log_type "file", and logs here go to
+          # syslog/the journal.  app_api deploys External Apps into Docker,
+          # which this container neither has nor wants: apps are a pull
+          # request (see extraApps).  `|| true`: already disabled is fine.
+          nextcloud-occ app:disable logreader || true
+          nextcloud-occ app:disable app_api || true
 
           # ── Nextcloud Office → Collabora ─────────────────────────────────
           #
