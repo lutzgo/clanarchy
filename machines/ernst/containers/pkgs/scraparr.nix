@@ -74,6 +74,11 @@ python3Packages.buildPythonApplication rec {
     substituteInPlace src/scraparr/connectors/prowlarr.py \
       --replace-fail 'res = self.get("/indexerstats")' \
         'res = self.get("/indexerstats?startDate=" + time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600)))'
+
+    # pyproject's stale 1.0.0 (see above). nixpkgs' pythonMetadataCheckPhase
+    # fails the build when it differs from `version` (since 2026-12).
+    substituteInPlace pyproject.toml \
+      --replace-fail 'version = "1.0.0"' 'version = "${version}"'
   '';
 
   build-system = [python3Packages.setuptools];

@@ -525,6 +525,10 @@ in {
   };
 
   clanarchy.containers.romm.config = {
+    # The container builds its own pkgs: lib/overlays.nix carries the romm frontend
+    # and opentelemetry build fixes that its package needs.
+    nixpkgs.overlays = [(import ../../../lib/overlays.nix)];
+
     services.romm = {
       enable = true;
       # The API, behind the module's nginx; nginx takes the old port.
