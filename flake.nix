@@ -504,6 +504,8 @@
             ./machines/ernst/fleet-prebuild.nix
             # A daily ntfy notice when a model that could replace the resident one appears.
             ./machines/ernst/model-watch.nix
+            # A daily ntfy notice for new High/Critical CVEs in the fleet's runtime closures.
+            ./machines/ernst/cve-watch.nix
             ./machines/ernst/zellij.nix # lgo's zellij for root/admin/go
             ./machines/ernst/containers/jellyfin.nix
             # The *arr stack: one container declared in common.nix, merged from the other files.
