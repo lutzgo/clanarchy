@@ -319,19 +319,21 @@ in {
       # (lib/mk-machine.nix once carried the same grant for a second pkgs
       # instance; that instance is gone, and so is the line.)
       #
-      # THIS IS NOT KARAKEEP CHOOSING A STALE TOOLCHAIN, which is the first
-      # thing worth checking before permitting anything: EVERY pnpm variant in
-      # this pin carries the identical seven CVEs, 10.29.2 included
-      # (pkgs/development/tools/pnpm/default.nix).  There is no newer pnpm to
-      # move to.
+      # THE PIN IS NIXPKGS', NOT OURS, which is the first thing worth checking
+      # before permitting anything.  karakeep 0.36.0 builds with pnpm_11_27_0
+      # (CVE-2026-151531/-151532) because nixpkgs' "treewide: pin newly broken
+      # packages to pnpm_11_27_0" moved it there: the patched pnpm_11 (11.29.1)
+      # breaks its build.  So there is no fixed pnpm this package can use.
+      # (Until 2026-12 the grant was pnpm-9.15.9, for the same reason; karakeep
+      # no longer uses that one, so it is gone rather than kept by habit.)
       #
       # AND IT IS BUILD-TIME ONLY.  pnpm runs inside a sandboxed derivation
       # over a lockfile whose hashes `fetchPnpmDeps` has already pinned; it is
       # in no runtime closure and nothing in this container executes it.
-      # Revisit when a patched pnpm lands — this line should come out on its
-      # own rather than be renewed by habit.
+      # Revisit when karakeep moves off the pinned pnpm — this line should
+      # come out on its own rather than be renewed by habit.
       ##########################################################################
-      nixpkgs.config.permittedInsecurePackages = ["pnpm-9.15.9"];
+      nixpkgs.config.permittedInsecurePackages = ["pnpm-11.27.0"];
 
       # The service.
       ##########################################################################

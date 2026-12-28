@@ -183,8 +183,8 @@ in {
 
       services.mautrix-signal = {
         enable = true;
-        # goolm (pure Go) instead of libolm, which nixpkgs marks insecure.
-        package = pkgs.mautrix-signal.override {withGoolm = true;};
+        # Pure-Go crypto (goolm) is the package's only build since nixpkgs
+        # dropped libolm from the mautrix bridges (2026-12), so no override.
         registerToSynapse = false;
         serviceDependencies = ["continuwuity.service"];
         settings = {
@@ -259,7 +259,7 @@ in {
       };
       systemd.services.mautrix-gmessages = let
         dir = "/var/lib/mautrix-gmessages";
-        package = pkgs.mautrix-gmessages.override {withGoolm = true;};
+        package = pkgs.mautrix-gmessages;
         settings = (pkgs.formats.json {}).generate "mautrix-gmessages-config.json" {
           homeserver = {
             address = "http://127.0.0.1:${toString port}";
