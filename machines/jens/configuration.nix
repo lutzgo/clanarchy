@@ -51,6 +51,17 @@
   # immich-api-key`, then deploy, at a TTY (modules/immich-upload.nix).
   clanarchy.immich.upload.enable = false;
 
+  # darktable rolls this laptop does NOT hold (clan.nix, syncthing-darktable):
+  # everything before 2026. Rolls are named YYYYMMDD…, so a year prefix
+  # covers them. To free space: add the pattern, deploy, THEN delete the local
+  # copy. Deleting a roll that is not ignored deletes it on ernst and miralda.
+  # To drop all patterns set `[]`: removing the option leaves them in place.
+  services.syncthing.settings.folders.darktable.ignorePatterns = [
+    "/2023*"
+    "/2024*"
+    "/2025*"
+  ];
+
   # ESP by disk id: model+serial survives reinstalls, unlike the PARTUUID
   # (re-minted by every mkfs, which broke jens on 2026-09-22).
   fileSystems."/boot".device =
