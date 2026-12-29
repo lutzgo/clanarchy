@@ -133,6 +133,18 @@ The build happens locally; only the store closure is copied. If hostname
 resolution is the problem, pass the address directly with
 `--target-host root@<ip>`.
 
+### The switch exits 101 halfway
+
+The deploy lost its connection while `switch-to-configuration` was running, so
+services it had stopped were never started again. On a laptop deploying itself,
+the usual reason is that the terminal was killed: an app opened from the
+Noctalia launcher used to live inside `noctalia-umbriel.service`, which a deploy
+may restart. Open the terminal with Mod+Return, or deploy from another machine.
+
+`cat /proc/self/cgroup` in the terminal must not name
+`noctalia-umbriel.service`. To recover, reboot: the new generation is already
+the boot default.
+
 ### SSH signing fails
 
 `sign_and_send_pubkey: signing failed … agent refused operation` is a YubiKey
