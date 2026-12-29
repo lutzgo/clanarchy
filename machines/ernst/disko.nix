@@ -665,6 +665,33 @@
           };
         };
 
+        # zdata/darktable — lgo's darktable raw archive: ARWs and their XMP
+        # sidecars (the edits), one directory per film roll. Synced to the
+        # laptops' ~/Pictures/Darktable by Syncthing. NOT Immich's: Immich
+        # gets the finished exports (modules/immich-upload.nix).
+        #
+        # recordsize=1M: 25–40 MB raws, written once; the XMPs are rewritten
+        #   WHOLE, never in place, so 1M costs them nothing. Set at creation.
+        # com.sun:auto-snapshot=true is the backup here. Syncthing replicates
+        #   a deletion on a laptop to this copy, and for these raws there is
+        #   no other copy to re-acquire from.
+        # No acltype=posix: Syncthing writes plain modes and owns the tree.
+        #
+        # CREATED BY HAND ONCE — docs/guides/ernst-zdata-datasets.md.
+        darktable = {
+          type = "zfs_fs";
+          mountpoint = "/srv/darktable";
+          options = {
+            mountpoint = "legacy";
+            recordsize = "1M";
+            exec = "off";
+            setuid = "off";
+            devices = "off";
+            atime = "off";
+            "com.sun:auto-snapshot" = "true";
+          };
+        };
+
         # zdata/backup — reserved.  Not created here; when the backup strategy
         # is chosen we may want a very different recordsize / compression /
         # (perhaps) encryption story, so add it deliberately at that point.
@@ -788,4 +815,10 @@
   # destroy something which exists nowhere else.
   ##############################################################################
   fileSystems."/srv/docs".options = ["nofail"];
+
+  # `nofail` on /srv/darktable, on the same terms: its one consumer, Syncthing,
+  # is what must not start on an unmounted tree — and Syncthing already refuses
+  # a folder whose `.stfolder` marker is missing, so an empty mountpoint stops
+  # the folder instead of being synced to the laptops as a mass deletion.
+  fileSystems."/srv/darktable".options = ["nofail"];
 }

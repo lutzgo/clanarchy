@@ -1,11 +1,11 @@
 # ernst: creating the zdata datasets
 
-`machines/ernst/disko.nix` declares ten datasets on `zdata` — `media`,
+`machines/ernst/disko.nix` declares eleven datasets on `zdata` — `media`,
 `state`, `games`, `roms`, `unsorted`, `gardens`, `audiobooks`, `photos`,
-`nextcloud`, `docs` — and disko emits the corresponding NixOS `fileSystems`
+`nextcloud`, `docs`, `darktable` — and disko emits the corresponding NixOS `fileSystems`
 entries so `/srv/media`, `/srv/state`, `/srv/games`, `/srv/roms`,
 `/srv/unsorted`, `/srv/gardens`, `/srv/audiobooks`, `/srv/photos`,
-`/srv/nextcloud` and `/srv/docs` mount declaratively on every boot.
+`/srv/nextcloud`, `/srv/docs` and `/srv/darktable` mount declaratively on every boot.
 
 > **`zdata/media/movies` and `zdata/media/tvshows` are gone**, and this file
 > described them for a year after they stopped existing. They were **collapsed
@@ -340,6 +340,28 @@ zfs create \
   -o atime=off \
   -o com.sun:auto-snapshot=true \
   zdata/docs
+
+# zdata/darktable -> /srv/darktable  (lgo's darktable raw archive)
+#
+# ARWs plus their XMP sidecars, one directory per film roll, synced to the
+# laptops by Syncthing. A SIBLING of zdata/photos, not inside it: Immich holds
+# the finished exports, this holds the negatives and the edits.
+#
+# recordsize=1M MUST be set at creation (25–40 MB raws, XMPs rewritten whole).
+#
+# com.sun:auto-snapshot=true is this dataset's backup. Syncthing replicates a
+# deletion made on a laptop, and these raws exist nowhere else.
+#
+# NO acltype=posix: Syncthing writes plain modes and owns the tree.
+zfs create \
+  -o mountpoint=legacy \
+  -o recordsize=1M \
+  -o exec=off \
+  -o setuid=off \
+  -o devices=off \
+  -o atime=off \
+  -o com.sun:auto-snapshot=true \
+  zdata/darktable
 ```
 
 `compression=zstd` and encryption are inherited from the pool root and
@@ -357,7 +379,7 @@ Property audit — every value below must match what was requested above:
 zfs get -H -o name,property,value \
   mountpoint,recordsize,exec,setuid,devices,atime,acltype,compression,encryption,com.sun:auto-snapshot \
   zdata/media zdata/state zdata/games zdata/roms zdata/unsorted zdata/gardens \
-  zdata/audiobooks zdata/photos zdata/nextcloud zdata/docs
+  zdata/audiobooks zdata/photos zdata/nextcloud zdata/docs zdata/darktable
 ```
 
 Expected:
@@ -374,6 +396,7 @@ Expected:
 | `zdata/photos`     | legacy | 1M         | off  | off    | off     | off   | off     | true     | zstd     | aes-256-gcm |
 | `zdata/nextcloud`  | legacy | 1M         | off  | off    | off     | off   | off     | true     | zstd     | aes-256-gcm |
 | `zdata/docs`       | legacy | 1M         | off  | off    | off     | off   | off     | true     | zstd     | aes-256-gcm |
+| `zdata/darktable`  | legacy | 1M         | off  | off    | off     | off   | off     | true     | zstd     | aes-256-gcm |
 
 > **`com.sun:auto-snapshot` is the column that silently does nothing if it is
 > wrong.** `services.zfs.autoSnapshot` is on fleet-wide, but it only touches
@@ -404,8 +427,8 @@ mount | grep '/srv/'
 findmnt /srv/media  # confirms device=zdata/media, fstype=zfs
 ```
 
-The four datasets that carry `nofail` — `/srv/audiobooks`, `/srv/photos`,
-`/srv/nextcloud` and `/srv/docs` — will **not** fail the boot if they are
+The five datasets that carry `nofail` — `/srv/audiobooks`, `/srv/photos`,
+`/srv/nextcloud`, `/srv/docs` and `/srv/darktable` — will **not** fail the boot if they are
 missing or mis-propertied. Their consumers refuse to start instead, which is
 the point. Check those directly rather than trusting a clean boot:
 
