@@ -262,11 +262,15 @@ it is almost always (4).
 1. Check `SSH_AUTH_SOCK` points to the gnupg socket:
    ```bash
    echo $SSH_AUTH_SOCK
-   # should be /run/user/1000/gnupg/S.gpg-agent.ssh
+   # should be /run/user/<uid>/gnupg/S.gpg-agent.ssh
    ```
-2. Check that pcscd is running:
+   `…/gcr/ssh` means GNOME's agent took over; `modules/hardware/yubikey.nix`
+   turns it off. A session from before that change needs a new login.
+2. Check that the pcscd **socket** is listening. The service itself exits when
+   idle, so `inactive` there is normal:
    ```bash
-   systemctl status pcscd
+   systemctl status pcscd.socket
+   sudo systemctl start pcscd.socket   # if it is dead
    ```
 3. Check that the card is visible to gpg:
    ```bash
