@@ -107,8 +107,9 @@ in {
       type = lib.types.listOf lib.types.path;
       default = [];
       description = ''
-        .dtstyle files imported alongside t3mujinpack. Export one from
-        darktable's styles module and commit it next to this file.
+        .dtstyle files imported alongside t3mujinpack. lgo's list is every
+        file in ./darktable-styles; export one from darktable's styles module
+        and commit it there.
       '';
     };
   };
@@ -125,7 +126,20 @@ in {
       # The XMP IS the edit for every other machine. darktable's default,
       # pinned because "never" would silently stop the sync of edits.
       "write_sidecar_files" = "on import";
+      # GPU processing. darktable switches this off itself after a start
+      # that found no device, so it stays false once the driver is fixed
+      # unless it is set here (modules/apps/graphics.nix, Rusticl).
+      "opencl" = "true";
+      # Tone mapper auto-applied to new edits: filmic, per
+      # docs/guides/darktable-workflow.md. 5.6's default is sigmoid.
+      "plugins/darkroom/workflow" = "scene-referred (filmic)";
     };
+
+    # The workflow styles (docs/guides/darktable-workflow.md), rebuilt by
+    # ./darktable-styles/generate.py — not hand-edited XML.
+    clanarchy.darktable.extraStyles = map (f: ./darktable-styles + "/${f}") (
+      lib.filter (lib.hasSuffix ".dtstyle") (lib.attrNames (builtins.readDir ./darktable-styles))
+    );
 
     clanarchy.darktable.commonSettings = {
       "ui_last/theme" = "darktable-elegant-darker";

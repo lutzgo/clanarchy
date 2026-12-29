@@ -41,6 +41,16 @@ in {
     (lib.mkIf cfg.power.enable {
       services.colord.enable = true;
 
+      # darktable's GPU path on AMD is Rusticl: mesa's OpenCL driver is a
+      # separate output, and gpu.nix only sets RUSTICL_ENABLE. darktable 5.6
+      # lists ROCm's platform but leaves it inactive, so without this it runs
+      # on the CPU. MEASURED on miralda 2026-12-29 with darktable-cltest:
+      # ROCm only -> "0 device"; plus mesa.opencl -> 780M, OpenCL ENABLED.
+      # On Intel (jens, Iris Xe Gen12) it is Intel's own OpenCL runtime (NEO).
+      hardware.graphics.extraPackages =
+        lib.optional config.clanarchy.hardware.gpu.amd.enable pkgs.mesa.opencl
+        ++ lib.optional config.clanarchy.hardware.gpu.intel.enable pkgs.intel-compute-runtime;
+
       environment.systemPackages = with pkgs; [
         darktable
         krita
