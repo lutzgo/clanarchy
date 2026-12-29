@@ -32,6 +32,12 @@ in {
   # before scdaemon first connects; avoids "No such device" race on login.
   services.pcscd.enable = true;
   systemd.services.pcscd.wantedBy = ["multi-user.target"];
+  # Do not stop it during a switch. A changed service is stopped first and
+  # started at the end, so a switch that dies in between leaves the reader dead
+  # and gpg asks to "insert the card" that is plugged in (miralda, 2026-12-29:
+  # the switch exited 101). pcscd runs with --auto-exit, so the new version is
+  # picked up the next time the socket starts it.
+  systemd.services.pcscd.restartIfChanged = false;
 
   # GnuPG agent with SSH support so the YubiKey auth subkey doubles as SSH key
   programs.gnupg.agent = {
@@ -39,6 +45,12 @@ in {
     enableSSHSupport = true;
     pinentryPackage = pkgs.pinentry-qt;
   };
+
+  # gnome-keyring switches on GNOME's own ssh agent, whose socket writes
+  # SSH_AUTH_SOCK=…/gcr/ssh into the user manager every time it starts. That
+  # agent is empty: the key is on the card, behind gpg-agent. gnupg only sets
+  # the variable when it is unset, so gcr wins and ssh offers no key at all.
+  services.gnome.gcr-ssh-agent.enable = false;
 
   # Override the pinentry-program to use the wrapper that injects Wayland env
   environment.etc."gnupg/gpg-agent.conf".text =
