@@ -570,6 +570,28 @@ in {
               ];
             };
           }
+          # A MISSING COVER IS A 404, AND A LIBRARY PAGE IS FULL OF THEM.
+          #
+          # Measured, alert 787 on 2026-12-29: the Audiobookshelf app on a
+          # visiting network asked for eleven covers and author portraits that
+          # do not exist, within four seconds. `crowdsecurity/http-probing`
+          # banned the address for 4 h, and with it Nextcloud and Jellyseerr.
+          #
+          # Only these two image routes, only with a UUID, only 404, only this
+          # host. Any other 404 here still counts as probing, and 401/403
+          # still reach clanarchy/app-api-auth-bf. `http_path` carries the
+          # query string (`?ts=…&width=600`), hence `([?]|$)`; the character
+          # class avoids escaping a backslash through Nix, YAML and expr.
+          {
+            name = "clanarchy/audiobookshelf-missing-image-whitelist";
+            description = "A book without a cover is not a probe";
+            whitelist = {
+              reason = "Audiobookshelf answers 404 for a cover or author image it does not have";
+              expression = [
+                "evt.Meta.log_type == 'http_access-log' && evt.Meta.http_status == '404' && evt.Meta.http_verb in ['GET', 'HEAD'] && evt.Meta.target_fqdn == 'audiobookshelf.${(import ./traefik/peers.nix).baseDomain}' && evt.Meta.http_path matches '^/api/(items/[0-9a-f-]{36}/cover|authors/[0-9a-f-]{36}/image)([?]|$)'"
+              ];
+            };
+          }
         ];
 
         ##################################################################
