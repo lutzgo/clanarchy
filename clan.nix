@@ -420,6 +420,43 @@
         };
       };
 
+      # ── The darktable raw archive: ernst holds all of it, the laptops work on it ─
+      # One directory per film roll: ARWs plus their XMP sidecars, which ARE the
+      # edits — run_crawler_on_start (modules/users/lgo/darktable.nix) makes each
+      # laptop pick up the other's. library.db/data.db are NOT here and never
+      # synced. zdata/darktable is snapshotted because a deletion anywhere
+      # (including darktable's "delete" on a laptop) propagates everywhere.
+      # A laptop that should not hold every roll ignores some: see
+      # machines/jens/configuration.nix and docs/guides/darktable-sync.md.
+      # ignorePerms: ernst's tree is syncthing's, the laptops' is lgo's.
+      syncthing-darktable = {
+        module = {
+          name = "syncthing";
+          input = "clan-core";
+        };
+        roles.peer.machines.ernst.settings = {
+          openDefaultPorts = true;
+          folders.darktable = {
+            path = "/srv/darktable";
+            ignorePerms = true;
+          };
+        };
+        roles.peer.machines.miralda.settings = {
+          openDefaultPorts = true;
+          folders.darktable = {
+            path = "/home/lgo/Pictures/Darktable";
+            ignorePerms = true;
+          };
+        };
+        roles.peer.machines.jens.settings = {
+          openDefaultPorts = true;
+          folders.darktable = {
+            path = "/home/lgo/Pictures/Darktable";
+            ignorePerms = true;
+          };
+        };
+      };
+
       # ── Wi-Fi ───────────────────────────────────────────────────────────────
       # Official clan wifi service — replaces the bespoke modules/wifi.nix and
       # the wifi-home vars generator.  The SSID and PSK are prompted at

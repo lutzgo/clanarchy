@@ -201,5 +201,10 @@
     "/var/lib/containers"
   ];
 
+  # /srv/darktable is `nofail` (disko.nix). Without its dataset the path is
+  # an empty directory on zroot, and Syncthing must not serve that as the raw
+  # archive: no mount, no Syncthing (the ROM folders pause with it).
+  systemd.services.syncthing.unitConfig.RequiresMountsFor = ["/srv/darktable"];
+
   system.stateVersion = "26.05";
 }
