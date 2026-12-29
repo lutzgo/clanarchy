@@ -13,7 +13,24 @@
 #
 # GNU coreutils/findutils/diffutils are shadowed by uutils (Rust) in lgo's
 # PATH. System services keep GNU: their units name pkgs.coreutils paths.
-{pkgs, ...}: {
+{
+  lib,
+  pkgs,
+  ...
+}: let
+  # 0.11.0's exec tests cannot find their helper binary on the 2026-12-28
+  # nixpkgs, so the build fails. nixpkgs fixed it with this test-only patch
+  # (37333310, 2026-12-29). Applied only while upstream carries no patches,
+  # so the next flake update that brings the fix drops it on its own.
+  uutils-findutils = pkgs.uutils-findutils.overrideAttrs (o: {
+    patches =
+      (o.patches or [])
+      ++ lib.optional ((o.patches or []) == []) (pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/NixOS/nixpkgs/37333310f8a97246a96f5816f2a2735f89183640/pkgs/by-name/uu/uutils-findutils/fix-testing-commandline-path.diff";
+        hash = "sha256-ncpG5to4Ostk6t2yb/rjPtWZ+kO0qdDAsTwG6hIjoxw=";
+      });
+  });
+in {
   home.packages = with pkgs; [
     uutils-coreutils-noprefix
     uutils-findutils
