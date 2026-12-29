@@ -90,6 +90,7 @@ nav:
     - Noctalia configuration: guides/noctalia-profiles.md
     - Umbriel wishlist: guides/umbriel-wishlist.md
     - OBS / Sony webcam: guides/obs-sony-webcam.md
+    - darktable workflow (A7R V): guides/darktable-workflow.md
   - Runbooks:
     - ZFS auto-snapshot opt-in: runbooks/zfs-auto-snapshot-optin.md
     - ernst zroot drive replacement: runbooks/ernst-zroot-drive-replacement.md
