@@ -271,6 +271,8 @@ in {
         ./lgo/yazi.nix
         # Modern CLI: bat, eza, dust, btm, zoxide, delta, tldr, drill, uutils…
         ./lgo/cli.nix
+        # darktable: managed darktablerc keys, LUT path, t3mujinpack styles.
+        ./lgo/darktable.nix
       ];
 
       clanarchy.consoleDesktop.enable = true;
