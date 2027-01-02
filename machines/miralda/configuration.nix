@@ -29,12 +29,6 @@
     sdr_gamut = "srgb";
   };
 
-  # Darktable exports in ~/Pictures/immich-inbox go to Immich on ernst
-  # (modules/immich-upload.nix). Its `immich-api-key` prompt needs Immich's
-  # accounts first; turn on with `clan vars generate miralda --generator
-  # immich-api-key`, then deploy, at a TTY, never answered blank.
-  clanarchy.immich.upload.enable = true;
-
   # ESP by disk id: model+serial survives reinstalls, unlike the PARTUUID
   # (re-minted by every mkfs) and the partlabel (`disk-main-ESP` on every
   # machine and installer stick, see modules/disko/btrfs.nix).

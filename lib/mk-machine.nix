@@ -62,7 +62,5 @@
       ../modules/users/lgo.nix
       ../modules/users/sabine.nix
       ../modules/users/sgo.nix
-      # Watched darktable export folder pushed to Immich (miralda, jens).
-      ../modules/immich-upload.nix
     ];
 }

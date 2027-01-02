@@ -668,7 +668,8 @@
         # zdata/darktable — lgo's darktable raw archive: ARWs and their XMP
         # sidecars (the edits), one directory per film roll. Synced to the
         # laptops' ~/Pictures/Darktable by Syncthing. NOT Immich's: Immich
-        # gets the finished exports (modules/immich-upload.nix).
+        # gets the finished exports, from darktable's Immich export target
+        # (modules/users/lgo/darktable.nix).
         #
         # recordsize=1M: 25–40 MB raws, written once; the XMPs are rewritten
         #   WHOLE, never in place, so 1M costs them nothing. Set at creation.

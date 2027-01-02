@@ -6,8 +6,8 @@
 #
 # ── WHAT THIS SERVES, AND FOR WHOM ──────────────────────────────────────────
 #
-#   lgo      FP5 app auto-backup, plus finished darktable exports pushed from
-#            miralda and jens (see modules/immich-upload.nix).
+#   lgo      FP5 app auto-backup, plus finished darktable exports uploaded by
+#            darktable on miralda and jens (modules/users/lgo/darktable.nix).
 #   sgo      FP4 app auto-backup.  Sarinah's own account, her own library.
 #   Sabine   NO ACCOUNT.  She is sent shared album links, which Immich serves
 #            UNAUTHENTICATED to whoever holds the URL.  That is a property of
@@ -80,10 +80,10 @@
 #   does not exist until after the first deploy: it is minted in the web UI by
 #   an account that cannot be created before the server is running.  It is
 #   therefore NOT a clan var on this machine.  `photo-import` takes it from the
-#   environment at the moment an operator runs it (see below), and the laptop
-#   uploader — which is a recurring timer and so genuinely needs a stored one —
-#   takes it from a clan var on ITS machine, generated as an explicit ordered
-#   step.  See modules/immich-upload.nix.
+#   environment at the moment an operator runs it (see below), and darktable on
+#   the laptops — which sends one at every export, so genuinely needs a stored
+#   one — takes it from the shared clan var `darktable-immich-key`
+#   (modules/users/lgo.nix), generated once the account exists.
 #
 # ── AUTH: THE APPLICATION'S, AND THIS IS THE FLEET'S THIRD app-API NAME ─────
 #
@@ -205,7 +205,7 @@
   ...
 }: let
   ############################################################################
-  # Immich, immich-cli and immich-go come from the one channel like everything
+  # Immich and immich-go come from the one channel like everything
   # else.  They used to be the fleet's loudest exception: 26.05 shipped immich
   # 2.7.5, nixpkgs marked it insecure (CVE-2026-59258, CVE-2026-82272) with
   # "Immich 3.x.x is available in NixOS 26.11", and a 26.05 bump refused to
@@ -215,11 +215,6 @@
   # That block named its own end condition — "drop this pin when clan-core's
   # nixpkgs carries immich 3.x (26.11)" — and this is it.  The version is now
   # whatever the lock says, which is the point of having one lock.
-  #
-  # immich-cli is still versioned in lockstep with the server, and still
-  # matters: a client a major behind the server breaks the upload timer in
-  # modules/immich-upload.nix QUIETLY.  One channel is what keeps them
-  # together now, rather than two hand-matched pins.
   immichPkg = pkgs.immich;
   immichGoPkg = pkgs.immich-go;
 
