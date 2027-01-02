@@ -121,6 +121,10 @@ zfs get clanarchy:seeded,clanarchy:seeded-from zdata/vm/hass
 - **Stop is a clean shutdown.** `ExecStop` presses the ACPI power button over
   QMP and waits up to 110 s. Only then does systemd SIGTERM qemu, which would
   otherwise cut the guest's power.
+- **A replugged radio comes back by itself.** qemu gives up on a device after
+  three failed opens; `haos-<name>-usb-reattach.service`, started by udev,
+  then reattaches it. If an add-on stays stopped afterwards, start it with
+  `ha apps start <slug>` (the Supervisor stops retrying after a while).
 - **Growing the disk:** `zfs set volsize=96G zdata/vm/hass`, then restart.
   HAOS grows its data partition on boot.
 - **A new disk from scratch:** stop the unit, `zfs destroy zdata/vm/hass`,
