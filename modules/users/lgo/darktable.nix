@@ -19,12 +19,9 @@
   # t3mujinpack differ from this tag only in the version string inside
   # <description>. master rewrites them onto newer modules (channelmixerrgb),
   # which changes the look, so a bump is a decision and not a routine update.
-  t3mujinpack = pkgs.fetchFromGitHub {
-    owner = "t3mujinpack";
-    repo = "t3mujinpack";
-    rev = "v0.6.0";
-    hash = "sha256-FFtZOC5rF+w6gUSuQN296nm5lpmtIdggaC/+7yhEXRA=";
-  };
+  # The pin is in ./t3mujinpack.json because ernst's release-watch reads it
+  # too, to say what a new release would replace.
+  t3mujinpack = pkgs.fetchFromGitHub (lib.importJSON ./t3mujinpack.json);
 
   styleFiles =
     map (f: "${t3mujinpack}/${f}")
