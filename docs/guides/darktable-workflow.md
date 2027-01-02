@@ -289,21 +289,54 @@ opened by a newer darktable cannot be opened by an older one.
 ## Display calibration
 
 The X-Rite / Calibrite **Display Pro HL** works with ArgyllCMS as an
-i1Display Pro (MEASURED on miralda: `spotread` opens it as lgo, through the
-existing `uaccess` rules). DisplayCAL and ArgyllCMS come with
+i1Display Pro (MEASURED on miralda: it opens as lgo, through the existing
+`uaccess` rules). ArgyllCMS and DisplayCAL come with
 `clanarchy.apps.graphics.power`.
 
-Whether Umbriel applies an ICC profile or calibration curves has not been
-checked, so assume it does not: a profile then helps only the applications
-that apply it themselves, and darktable does.
+**Umbriel colour-manages the whole screen** (1.1.0): an output's
+`color_profile` (an ICC file) with `sdr_gamut = "srgb"` maps everything
+untagged, which is nearly every application, from sRGB into the panel's
+measured primaries, and applies the profile's `vcgt` calibration curves.
+`umbriel color` shows the state (`mapping staged: yes, vcgt staged: yes`).
+Umbriel imports matrix-shaper profiles only with **one shared curve** for
+the three channels, which is Argyll's `colprof -aS`.
 
-1. Profile in DisplayCAL **without calibration curves** (tone curve *as
-   measured*), since nothing would load them.
-2. Copy the `.icc` to `~/.config/darktable/color/out/`.
-3. In the darkroom, right-click the softproof button and pick it as the
-   **display profile**.
-4. Measure at the brightness you edit at, about 100 to 120 cd/m², and keep it
-   there. No night-light tools.
+So **darktable's display profile stays sRGB**. Picking the panel profile in
+darktable as well would correct twice.
 
-A poor profile does more harm than plain sRGB: if the result looks odd, go
-back to sRGB.
+### miralda (done 2027-01-02)
+
+`machines/miralda/eDP-1.icc`, set in `machines/miralda/configuration.nix`.
+Measured at 40 % backlight:
+
+| | Bare panel | Through the profile |
+|---|---|---|
+| White | 179 cd/m² at 60 %; 90 cd/m² at 40 % | 90 cd/m² |
+| White point | 6658 K, 1.0 ΔE from daylight | **6528 K, 0.2 ΔE** |
+| Gamma | 2.20 | 2.20 |
+| Contrast | 1509 : 1 | 1412 : 1 |
+
+Profile accuracy 0.19 ΔE2000 average, 0.92 maximum (`profcheck`). The panel
+covers 96 % of sRGB, 70 % of Adobe RGB, 69 % of Display P3: an sRGB-class
+screen. **Edit at 40 % backlight**: the profile is exact at the brightness
+it was measured at.
+
+### Measuring (again, or another machine)
+
+The script and every measurement sit in `~/goclan/Hobbys/Fotografie/ICC/`:
+`profile-miralda.sh report` (bare-panel report, 1 minute), `full`
+(calibrate and profile, about 40 minutes) or `profile` (profile with the
+same day's calibration, about 7 minutes). Before it runs:
+
+1. Screen on for 30 minutes, the editing brightness set, no night light,
+   laptop on mains.
+2. The meter's diffuser **swung away** ("sensor in wrong position … ambient
+   filter" otherwise), the lens flat on the screen centre, the weight behind
+   the lid.
+3. Umbriel must not be mapping the output: `umbriel config unset
+   'output."eDP-1".color_profile'` first, or the script refuses.
+4. Nobody touches the laptop: any key aborts a reading.
+
+Then copy the new `.icc` over `machines/<machine>/eDP-1.icc`. Live, without a
+deploy: `umbriel config set 'output."eDP-1".color_profile' '"<path>"'` and
+`… sdr_gamut '"srgb"'` (memory only, until the next login).

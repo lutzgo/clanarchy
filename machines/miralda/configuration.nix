@@ -15,6 +15,20 @@
 
   clanarchy.hardware.cpu = "amd";
 
+  # The panel's measured profile (BOE 0x0BCA), applied by Umbriel to the whole
+  # screen: untagged sRGB is mapped into the panel's primaries, and the
+  # profile's vcgt calibrates white and grey. Then darktable's display profile
+  # stays sRGB, or it would correct twice. MEASURED 2027-01-02 with the i1Display
+  # Pro HL at 40 % backlight (90 cd/m²), D65, gamma 2.2: profile error 0.19
+  # ΔE2000 average, 0.92 max; panel covers 96 % of sRGB; through the mapping the
+  # white reads 6528 K, 0.2 ΔE from daylight (bare panel: 6658 K, 1.0 ΔE).
+  # Remeasure if the panel ages or the editing brightness changes:
+  # docs/guides/darktable-workflow.md, "Display calibration".
+  clanarchy.desktop.umbriel.outputs."eDP-1" = {
+    color_profile = "${./eDP-1.icc}";
+    sdr_gamut = "srgb";
+  };
+
   # Darktable exports in ~/Pictures/immich-inbox go to Immich on ernst
   # (modules/immich-upload.nix). Its `immich-api-key` prompt needs Immich's
   # accounts first; turn on with `clan vars generate miralda --generator
