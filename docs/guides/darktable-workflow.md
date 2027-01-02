@@ -24,7 +24,7 @@ one in the lighttable's *styles* module, or in the darkroom's style button.
 8. **Color balance rgb**: the overall grade, **and the global contrast**
 9. **Filmic rgb** again, the **same** instance: fine-tune white and black
 10. **Fine sharpening**: `workflow|sharpen|…`, only if needed, at 100 %
-11. **Export**
+11. **Export** to **Immich** ([below](#export-to-immich))
 
 Every step is one module instance. Never create a new instance for a step:
 reopen the module. Filmic in particular exists once (a second one would tone
@@ -263,6 +263,34 @@ roll is C-41 developed and lab-scanned, which renders more like RA-4
 paper. spektrafilm's own builder can make that variant (Vision3 on Portra
 Endura paper) but was not run here. M-MODE has no 50D LUT, so there is no
 Cyberpunk 100D style.
+
+## Export to Immich
+
+The export module's *target storage* has an **Immich** entry (darktable's
+`immich.lua`, on miralda and jens). It uploads the export straight to
+photos.goclan.org and remembers, in two tags on the image
+(`immich|asset|…`, `immich|change|…`), which asset it became:
+
+- **Skip unchanged** (on): an image exported before and not edited since is
+  skipped without asking the server.
+- **Re-export behavior**, for an edited image: *Delete/Trash & Stack* (the
+  default) trashes the old version and stacks the new one in its place, so
+  the library keeps one picture and its albums.
+- **Album mode**: *Copy albums from existing asset* (the default) puts a
+  re-export into the old version's albums. *Copy existing + Custom* or *Use
+  Album Title* also add it to the album in *Album Title*, which is created if
+  needed and prefilled with the roll's folder name.
+
+The file format is chosen below it as for any export (JPEG). RAWs never go
+to Immich: they stay in `~/Pictures/Darktable` (Syncthing).
+
+The server and the key are set by the configuration, so there is nothing to
+fill in under *preferences → lua options*. The key is the clan var
+`darktable-immich-key`, one for both laptops, minted in Immich under
+*Account Settings → API Keys* with these permissions: `asset.read`,
+`asset.upload`, `asset.update`, `asset.delete`, `album.read`,
+`album.create`, `albumAsset.create`, `stack.create`. A failed export names
+a missing one.
 
 ## GPU
 
