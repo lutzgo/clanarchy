@@ -124,9 +124,6 @@
     desktopTools.enable = true;
   };
 
-  # Off for the same reason as on jens: its prompt would block every deploy.
-  clanarchy.immich.upload.enable = false;
-
   clanarchy.hardware.cpu = "arm"; # no x86 microcode
 
   # What the laptop role gives miralda/jens, which this machine does not take

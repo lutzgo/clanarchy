@@ -19,8 +19,8 @@ Three places, and the choice is about **how a machine opts in**, not about size.
 | `service-modules/<name>.nix` | Assignment is a **role** — different machines take different parts of the same feature | Registered in `clan.nix` as `@clanarchy/<name>`, assigned per machine in `inventory.instances` |
 
 **Default to the first.** It is the dominant pattern in this repo and the one that scales:
-`modules/hardware/convertible.nix`, `modules/hardware/zsa.nix`,
-`modules/nix-remote-builder.nix` and `modules/immich-upload.nix` are all imported by every
+`modules/hardware/convertible.nix`, `modules/hardware/zsa.nix`
+and `modules/nix-remote-builder.nix` are all imported by every
 machine and do nothing at all until one opts in. That keeps `flake.nix` from growing a line
 per machine per feature, and it means enabling the feature later is a one-line change in
 one file.

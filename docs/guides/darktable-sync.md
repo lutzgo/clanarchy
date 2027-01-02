@@ -9,7 +9,7 @@ moves between them is files, never darktable's databases.
 | `library.db`, `data.db` | `~/.config/darktable`, per machine | **Not at all.** SQLite files that darktable holds open; syncing them corrupts them |
 | Settings, styles (t3mujinpack) | `modules/users/lgo/darktable.nix` | home-manager, at every switch and boot |
 | LUTs | `~/goclan/Hobbys/Fotografie/LUT` | Nextcloud |
-| Finished exports | Immich | `modules/immich-upload.nix` |
+| Finished exports | Immich | darktable's *Immich* export target (`modules/users/lgo/darktable.nix`) |
 
 One directory per film roll, named `YYYYMMDD…` (darktable's import default).
 Keep that prefix: selective sync relies on it.

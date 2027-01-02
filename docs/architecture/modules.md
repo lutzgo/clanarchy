@@ -9,7 +9,7 @@ Where the shared code lives. Adding something new:
   blocks. Each uses helpers from `lib/mk-machine.nix`.
 - `lib/mk-machine.nix` — `mkModuleArgs`, `stylixKmsconFix`, and the two shared
   import lists: **`commonBase`** (every machine) and **`commonHeadful`**
-  (`commonBase` + stylix + display + NM DNS routing + apps + immich-upload +
+  (`commonBase` + stylix + display + NM DNS routing + apps +
   the Umbriel desktop + the user modules, all inert until enabled).
   `ernst` takes `commonBase`; the others take `commonHeadful`. **Which desktop
   and which people a machine has is set in its `configuration.nix`**
@@ -113,7 +113,6 @@ body on `clanarchy.rootfs`, the same pattern as `channel.nix`.
 |------|---------|
 | `virtualisation.nix` | libvirt / qemu / podman shared setup |
 | `caldav-sync.nix` | CalDAV sync helpers |
-| `immich-upload.nix` | A watched darktable export folder pushed to Immich. Inert until enabled |
 | `gaming-shortcuts.nix` | `clanarchy.gaming.{user,shortcuts}` (imported by `desktop/gamescope.nix`): declarative non-Steam entries merged into Steam's binary `shortcuts.vdf`, matching on name and leaving hand-added entries alone |
 | `observability/zfs-ntfy.nix` | ZFS event notifications to ntfy |
 

@@ -246,7 +246,8 @@ make it obtainable — plus every other deploy until someone breaks the cycle.
 M22 built exactly that and had to be changed on deploy day: the laptop uploader
 now ships `clanarchy.immich.upload.enable = false`, so the generator is not
 declared at all, and enabling it is a deliberate second step after the accounts
-exist. See `modules/immich-upload.nix`.
+exist. (That uploader is retired since 2027-01; its successor,
+`darktable-immich-key`, passes the test below: Immich and its accounts exist.)
 
 **The test to apply before adding a prompted generator.** Ask: *can this value
 be obtained right now, with the fleet in whatever state it is in?*

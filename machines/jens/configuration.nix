@@ -46,11 +46,6 @@
   # modules/hardware/convertible.nix and modules/desktop/umbriel-hm.nix.
   clanarchy.hardware.convertible.enable = true;
 
-  # Off deliberately: its `immich-api-key` prompt would block every deploy
-  # until answered. Turn on with `clan vars generate jens --generator
-  # immich-api-key`, then deploy, at a TTY (modules/immich-upload.nix).
-  clanarchy.immich.upload.enable = false;
-
   # darktable rolls this laptop does NOT hold (clan.nix, syncthing-darktable):
   # everything before 2026. Rolls are named YYYYMMDD…, so a year prefix
   # covers them. To free space: add the pattern, deploy, THEN delete the local

@@ -101,9 +101,9 @@
 #   existing prompts.  Not worth that for a dashboard number.
 #
 # * AN IMAP CONSUMPTION PATH and a laptop watch folder.  Both were offered and
-#   both were declined.  The SANE/hplip scanner is on miralda and jens, so
-#   modules/immich-upload.nix's quiescence-timer shape is the route if flatbed
-#   scanning ever becomes a habit.
+#   both were declined.  The SANE/hplip scanner is on miralda and jens, so a
+#   timer that picks up only files unmodified for a minute is the route if
+#   flatbed scanning ever becomes a habit.
 #
 # * AN OFF-BOX BACKUP, because there is none anywhere in this fleet and this
 #   file is not the place to invent one.  ZFS snapshots live on the same pool as
@@ -1344,8 +1344,7 @@ in {
           #
           # The inbox is a host directory, bind-mounted in, written by a
           # DIFFERENT PRINCIPAL (Nextcloud, over WebDAV).
-          # modules/immich-upload.nix:29-44 is this fleet's own argument
-          # against inotify on an ingest directory: it reports a file the
+          # inotify on an ingest directory reports a file the
           # moment it APPEARS, which for an upload in flight is while it is
           # still being written — and a partial PDF consumes perfectly
           # happily into a corrupt document with a valid checksum, so the
