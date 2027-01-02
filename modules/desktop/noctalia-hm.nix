@@ -155,6 +155,12 @@ in {
           {
             avatar_path = "${config.home.homeDirectory}/.face";
             settings_show_advanced = true;
+            # Apps opened from the launcher otherwise run inside
+            # noctalia-umbriel.service and die with it. Home Manager restarts
+            # that unit when it changes, which killed the terminal running
+            # `clan machines update miralda` and left the switch half done
+            # (exit 101, 2026-12-16 and 2026-12-29).
+            launch_apps_as_systemd_services = true;
           }
           # noctalia-greeter takes colours, wallpaper, theme mode and font
           # from this shell: sync them whenever they change. Key checked with
