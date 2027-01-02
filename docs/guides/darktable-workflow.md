@@ -22,9 +22,14 @@ one in the lighttable's *styles* module, or in the darkroom's style button.
 6. **Local contrast**: `workflow|local contrast|clarity` or `…|diffuse`
 7. **Color equalizer**: individual colours
 8. **Color balance rgb**: the overall grade, **and the global contrast**
-9. **Filmic rgb** again: fine-tune white and black
+9. **Filmic rgb** again, the **same** instance: fine-tune white and black
 10. **Fine sharpening**: `workflow|sharpen|…`, only if needed, at 100 %
 11. **Export**
+
+Every step is one module instance. Never create a new instance for a step:
+reopen the module. Filmic in particular exists once (a second one would tone
+map twice). Extra instances come only from the styles that name them (local
+contrast, sharpen, film looks).
 
 Steps 4 to 8 follow darktable's processing order, so each module works on
 what the one before it produced. Filmic comes early only because it decides
@@ -62,6 +67,26 @@ The tone mapper for new edits is **filmic**: `plugins/darkroom/workflow` is set
 by `modules/users/lgo/darktable.nix`, because 5.6's default is sigmoid. AgX is
 the third choice there and worth a test on contrasty images. Only ever use
 **one** tone mapper.
+
+## Reusing one module's settings on other images
+
+No style needed:
+
+| Where | Copy | Paste |
+|---|---|---|
+| lighttable, *history stack* module, or the keys | **selective copy…** (Ctrl+Shift+C), tick only e.g. color balance rgb | select the other images, **selective paste…** (Ctrl+Shift+V) |
+| darkroom | the same keys work on the open image and on images selected in the filmstrip | |
+
+Plain Ctrl+C / Ctrl+V copy and paste the whole edit. Leave out the modules
+that belong to each image (exposure, white balance, lens correction): they
+are set per image. The history stack module's *mode* decides what paste
+does: **append** (the default) adds the copied modules to the target's
+edit, replacing the same module instance; **overwrite** throws the target's
+edit away first.
+
+For settings you reuse often, a module **preset** is quicker than a style:
+the module's presets menu (☰) → *store new preset*. It applies one module
+with a click, and can be auto-applied by camera, lens or ISO.
 
 ## The base style: `workflow|base|A7R V`
 
@@ -181,6 +206,63 @@ Not a style, by hand:
   each colour becomes.
 - **Split toning**: color balance rgb, 4 ways tab: cool shadows, warm
   highlights.
+
+## Film looks
+
+`workflow|film|…`: look-alikes of the **Cyberpunk** 35 mm films, which are
+Kodak Vision3 cinema negative re-spooled without its anti-halation backing
+and developed in C-41. Judged by eye against a night frame, not measured
+against real scans: an impression of the film, not a copy.
+
+| Style | Film | Parts |
+|---|---|---|
+| `Cyberpunk 800T` | Vision3 500T (also sold as 320T, 640T) | 500T LUT, halation, coarse grain |
+| `Cyberpunk 800T daylight` | the same, shot in daylight | + tungsten film's blue cast |
+| `Cyberpunk 400D` | Vision3 250D | 250D LUT, lighter halation, medium grain |
+
+Each part is its own module instance, so a style adds to an edit and does
+not replace the white balance or the grade (MEASURED: on an image with a
+color calibration and a color balance rgb, both stayed and the style added
+its own instances):
+
+- **Colour**: LUT 3D with a spektrafilm Vision3 LUT (below), after filmic.
+- **Blue cast** (daylight only): a second color calibration instance,
+  *tungsten film*, adapting from illuminant A. That is what a film balanced
+  for 3200 K does under daylight. Blue minus red rose from −8.6 to +30.5
+  on the test frame.
+- **Halation**: a color balance rgb instance, *halation*, with a red-orange
+  global offset behind a parametric mask on bright scene luminance, blurred
+  60 px. The glow lands on and around light sources, over dark objects too,
+  as on the film. Hue 45°: 20° rendered magenta.
+- **Grain**: the grain module, lightness channel.
+
+The LUT darkens and adds contrast, as the dense 2383 print does (MEASURED:
+mean RGB 31 instead of 47 on the test frame): raise exposure after applying.
+A LUT missing from the LUT folder leaves the image unchanged, with only
+`[lut3d] invalid cube file` in darktable's log.
+
+Tune each part in its own instance: the halation instance's chroma and mask
+blur, the grain module's strength. The real blue cast depends on the
+daylight's colour, so adjust *tungsten film*'s illuminant if it is too much.
+
+**The LUTs** are not in the repository. They sit in the LUT folder, which
+syncs through Nextcloud, at `~/goclan/Hobbys/Fotografie/LUT/spektrafilm/`:
+
+| File | SHA-256 |
+|---|---|
+| `VISION3-500T-SRGB.cube` | `987c6aa3dc7ce54d54c5b420be18b9069cac7e7c4d1e388cc03adeb4eb6ee51f` |
+| `VISION3-250D-SRGB.cube` | `8a1cdc48446ebeec64b98cbdb3b12dc3f5b9b416de350c0a1e7f8f54f816b6f7` |
+
+They are from [M-MODE's free LUTs](https://github.com/monoproxy/m-mode-luts)
+(commit `29f78a6`, folder `luts/spektrafilm/`), baked from
+[spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea
+Volpato, a spectral film simulation. Licence CC BY-SA 4.0: free to use and
+share with credit, and the licence files sit beside the LUTs. They model
+the negative printed on Kodak 2383 cinema print film, while a Cyberpunk
+roll is C-41 developed and lab-scanned, which renders more like RA-4
+paper. spektrafilm's own builder can make that variant (Vision3 on Portra
+Endura paper) but was not run here. M-MODE has no 50D LUT, so there is no
+Cyberpunk 100D style.
 
 ## GPU
 

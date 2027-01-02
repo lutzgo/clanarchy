@@ -127,6 +127,82 @@ STYLES = [
       from_preset("compress shadows/highlights | EIGF | soft", "toneequal")]),
 ]
 
+# ---- Film looks (docs/guides/darktable-workflow.md, "Film looks") --------
+# The colour is a spektrafilm Vision3 LUT in the LUT folder (the lut3d root,
+# plugins/darkroom/lut3d/def_path); grain and halation are not in the LUT.
+LUT_DIR = "spektrafilm"
+
+
+def lut3d(cube):
+    # lut3d v3: path relative to the LUT folder, sRGB, tetrahedral, no
+    # compressed LUT. Pipe position: right after filmic, display-referred.
+    p = struct.pack("<512sii", f"{LUT_DIR}/{cube}".encode(), 0, 0)
+    p += struct.pack("<i", 0) + bytes(2048 * 2 * 3) + bytes(128)
+    return (3, "lut3d", p, BLEND, BLEND_V, "", 0)
+
+
+def grain(coarseness, strength):
+    # grain v2: lightness channel; coarseness in the GUI's ISO-like units
+    p = struct.pack("<ifff", 2, coarseness / 213.2, strength, 100.0)
+    return (2, "grain", p, BLEND, BLEND_V, "", 0)
+
+
+def tungsten_in_daylight():
+    # A second color calibration instance that adapts from illuminant A
+    # (3200 K-ish) to the pipe's white: what a tungsten-balanced film does
+    # under daylight, the blue cast. The first instance keeps the real WB.
+    v, p, b, bv = preset("basic channel mixer", "channelmixerrgb")
+    p = bytearray(p)
+    struct.pack_into("<i", p, 120, 1)  # illuminant: DT_ILLUMINANT_A
+    struct.pack_into("<i", p, 132, 1)  # adaptation: DT_ADAPTATION_CAT16
+    return (v, "channelmixerrgb", bytes(p), b, bv, "tungsten film", 1)
+
+
+def halation_blend():
+    # Parametric mask on scene luminance (g_in), blurred: covers the light
+    # sources and spills around them; the red lands there, as halation does.
+    b = bytearray(BLEND)
+    struct.pack_into("<IiIffIiI", b, 0,
+                     1 | 4,     # mask_mode: enabled + conditional
+                     4,         # blend_cst: RGB scene
+                     0x18,      # blend_mode: normal
+                     0.0, 100.0,
+                     0,         # mask_combine
+                     0,         # mask_id
+                     1 << 0)    # blendif: g_in only
+    struct.pack_into("<f", b, 40, 60.0)  # blur_radius
+    struct.pack_into("<4f", b, 68, 0.5, 1.0, 1.0, 1.0)  # g_in: from ~+1.5 EV over grey
+    return bytes(b)
+
+
+HALATION_HUE = 45.0  # red-orange; 20° renders magenta (MEASURED, see the guide)
+
+
+def halation(chroma):
+    # color balance rgb v5: global offset towards red-orange (hue 20°)
+    v, _, _, bv = preset("basic colorfulness | standard", "colorbalancergb")
+    vals = [0.0] * 32
+    vals[9], vals[10], vals[11] = 0.0, chroma, HALATION_HUE  # global Y, C, H
+    vals[12], vals[14] = 1.0, 1.0                     # shadows/highlights weight
+    vals[28], vals[30] = 0.1845, 0.1845               # grey fulcrums
+    p = struct.pack("<32fi", *vals, 1)                # saturation formula v5
+    return (v, "colorbalancergb", p, halation_blend(), bv, "halation", 1)
+
+
+FILM = [
+    ("workflow|film|Cyberpunk 800T",
+     "Vision3 500T repack, C-41: spektrafilm Vision3 500T LUT, halation, coarse grain",
+     [halation(0.25), lut3d("VISION3-500T-SRGB.cube"), grain(1600, 30.0)]),
+    ("workflow|film|Cyberpunk 800T daylight",
+     "The same, shot in daylight: tungsten film's blue cast added",
+     [tungsten_in_daylight(), halation(0.25), lut3d("VISION3-500T-SRGB.cube"),
+      grain(1600, 30.0)]),
+    ("workflow|film|Cyberpunk 400D",
+     "Vision3 250D repack, C-41: spektrafilm Vision3 250D LUT, halation, medium grain",
+     [halation(0.18), lut3d("VISION3-250D-SRGB.cube"), grain(800, 22.0)]),
+]
+STYLES += FILM
+
 for name, desc, items in STYLES:
     old = db.execute("SELECT id FROM styles WHERE name=?", (name,)).fetchone()
     if old:
@@ -136,7 +212,8 @@ for name, desc, items in STYLES:
         "INSERT INTO styles(name, description, iop_list) VALUES (?, ?, NULL)", (name, desc)
     ).lastrowid
     for num, (v, op, p, b, bv, mname, edited) in enumerate(items):
-        prio = 1 if op == "diffuse" and mname not in ("", "local contrast") else 0
+        # A named instance is an extra one, next to the module's first.
+        prio = 1 if mname not in ("", "local contrast") else 0
         db.execute(
             "INSERT INTO style_items VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)",
             (sid, num, v, op, p, b, bv, prio, mname, edited),
