@@ -1,0 +1,3752 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="NixOS declarative configuration — guides and option reference">
+      
+      
+      
+        <link rel="canonical" href="https://lutzgo.github.io/clanarchy/guides/darktable-workflow/">
+      
+      
+        <link rel="prev" href="../obs-sony-webcam/">
+      
+      
+        <link rel="next" href="../../runbooks/zfs-auto-snapshot-optin/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>darktable workflow (A7R V) - Clanarchy</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#darktable-scene-referred-workflow-for-the-a7r-v" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Clanarchy" class="md-header__button md-logo" aria-label="Clanarchy" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Clanarchy
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              darktable workflow (A7R V)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="orange"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="orange"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/lutzgo/clanarchy" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    lutzgo/clanarchy
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../invariants/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Invariants
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../standing-notes/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Standing notes
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../ledger/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Interim-rule ledger
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../history/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  History
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../architecture/machines/" class="md-tabs__link">
+          
+  
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../deploy/" class="md-tabs__link">
+          
+  
+  
+  Operate
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../jj-workflow/" class="md-tabs__link">
+          
+  
+  
+  Build
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../ernst-app-api-ingress/" class="md-tabs__link">
+          
+  
+  
+  Services
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../htpc-bigscreen/" class="md-tabs__link">
+          
+  
+  
+  Machines
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../runbooks/zfs-auto-snapshot-optin/" class="md-tabs__link">
+          
+  
+  
+  Runbooks
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../incidents/ernst-slot12-drop-2026-08-11/" class="md-tabs__link">
+          
+  
+  
+  Incidents
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../reference/" class="md-tabs__link">
+          
+  
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Clanarchy" class="md-nav__button md-logo" aria-label="Clanarchy" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Clanarchy
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/lutzgo/clanarchy" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    lutzgo/clanarchy
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../invariants/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Invariants
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../standing-notes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Standing notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interim-rule ledger
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../history/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    History
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/machines/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/modules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Modules and clan services
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/decisions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Decisions that bite
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operate
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operate
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deploy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploying
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../updating-the-fleet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Updating the fleet
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../accepting-pull-requests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Accepting pull requests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../networking/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Networking
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../vpn-guest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The VPN guest
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../impermanence/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impermanence
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../remote-unlock/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Remote unlock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../firmware-updates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Firmware updates
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../yubikey/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    YubiKey
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../yubikey-two-keys/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Two YubiKeys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../totp-keepassxc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TOTP seeds in KeePassXC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../authelia-2fa/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authelia second factors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Build
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Build
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../jj-workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The jj workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../formatting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Formatting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adding-a-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding a module or option
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../adding-a-machine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Adding a machine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../first-time-install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    First-time install
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Services
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Services
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ernst-app-api-ingress/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ernst app-API ingress
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ernst-zdata-datasets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ernst zdata datasets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mail/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mail
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reading-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The reading stack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../music-pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The music pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../youtube/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    YouTube playlists
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mediathek/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mediathek downloads
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../disc-ripping/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ripping discs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../navidrome-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Navidrome clients
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../darktable-sync/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    darktable across machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../document-store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The document store
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../finance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Household finances
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../courses/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Video courses in Jellyfin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Machines
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Machines
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../htpc-bigscreen/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTPC / Plasma Bigscreen
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../htpc-controllers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    HTPC / game controllers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../birte-emulation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Emulation on birte
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../noctalia-profiles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Noctalia configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../umbriel-wishlist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Umbriel wishlist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../obs-sony-webcam/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OBS / Sony webcam
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    darktable workflow (A7R V)
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    darktable workflow (A7R V)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-short-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The short version
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#processing-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Processing order
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-darktable-applies-by-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What darktable applies by itself
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reusing-one-modules-settings-on-other-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reusing one module's settings on other images
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-base-style-workflowbasea7r-v" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The base style: workflow|base|A7R V
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tone
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#local-contrast" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local contrast
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#colour" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Colour
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fine-sharpening" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fine sharpening
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#black-and-white" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Black and white
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#film-looks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Film looks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gpu" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GPU
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#display-calibration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Display calibration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Display calibration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#miralda-done-2027-01-02" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        miralda (done 2027-01-02)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#measuring-again-or-another-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measuring (again, or another machine)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Runbooks
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Runbooks
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runbooks/zfs-auto-snapshot-optin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ZFS auto-snapshot opt-in
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runbooks/ernst-zroot-drive-replacement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ernst zroot drive replacement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runbooks/ernst-bios-settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ernst BIOS settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runbooks/bindery-dead-torrent-sweep/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bindery dead-torrent sweep
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runbooks/postgres-collation-refresh/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Postgres collation refresh
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../runbooks/udm-technitium-after-firmware-update/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Technitium on the UDM Pro after a UniFi OS update
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" >
+        
+          
+          <label class="md-nav__link" for="__nav_12" id="__nav_12_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Incidents
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Incidents
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../incidents/ernst-slot12-drop-2026-08-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ernst slot-12 drive drop (2026-08-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../incidents/ernst-jellyfin-vaapi-drm-display-failure-2026-08-18/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ernst Jellyfin VAAPI DRM display failure (2026-08-18)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../incidents/ernst-card1-vram-starvation-2026-10-09/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ernst card1 VRAM starvation (2026-10-09)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../incidents/ernst-freeze-hba-overheat-2026-12-04/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ernst freeze, HBA overheating (2026-12-04)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../incidents/ernst-hba-slot-move-2026-12-18/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ernst offline after the HBA slot move (2026-12-18)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13" >
+        
+          
+          <label class="md-nav__link" for="__nav_13" id="__nav_13_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_13">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/hardware/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hardware
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/roles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/desktop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Desktop
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/apps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Apps
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/users/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Users
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/wifi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WiFi
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-short-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The short version
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#processing-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Processing order
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-darktable-applies-by-itself" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What darktable applies by itself
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reusing-one-modules-settings-on-other-images" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reusing one module's settings on other images
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-base-style-workflowbasea7r-v" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The base style: workflow|base|A7R V
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tone" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tone
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#local-contrast" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local contrast
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#colour" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Colour
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fine-sharpening" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fine sharpening
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#black-and-white" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Black and white
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#film-looks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Film looks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gpu" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        GPU
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#display-calibration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Display calibration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Display calibration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#miralda-done-2027-01-02" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        miralda (done 2027-01-02)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#measuring-again-or-another-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Measuring (again, or another machine)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/lutzgo/clanarchy/edit/main/docs/guides/darktable-workflow.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="darktable-scene-referred-workflow-for-the-a7r-v">darktable: scene-referred workflow for the A7R V<a class="headerlink" href="#darktable-scene-referred-workflow-for-the-a7r-v" title="Permanent link">&para;</a></h1>
+<p>For darktable 5.6.2 and raws from the <strong>Sony ILCE-7RM5 (A7R V)</strong>. The
+processing order, preset names and module behaviour below were checked
+against the darktable 5.6.2 source. Where something is a matter of taste,
+it says so.</p>
+<p>The <code>workflow|…</code> styles named here are in darktable on every machine that
+has it (<code>modules/users/lgo/darktable-styles/</code>, imported at start-up). Apply
+one in the lighttable's <em>styles</em> module, or in the darkroom's style button.</p>
+<h2 id="the-short-version">The short version<a class="headerlink" href="#the-short-version" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Style <code>workflow|base|A7R V</code></strong>: raw chromatic aberrations, capture
+   sharpen, denoise (profiled), lens correction</li>
+<li><strong>Exposure</strong>: set the mid-tones</li>
+<li><strong>Filmic rgb</strong>, roughly: white and black relative exposure only, so that
+   everything after is judged on a properly tone-mapped picture. Contrast
+   stays at 1.0</li>
+<li><strong>Color calibration</strong>: set the white balance</li>
+<li><strong>Tone equalizer</strong>: only for high dynamic range (<code>workflow|tone|…</code>)</li>
+<li><strong>Local contrast</strong>: <code>workflow|local contrast|clarity</code> or <code>…|diffuse</code></li>
+<li><strong>Color equalizer</strong>: individual colours</li>
+<li><strong>Color balance rgb</strong>: the overall grade, <strong>and the global contrast</strong></li>
+<li><strong>Filmic rgb</strong> again, the <strong>same</strong> instance: fine-tune white and black</li>
+<li><strong>Fine sharpening</strong>: <code>workflow|sharpen|…</code>, only if needed, at 100 %</li>
+<li><strong>Export</strong></li>
+</ol>
+<p>Every step is one module instance. Never create a new instance for a step:
+reopen the module. Filmic in particular exists once (a second one would tone
+map twice). Extra instances come only from the styles that name them (local
+contrast, sharpen, film looks).</p>
+<p>Steps 4 to 8 follow darktable's processing order, so each module works on
+what the one before it produced. Filmic comes early only because it decides
+what the picture looks like: set it roughly first, finish it last. darktable
+<em>processes</em> in its own fixed order, whatever order you open modules in.</p>
+<h2 id="processing-order">Processing order<a class="headerlink" href="#processing-order" title="Permanent link">&para;</a></h2>
+<p>white balance → highlight reconstruction → raw chromatic aberrations →
+demosaic (with capture sharpen) → denoise (profiled) → lens correction →
+exposure → tone equalizer → input color profile → color calibration →
+diffuse or sharpen → contrast equalizer → color equalizer → color balance rgb
+→ <strong>filmic rgb</strong> → local contrast → output color profile</p>
+<p>What follows from it:</p>
+<ul>
+<li>Grading happens <strong>before</strong> filmic, on scene-referred data. That is intended.</li>
+<li>Color equalizer runs before color balance rgb.</li>
+<li>Diffuse or sharpen runs before filmic. Do not drag it to the end.</li>
+<li>The <em>local contrast</em> module runs after filmic and works on display-referred
+  Lab data: avoid it. Both <code>workflow|local contrast|…</code> styles use modules
+  that run before filmic (contrast equalizer, diffuse or sharpen).</li>
+</ul>
+<h2 id="what-darktable-applies-by-itself">What darktable applies by itself<a class="headerlink" href="#what-darktable-applies-by-itself" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>raw black/white point, input/output profile</td>
+<td>leave alone</td>
+</tr>
+<tr>
+<td><strong>white balance</strong></td>
+<td><strong>camera reference</strong> or <strong>as shot to reference</strong>, not plain <em>as shot</em>: color calibration does the adaptation, and doing it in both shows a "white balance applied twice" warning</td>
+</tr>
+<tr>
+<td>highlight reconstruction</td>
+<td><em>inpaint opposed</em>; <em>segmentation based</em> for difficult highlights</td>
+</tr>
+<tr>
+<td>color calibration</td>
+<td>the real white balance control</td>
+</tr>
+<tr>
+<td>exposure, filmic rgb</td>
+<td>per image</td>
+</tr>
+</tbody>
+</table>
+<p>The tone mapper for new edits is <strong>filmic</strong>: <code>plugins/darkroom/workflow</code> is set
+by <code>modules/users/lgo/darktable.nix</code>, because 5.6's default is sigmoid. AgX is
+the third choice there and worth a test on contrasty images. Only ever use
+<strong>one</strong> tone mapper.</p>
+<h2 id="reusing-one-modules-settings-on-other-images">Reusing one module's settings on other images<a class="headerlink" href="#reusing-one-modules-settings-on-other-images" title="Permanent link">&para;</a></h2>
+<p>No style needed:</p>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Copy</th>
+<th>Paste</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>lighttable, <em>history stack</em> module, or the keys</td>
+<td><strong>selective copy…</strong> (Ctrl+Shift+C), tick only e.g. color balance rgb</td>
+<td>select the other images, <strong>selective paste…</strong> (Ctrl+Shift+V)</td>
+</tr>
+<tr>
+<td>darkroom</td>
+<td>the same keys work on the open image and on images selected in the filmstrip</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Plain Ctrl+C / Ctrl+V copy and paste the whole edit. Leave out the modules
+that belong to each image (exposure, white balance, lens correction): they
+are set per image. The history stack module's <em>mode</em> decides what paste
+does: <strong>append</strong> (the default) adds the copied modules to the target's
+edit, replacing the same module instance; <strong>overwrite</strong> throws the target's
+edit away first.</p>
+<p>For settings you reuse often, a module <strong>preset</strong> is quicker than a style:
+the module's presets menu (☰) → <em>store new preset</em>. It applies one module
+with a click, and can be auto-applied by camera, lens or ISO.</p>
+<h2 id="the-base-style-workflowbasea7r-v">The base style: <code>workflow|base|A7R V</code><a class="headerlink" href="#the-base-style-workflowbasea7r-v" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Setting</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>raw chromatic aberrations</td>
+<td>defaults (twice). It covers TCA, so lens correction leaves TCA out</td>
+</tr>
+<tr>
+<td>demosaic</td>
+<td>RCD, <strong>capture sharpen</strong> on, 8 iterations, <strong>radius 0 and contrast sensitivity 0</strong>: darktable then calculates both for each image (measured: radius 0.77 px, threshold 0.33 on a 24-70 GM II frame)</td>
+</tr>
+<tr>
+<td>denoise (profiled)</td>
+<td>darktable's defaults, wavelets; the profile is picked per image (5.6.2 has ILCE-7RM5 profiles)</td>
+</tr>
+<tr>
+<td>lens correction</td>
+<td><strong>embedded metadata</strong>, <strong>distortion &amp; vignetting</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Lens correction uses the correction data that Sony lenses write into the raw.
+A lens that writes none, such as an adapted manual lens, gets no correction
+from this style: use the Lensfun method by hand for those.</p>
+<p>If capture sharpen halos on an image, lower its radius in demosaic. Raise
+contrast sensitivity for noisy images.</p>
+<h2 id="tone">Tone<a class="headerlink" href="#tone" title="Permanent link">&para;</a></h2>
+<p><strong>Exposure</strong>: set the mid-tones so the subject looks right. Ignore the
+highlights at this stage.</p>
+<p><strong>Color calibration</strong>, CAT tab: start from <em>as shot in camera</em>, or use the
+picker on something neutral.</p>
+<p><strong>Tone equalizer</strong>, high dynamic range only. <code>workflow|tone|compress shadows+highlights soft</code> or <code>… medium</code> is the quick route. By hand:
+masking tab, <em>preserve details</em> EIGF; advanced tab, the wand next to <em>mask
+exposure compensation</em>, then next to <em>mask contrast compensation</em>; then move
+the nodes or scroll over the image. An orange triangle means the <strong>mask</strong>
+histogram runs past an end, not that the photo clips.</p>
+<p><strong>Filmic rgb</strong> (colour science v7, the default for new edits):</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>Control</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>scene</td>
+<td>white relative exposure</td>
+<td>raise to keep more highlight detail</td>
+</tr>
+<tr>
+<td>scene</td>
+<td>black relative exposure</td>
+<td>lower to keep more shadow detail</td>
+</tr>
+<tr>
+<td>look</td>
+<td>contrast</td>
+<td><strong>leave at 1.0</strong> (the 5.6 default)</td>
+</tr>
+<tr>
+<td>look</td>
+<td>highlights saturation mix</td>
+<td>positive keeps highlight colour, negative bleaches it</td>
+</tr>
+</tbody>
+</table>
+<p>Filmic's job is to fit the scene's dynamic range into the display's. Its
+contrast steepens the mid-tones, which squeezes the highlights and shadows
+harder and costs colour at both ends. Add contrast in color balance rgb
+instead.</p>
+<h2 id="local-contrast">Local contrast<a class="headerlink" href="#local-contrast" title="Permanent link">&para;</a></h2>
+<p>Two styles, both before filmic on scene-referred data. Use one, not both:</p>
+<table>
+<thead>
+<tr>
+<th>Style</th>
+<th>Module and preset</th>
+<th>Strength (MEASURED)</th>
+<th>Tune with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>workflow\|local contrast\|clarity</code></td>
+<td>contrast equalizer, <em>clarity</em></td>
+<td>strong: detail contrast +35 %</td>
+<td>the luma curve per detail size; or the module's opacity</td>
+</tr>
+<tr>
+<td><code>workflow\|local contrast\|diffuse</code></td>
+<td>diffuse or sharpen, <em>local contrast | normal</em></td>
+<td>subtle: +5 to 8 %</td>
+<td>iterations; edge sensitivity against halos</td>
+</tr>
+</tbody>
+</table>
+<p>Strength is the rise in mean local deviation from an unstyled render of an
+A7R V frame at three detail sizes (2, 8 and 32 px): clarity +34 to 36 % at
+every size, diffuse most on fine detail. The contrast equalizer is the classic, lighter choice
+and the more direct to tune; diffuse or sharpen is heavier but fine on the
+GPU. The old advice "contrast equalizer instead of local contrast" is about
+the <em>local contrast</em> module after filmic, not about diffuse or sharpen,
+which came later (darktable 3.8).</p>
+<h2 id="colour">Colour<a class="headerlink" href="#colour" title="Permanent link">&para;</a></h2>
+<p>First <strong>color equalizer</strong> for single colours (hue, saturation and brightness
+per colour), then <strong>color balance rgb</strong> for the overall grade: contrast,
+global chroma, then saturation and chroma for shadows, mid-tones and
+highlights; reduce shadow saturation here. That is their processing order.
+<em>Color harmonizer</em> is optional.</p>
+<h2 id="fine-sharpening">Fine sharpening<a class="headerlink" href="#fine-sharpening" title="Permanent link">&para;</a></h2>
+<p>With capture sharpen on, most images need nothing more. The <code>workflow|sharpen|…</code>
+styles add their own diffuse or sharpen instance (named <em>sharpen</em> or <em>lens
+deblur</em>), so they do not replace <code>workflow|local contrast|diffuse</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Style</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>normal</code>, <code>strong</code></td>
+<td>general crispness</td>
+</tr>
+<tr>
+<td><code>lens deblur soft</code> / <code>medium</code> / <code>hard</code></td>
+<td>a slightly soft lens or focus</td>
+</tr>
+</tbody>
+</table>
+<p>Tuning: too strong or too weak, change <strong>iterations</strong> first. Halos: raise
+<strong>edge sensitivity</strong>. Noise in flat areas: raise <strong>variance threshold</strong>. The
+preview is only exact at 100 %.</p>
+<p><em>sharpen demosaicing | no AA filter</em> (the A7R V has no anti-aliasing filter)
+is an alternative to capture sharpen, never in addition to it.</p>
+<h2 id="black-and-white">Black and white<a class="headerlink" href="#black-and-white" title="Permanent link">&para;</a></h2>
+<p><code>workflow|B&amp;W|…</code>: <strong>one</strong> color calibration instance that does both jobs, the
+white balance (<em>as shot in camera</em>, CAT16, read from each raw) and then the
+film's grey mix.</p>
+<table>
+<thead>
+<tr>
+<th>Style</th>
+<th>Conversion</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>classic HP5+</code>, <code>classic FP4+</code></td>
+<td>ILFORD film presets, moderate contrast</td>
+</tr>
+<tr>
+<td><code>DELTA 100</code>, <code>DELTA 400-3200</code></td>
+<td>ILFORD film presets</td>
+</tr>
+<tr>
+<td><code>luminance</code></td>
+<td>plain luminance</td>
+</tr>
+<tr>
+<td><code>soft Acros</code></td>
+<td>Fuji Acros 100 plus tone equalizer <em>compress … soft</em></td>
+</tr>
+</tbody>
+</table>
+<p><strong>It replaces the image's color calibration.</strong> A white balance picked by hand
+in that instance is lost, so apply the B&amp;W style first, then adjust the CAT tab
+in the same instance. darktable cannot do it as a second instance from a style:
+on import it renumbers a style's instances from 0, so a one-instance style
+always lands on the first.</p>
+<p>Not a style, by hand:</p>
+<ul>
+<li><strong>Dramatic</strong> look: color calibration's gray tab, more R (darker sky,
+  lighter skin). Keep the sum above zero; <em>normalize channels</em> keeps the
+  brightness.</li>
+<li><strong>Toning control by original colour</strong>: a second color calibration instance
+  for the conversion, moved (Ctrl+Shift+drag) between color equalizer and
+  color balance rgb; color equalizer's <em>brightness</em> tab then sets how light
+  each colour becomes.</li>
+<li><strong>Split toning</strong>: color balance rgb, 4 ways tab: cool shadows, warm
+  highlights.</li>
+</ul>
+<h2 id="film-looks">Film looks<a class="headerlink" href="#film-looks" title="Permanent link">&para;</a></h2>
+<p><code>workflow|film|…</code>: look-alikes of the <strong>Cyberpunk</strong> 35 mm films, which are
+Kodak Vision3 cinema negative re-spooled without its anti-halation backing
+and developed in C-41. Judged by eye against a night frame, not measured
+against real scans: an impression of the film, not a copy.</p>
+<table>
+<thead>
+<tr>
+<th>Style</th>
+<th>Film</th>
+<th>Parts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Cyberpunk 800T</code></td>
+<td>Vision3 500T (also sold as 320T, 640T)</td>
+<td>500T LUT, halation, coarse grain</td>
+</tr>
+<tr>
+<td><code>Cyberpunk 800T daylight</code></td>
+<td>the same, shot in daylight</td>
+<td>+ tungsten film's blue cast</td>
+</tr>
+<tr>
+<td><code>Cyberpunk 400D</code></td>
+<td>Vision3 250D</td>
+<td>250D LUT, lighter halation, medium grain</td>
+</tr>
+</tbody>
+</table>
+<p>Each part is its own module instance, so a style adds to an edit and does
+not replace the white balance or the grade (MEASURED: on an image with a
+color calibration and a color balance rgb, both stayed and the style added
+its own instances):</p>
+<ul>
+<li><strong>Colour</strong>: LUT 3D with a spektrafilm Vision3 LUT (below), after filmic.</li>
+<li><strong>Blue cast</strong> (daylight only): a second color calibration instance,
+  <em>tungsten film</em>, adapting from illuminant A. That is what a film balanced
+  for 3200 K does under daylight. Blue minus red rose from −8.6 to +30.5
+  on the test frame.</li>
+<li><strong>Halation</strong>: a color balance rgb instance, <em>halation</em>, with a red-orange
+  global offset behind a parametric mask on bright scene luminance, blurred
+  60 px. The glow lands on and around light sources, over dark objects too,
+  as on the film. Hue 45°: 20° rendered magenta.</li>
+<li><strong>Grain</strong>: the grain module, lightness channel.</li>
+</ul>
+<p>The LUT darkens and adds contrast, as the dense 2383 print does (MEASURED:
+mean RGB 31 instead of 47 on the test frame): raise exposure after applying.
+A LUT missing from the LUT folder leaves the image unchanged, with only
+<code>[lut3d] invalid cube file</code> in darktable's log.</p>
+<p>Tune each part in its own instance: the halation instance's chroma and mask
+blur, the grain module's strength. The real blue cast depends on the
+daylight's colour, so adjust <em>tungsten film</em>'s illuminant if it is too much.</p>
+<p><strong>The LUTs</strong> are not in the repository. They sit in the LUT folder, which
+syncs through Nextcloud, at <code>~/goclan/Hobbys/Fotografie/LUT/spektrafilm/</code>:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>VISION3-500T-SRGB.cube</code></td>
+<td><code>987c6aa3dc7ce54d54c5b420be18b9069cac7e7c4d1e388cc03adeb4eb6ee51f</code></td>
+</tr>
+<tr>
+<td><code>VISION3-250D-SRGB.cube</code></td>
+<td><code>8a1cdc48446ebeec64b98cbdb3b12dc3f5b9b416de350c0a1e7f8f54f816b6f7</code></td>
+</tr>
+</tbody>
+</table>
+<p>They are from <a href="https://github.com/monoproxy/m-mode-luts">M-MODE's free LUTs</a>
+(commit <code>29f78a6</code>, folder <code>luts/spektrafilm/</code>), baked from
+<a href="https://github.com/andreavolpato/spektrafilm">spektrafilm</a> by Andrea
+Volpato, a spectral film simulation. Licence CC BY-SA 4.0: free to use and
+share with credit, and the licence files sit beside the LUTs. They model
+the negative printed on Kodak 2383 cinema print film, while a Cyberpunk
+roll is C-41 developed and lab-scanned, which renders more like RA-4
+paper. spektrafilm's own builder can make that variant (Vision3 on Portra
+Endura paper) but was not run here. M-MODE has no 50D LUT, so there is no
+Cyberpunk 100D style.</p>
+<h2 id="gpu">GPU<a class="headerlink" href="#gpu" title="Permanent link">&para;</a></h2>
+<p>darktable runs its pipeline on the GPU through OpenCL
+(<code>modules/apps/graphics.nix</code>), and <code>opencl=true</code> is managed in darktablerc
+because darktable turns it off itself after a start without a device.</p>
+<table>
+<thead>
+<tr>
+<th>Machine</th>
+<th>GPU</th>
+<th>OpenCL driver</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>miralda</td>
+<td>Radeon 780M</td>
+<td>Mesa Rusticl (<code>mesa.opencl</code>)</td>
+</tr>
+<tr>
+<td>jens</td>
+<td>Iris Xe (Gen12)</td>
+<td>Intel compute runtime</td>
+</tr>
+</tbody>
+</table>
+<p>MEASURED on miralda, 2026-12-29: with only ROCm's OpenCL driver, darktable 5.6.2
+lists the platform but leaves it inactive ("0 device"); with <code>mesa.opencl</code> it
+uses the 780M ("OpenCL … AVAILABLE and ENABLED"). jens was not tested. Check
+either with <code>darktable-cltest</code>.</p>
+<p>The nixpkgs build includes 5.6's ONNX-based AI features (<code>neural_restore</code>
+is installed). They were not tried here.</p>
+<p><strong>Back up <code>~/.config/darktable</code> before a major darktable update</strong>: a library
+opened by a newer darktable cannot be opened by an older one.</p>
+<h2 id="display-calibration">Display calibration<a class="headerlink" href="#display-calibration" title="Permanent link">&para;</a></h2>
+<p>The X-Rite / Calibrite <strong>Display Pro HL</strong> works with ArgyllCMS as an
+i1Display Pro (MEASURED on miralda: it opens as lgo, through the existing
+<code>uaccess</code> rules). ArgyllCMS and DisplayCAL come with
+<code>clanarchy.apps.graphics.power</code>.</p>
+<p><strong>Umbriel colour-manages the whole screen</strong> (1.1.0): an output's
+<code>color_profile</code> (an ICC file) with <code>sdr_gamut = "srgb"</code> maps everything
+untagged, which is nearly every application, from sRGB into the panel's
+measured primaries, and applies the profile's <code>vcgt</code> calibration curves.
+<code>umbriel color</code> shows the state (<code>mapping staged: yes, vcgt staged: yes</code>).
+Umbriel imports matrix-shaper profiles only with <strong>one shared curve</strong> for
+the three channels, which is Argyll's <code>colprof -aS</code>.</p>
+<p>So <strong>darktable's display profile stays sRGB</strong>. Picking the panel profile in
+darktable as well would correct twice.</p>
+<h3 id="miralda-done-2027-01-02">miralda (done 2027-01-02)<a class="headerlink" href="#miralda-done-2027-01-02" title="Permanent link">&para;</a></h3>
+<p><code>machines/miralda/eDP-1.icc</code>, set in <code>machines/miralda/configuration.nix</code>.
+Measured at 40 % backlight:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Bare panel</th>
+<th>Through the profile</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>White</td>
+<td>179 cd/m² at 60 %; 90 cd/m² at 40 %</td>
+<td>90 cd/m²</td>
+</tr>
+<tr>
+<td>White point</td>
+<td>6658 K, 1.0 ΔE from daylight</td>
+<td><strong>6528 K, 0.2 ΔE</strong></td>
+</tr>
+<tr>
+<td>Gamma</td>
+<td>2.20</td>
+<td>2.20</td>
+</tr>
+<tr>
+<td>Contrast</td>
+<td>1509 : 1</td>
+<td>1412 : 1</td>
+</tr>
+</tbody>
+</table>
+<p>Profile accuracy 0.19 ΔE2000 average, 0.92 maximum (<code>profcheck</code>). The panel
+covers 96 % of sRGB, 70 % of Adobe RGB, 69 % of Display P3: an sRGB-class
+screen. <strong>Edit at 40 % backlight</strong>: the profile is exact at the brightness
+it was measured at.</p>
+<h3 id="measuring-again-or-another-machine">Measuring (again, or another machine)<a class="headerlink" href="#measuring-again-or-another-machine" title="Permanent link">&para;</a></h3>
+<p>The script and every measurement sit in <code>~/goclan/Hobbys/Fotografie/ICC/</code>:
+<code>profile-miralda.sh report</code> (bare-panel report, 1 minute), <code>full</code>
+(calibrate and profile, about 40 minutes) or <code>profile</code> (profile with the
+same day's calibration, about 7 minutes). Before it runs:</p>
+<ol>
+<li>Screen on for 30 minutes, the editing brightness set, no night light,
+   laptop on mains.</li>
+<li>The meter's diffuser <strong>swung away</strong> ("sensor in wrong position … ambient
+   filter" otherwise), the lens flat on the screen centre, the weight behind
+   the lid.</li>
+<li>Umbriel must not be mapping the output: <code>umbriel config unset 'output."eDP-1".color_profile'</code> first, or the script refuses.</li>
+<li>Nobody touches the laptop: any key aborts a reading.</li>
+</ol>
+<p>Then copy the new <code>.icc</code> over <code>machines/&lt;machine&gt;/eDP-1.icc</code>. Live, without a
+deploy: <code>umbriel config set 'output."eDP-1".color_profile' '"&lt;path&gt;"'</code> and
+<code>… sdr_gamut '"srgb"'</code> (memory only, until the next login).</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "search.highlight", "content.code.copy", "content.action.edit"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>
