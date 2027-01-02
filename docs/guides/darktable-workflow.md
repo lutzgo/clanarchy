@@ -14,17 +14,22 @@ one in the lighttable's *styles* module, or in the darkroom's style button.
 1. **Style `workflow|base|A7R V`**: raw chromatic aberrations, capture
    sharpen, denoise (profiled), lens correction
 2. **Exposure**: set the mid-tones
-3. **Color calibration**: set the white balance
-4. **Tone equalizer**: only for high dynamic range (`workflow|tone|…`)
-5. **Filmic rgb**: white and black relative exposure, then contrast
-6. **Local contrast**: `workflow|local contrast`
-7. **Color balance rgb**: the overall grade
-8. **Color equalizer**: individual colours
-9. **Fine sharpening**: `workflow|sharpen|…`, only if needed
-10. **Export**
+3. **Filmic rgb**, roughly: white and black relative exposure only, so that
+   everything after is judged on a properly tone-mapped picture. Contrast
+   stays at 1.0
+4. **Color calibration**: set the white balance
+5. **Tone equalizer**: only for high dynamic range (`workflow|tone|…`)
+6. **Local contrast**: `workflow|local contrast|clarity` or `…|diffuse`
+7. **Color equalizer**: individual colours
+8. **Color balance rgb**: the overall grade, **and the global contrast**
+9. **Filmic rgb** again: fine-tune white and black
+10. **Fine sharpening**: `workflow|sharpen|…`, only if needed, at 100 %
+11. **Export**
 
-That is the order you *work* in. darktable *processes* in its own fixed order,
-whatever order you open modules in.
+Steps 4 to 8 follow darktable's processing order, so each module works on
+what the one before it produced. Filmic comes early only because it decides
+what the picture looks like: set it roughly first, finish it last. darktable
+*processes* in its own fixed order, whatever order you open modules in.
 
 ## Processing order
 
@@ -39,8 +44,9 @@ What follows from it:
 - Grading happens **before** filmic, on scene-referred data. That is intended.
 - Color equalizer runs before color balance rgb.
 - Diffuse or sharpen runs before filmic. Do not drag it to the end.
-- The *local contrast* module runs after filmic and is display-referred; the
-  `workflow|local contrast` style uses diffuse or sharpen instead.
+- The *local contrast* module runs after filmic and works on display-referred
+  Lab data: avoid it. Both `workflow|local contrast|…` styles use modules
+  that run before filmic (contrast equalizer, diffuse or sharpen).
 
 ## What darktable applies by itself
 
@@ -94,24 +100,44 @@ histogram runs past an end, not that the photo clips.
 |---|---|---|
 | scene | white relative exposure | raise to keep more highlight detail |
 | scene | black relative exposure | lower to keep more shadow detail |
-| look | contrast | mid-tone contrast |
+| look | contrast | **leave at 1.0** (the 5.6 default) |
 | look | highlights saturation mix | positive keeps highlight colour, negative bleaches it |
 
-## Local contrast and colour
+Filmic's job is to fit the scene's dynamic range into the display's. Its
+contrast steepens the mid-tones, which squeezes the highlights and shadows
+harder and costs colour at both ends. Add contrast in color balance rgb
+instead.
 
-`workflow|local contrast` is diffuse or sharpen with the *local contrast |
-normal* preset, as an instance named *local contrast*. It works before filmic
-on scene-referred data.
+## Local contrast
 
-Then **color balance rgb** (contrast, global chroma, then saturation and
-chroma for shadows, mid-tones and highlights; reduce shadow saturation here),
-then **color equalizer** for single colours. *Color harmonizer* is optional.
+Two styles, both before filmic on scene-referred data. Use one, not both:
+
+| Style | Module and preset | Strength (MEASURED) | Tune with |
+|---|---|---|---|
+| `workflow\|local contrast\|clarity` | contrast equalizer, *clarity* | strong: detail contrast +35 % | the luma curve per detail size; or the module's opacity |
+| `workflow\|local contrast\|diffuse` | diffuse or sharpen, *local contrast \| normal* | subtle: +5 to 8 % | iterations; edge sensitivity against halos |
+
+Strength is the rise in mean local deviation from an unstyled render of an
+A7R V frame at three detail sizes (2, 8 and 32 px): clarity +34 to 36 % at
+every size, diffuse most on fine detail. The contrast equalizer is the classic, lighter choice
+and the more direct to tune; diffuse or sharpen is heavier but fine on the
+GPU. The old advice "contrast equalizer instead of local contrast" is about
+the *local contrast* module after filmic, not about diffuse or sharpen,
+which came later (darktable 3.8).
+
+## Colour
+
+First **color equalizer** for single colours (hue, saturation and brightness
+per colour), then **color balance rgb** for the overall grade: contrast,
+global chroma, then saturation and chroma for shadows, mid-tones and
+highlights; reduce shadow saturation here. That is their processing order.
+*Color harmonizer* is optional.
 
 ## Fine sharpening
 
 With capture sharpen on, most images need nothing more. The `workflow|sharpen|…`
-styles add a **second** diffuse or sharpen instance (named *sharpen* or *lens
-deblur*), so they do not replace local contrast:
+styles add their own diffuse or sharpen instance (named *sharpen* or *lens
+deblur*), so they do not replace `workflow|local contrast|diffuse`:
 
 | Style | For |
 |---|---|

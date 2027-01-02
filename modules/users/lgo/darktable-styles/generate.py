@@ -92,7 +92,10 @@ STYLES = [
      "contrast computed per image), denoise (profiled, profile detected per image), "
      "lens correction from the embedded metadata, distortion and vignetting only "
      "(raw chromatic aberrations covers TCA)", BASE),
-    ("workflow|local contrast",
+    ("workflow|local contrast|clarity",
+     "Local contrast before filmic (contrast equalizer, preset clarity)",
+     [from_preset("clarity", "atrous")]),
+    ("workflow|local contrast|diffuse",
      "Local contrast before filmic (diffuse or sharpen, preset local contrast | normal)",
      [from_preset("local contrast | normal", "diffuse", "local contrast")]),
 ] + [
