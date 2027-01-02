@@ -482,6 +482,43 @@
         '';
       };
 
+      # qemu stops reopening a usb-host device after three failed opens, and forgets them only when
+      # a scan (every 2 s) sees the device gone. A radio that re-enumerates faster than that stays
+      # on the host for good; unplugging and replugging the emulated device starts afresh.
+      reattach = pkgs.writeShellApplication {
+        name = "${unit}-usb-reattach";
+        runtimeInputs = with pkgs; [socat jq coreutils];
+        text = ''
+          qmp() {
+            printf '%s\n' '{"execute":"qmp_capabilities"}' "$1" \
+              | socat -t2 - UNIX-CONNECT:${runDir}/qmp.sock \
+              | jq -r 'select(.id == "r") | if has("error") then "error: " + .error.desc else .return | tostring end'
+          }
+          declare -A missed=()
+          # A minute: a radio that resets once often does so again.
+          for _ in $(seq 1 8); do
+            sleep 5
+            while IFS=, read -r driver bus hostbus hostport id; do
+              [ "$driver" = usb-host ] || continue
+              bus=''${bus#bus=} hostbus=''${hostbus#hostbus=} hostport=''${hostport#hostport=} id=''${id#id=}
+              [ -e "/sys/bus/usb/devices/$hostbus-$hostport" ] || continue
+              state=$(qmp "{\"execute\":\"qom-get\",\"id\":\"r\",\"arguments\":{\"path\":\"/machine/peripheral/$id\",\"property\":\"attached\"}}") || continue
+              if [ -z "$state" ] || [ "$state" = true ]; then
+                missed[$id]=0
+                continue
+              fi
+              # qemu's own scan gets the first chance.
+              missed[$id]=$((''${missed[$id]:-0} + 1))
+              [ "''${missed[$id]}" -ge 2 ] || continue
+              echo "${unit}: $id ($hostbus-$hostport) is on the host but not in the guest; reattaching"
+              qmp "{\"execute\":\"device_del\",\"id\":\"r\",\"arguments\":{\"id\":\"$id\"}}" > /dev/null || true
+              echo "device_add: $(qmp "{\"execute\":\"device_add\",\"id\":\"r\",\"arguments\":{\"driver\":\"usb-host\",\"bus\":\"$bus\",\"hostbus\":$hostbus,\"hostport\":\"$hostport\",\"id\":\"$id\"}}")"
+              missed[$id]=0
+            done < ${runDir}/usb.args
+          done
+        '';
+      };
+
       table = "haos_${lib.replaceStrings ["-"] ["_"] s.name}";
       isV6 = a: a != null && lib.hasInfix ":" a;
       ruleFor = a:
@@ -595,7 +632,7 @@
           ''SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="${d.vendorId}", ATTR{idProduct}=="${d.productId}"''
           + lib.optionalString (d.serial != null) '', ATTR{serial}=="${d.serial}"''
           + lib.optionalString (d.port != null) '', KERNEL=="${d.port}"''
-          + ''            , OWNER="${user}"
+          + ''            , OWNER="${user}", TAG+="systemd", ENV{SYSTEMD_WANTS}+="${unit}-usb-reattach.service"
           '')
         s.usb;
 
@@ -720,6 +757,20 @@
             NoNewPrivileges = true;
           }
           // lib.optionalAttrs (s.cpuAffinity != null) {CPUAffinity = s.cpuAffinity;};
+      };
+
+      # Started by udev whenever one of the passthrough devices (re)appears.
+      systemd.services."${unit}-usb-reattach" = lib.mkIf (s.usb != []) {
+        description = "Give a replugged USB device back to ${unit}";
+        after = ["${unit}.service"];
+        unitConfig.ConditionPathExists = "${runDir}/qmp.sock";
+        serviceConfig = {
+          Type = "oneshot";
+          User = user;
+          Group = user;
+          ExecStart = "${reattach}/bin/${unit}-usb-reattach";
+          TimeoutStartSec = 300;
+        };
       };
 
       # The token Prometheus presents.
