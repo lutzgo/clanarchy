@@ -23,10 +23,44 @@
   # too, to say what a new release would replace.
   t3mujinpack = pkgs.fetchFromGitHub (lib.importJSON ./t3mujinpack.json);
 
+  # The "Immich" export target: contrib/immich.lua from darktable-org's
+  # lua-scripts, pinned in ./darktable-lua-scripts.json, served from the store
+  # (nothing under ~/.config/darktable/lua). Two changes to it:
+  #  * the API key comes from the clan var (modules/users/lgo.nix), read at
+  #    every request, and its preference field is gone, so the key is never
+  #    typed into and stored in darktablerc;
+  #  * ./darktable-tls.lua runs first: luasec, its HTTPS client, checks
+  #    neither the certificate chain nor the host name by default.
+  # --replace-fail: a bump that moves either line breaks the build, rather
+  # than shipping the stock key handling.
+  immich = osConfig.clanarchy.users.lgo.darktableImmich.enable or false;
+  immichLuaScripts = let
+    src = pkgs.fetchFromGitHub (lib.importJSON ./darktable-lua-scripts.json);
+    keyFile = osConfig.clan.core.vars.generators.darktable-immich-key.files.key.path;
+  in
+    pkgs.runCommand "darktable-lua-scripts-immich" {} ''
+      mkdir -p $out/contrib
+      cp -r ${src}/lib $out/lib
+      install -m 644 ${src}/contrib/immich.lua $out/contrib/immich.lua
+      substituteInPlace $out/contrib/immich.lua \
+        --replace-fail 'dt.preferences.read("immich","immich_key","string") or ""' \
+          '(function() local f = io.open("${keyFile}") if not f then return "" end local k = f:read("l") or "" f:close() return k end)()' \
+        --replace-fail 'dt.preferences.register(
+         "immich","immich_key","string",
+          _("Immich API key"),
+          _("A valid Immich API key"),
+          "<your api key>")' ""
+      ! grep -q immich_key $out/contrib/immich.lua
+    '';
+  # darktable links lua5_4 (5.4.9); C modules must be built against the same.
+  immichLuaEnv = pkgs.lua5_4.withPackages (p: [p.luasocket p.luasec p.lua-cjson]);
+
   styleFiles =
     map (f: "${t3mujinpack}/${f}")
     (lib.filter (lib.hasSuffix ".dtstyle") (lib.attrNames (builtins.readDir t3mujinpack)))
-    ++ map toString cfg.extraStyles;
+    # Interpolated, not toString: that gives the path inside the flake source
+    # without a store dependency, so the files were only there by accident.
+    ++ map (f: "${f}") cfg.extraStyles;
 
   # Styles live in data.db, not in a file, so they cannot be linked in. This
   # imports every listed style whose name data.db does not have yet. It never
@@ -37,49 +71,62 @@
   # executes at the end of its own load (GUI only). darktable's own sharedir
   # styles import cannot be used instead: sharedir is resolved from
   # /proc/self/exe, so it would mean rebuilding or re-wrapping darktable.
-  luarc = pkgs.writeText "darktable-luarc" ''
-    local dt = require "darktable"
+  luarc = pkgs.writeText "darktable-luarc" (''
+      local dt = require "darktable"
 
-    local wanted = {
-    ${lib.concatMapStrings (f: "  ${builtins.toJSON f},\n") styleFiles}}
+      local wanted = {
+      ${lib.concatMapStrings (f: "  ${builtins.toJSON f},\n") styleFiles}}
 
-    local function unxml(s)
-      return (s:gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&quot;", '"')
-               :gsub("&apos;", "'"):gsub("&amp;", "&"))
-    end
-
-    local retired = {
-    ${lib.concatMapStrings (n: "  [${builtins.toJSON n}] = true,\n") cfg.retiredStyles}}
-    local gone = {}
-    for _, s in ipairs(dt.styles) do
-      if retired[s.name] then table.insert(gone, s) end
-    end
-    for _, s in ipairs(gone) do
-      dt.print_log("clanarchy: deleting retired style " .. s.name)
-      s:delete()
-    end
-
-    local have = {}
-    for _, s in ipairs(dt.styles) do have[s.name] = true end
-
-    local imported = 0
-    for _, path in ipairs(wanted) do
-      local f = io.open(path, "r")
-      if f then
-        local name = f:read("a"):match("<name>(.-)</name>")
-        f:close()
-        if name and not have[unxml(name)] then
-          dt.styles.import(path)
-          imported = imported + 1
-        end
-      else
-        dt.print_log("clanarchy: style file missing: " .. path)
+      local function unxml(s)
+        return (s:gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&quot;", '"')
+                 :gsub("&apos;", "'"):gsub("&amp;", "&"))
       end
-    end
-    if imported > 0 then
-      dt.print_log("clanarchy: imported " .. imported .. " style(s)")
-    end
-  '';
+
+      local retired = {
+      ${lib.concatMapStrings (n: "  [${builtins.toJSON n}] = true,\n") cfg.retiredStyles}}
+      local gone = {}
+      for _, s in ipairs(dt.styles) do
+        if retired[s.name] then table.insert(gone, s) end
+      end
+      for _, s in ipairs(gone) do
+        dt.print_log("clanarchy: deleting retired style " .. s.name)
+        s:delete()
+      end
+
+      local have = {}
+      for _, s in ipairs(dt.styles) do have[s.name] = true end
+
+      local imported = 0
+      for _, path in ipairs(wanted) do
+        local f = io.open(path, "r")
+        if f then
+          local name = f:read("a"):match("<name>(.-)</name>")
+          f:close()
+          if name and not have[unxml(name)] then
+            dt.styles.import(path)
+            imported = imported + 1
+          end
+        else
+          dt.print_log("clanarchy: style file missing: " .. path)
+        end
+      end
+      if imported > 0 then
+        dt.print_log("clanarchy: imported " .. imported .. " style(s)")
+      end
+    ''
+    + lib.optionalString immich ''
+
+      do
+        package.path = "${immichLuaScripts}/?.lua;${immichLuaEnv}/share/lua/5.4/?.lua;"
+          .. "${immichLuaEnv}/share/lua/5.4/?/init.lua;" .. package.path
+        package.cpath = "${immichLuaEnv}/lib/lua/5.4/?.so;" .. package.cpath
+        local ok, err = pcall(function()
+          ${lib.replaceStrings ["\n"] ["\n    "] (builtins.readFile ./darktable-tls.lua)}
+          require "contrib/immich"
+        end)
+        if not ok then dt.print_log("clanarchy: immich export not loaded: " .. tostring(err)) end
+      end
+    '');
 
   toLines = attrs: lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") attrs);
   managedRc = pkgs.writeText "darktablerc-managed" (toLines cfg.settings);
@@ -133,25 +180,29 @@ in {
   };
 
   config = lib.mkIf cfg.enable {
-    clanarchy.darktable.settings = {
-      # A LUT's path is stored RELATIVE to this folder in the edit, so the
-      # tree under it must look the same on every machine: Nextcloud keeps
-      # it that way. lgo's LUTs are in t3mujinpack/ and PictureFX/.
-      "plugins/darkroom/lut3d/def_path" = "${config.home.homeDirectory}/goclan/Hobbys/Fotografie/LUT";
-      # Re-reads XMPs that changed on disk since the last start: the edits
-      # made on the other laptop, once Syncthing has brought them over.
-      "run_crawler_on_start" = "true";
-      # The XMP IS the edit for every other machine. darktable's default,
-      # pinned because "never" would silently stop the sync of edits.
-      "write_sidecar_files" = "on import";
-      # GPU processing. darktable switches this off itself after a start
-      # that found no device, so it stays false once the driver is fixed
-      # unless it is set here (modules/apps/graphics.nix, Rusticl).
-      "opencl" = "true";
-      # Tone mapper auto-applied to new edits: filmic, per
-      # docs/guides/darktable-workflow.md. 5.6's default is sigmoid.
-      "plugins/darkroom/workflow" = "scene-referred (filmic)";
-    };
+    clanarchy.darktable.settings =
+      {
+        # A LUT's path is stored RELATIVE to this folder in the edit, so the
+        # tree under it must look the same on every machine: Nextcloud keeps
+        # it that way. lgo's LUTs are in t3mujinpack/ and PictureFX/.
+        "plugins/darkroom/lut3d/def_path" = "${config.home.homeDirectory}/goclan/Hobbys/Fotografie/LUT";
+        # Re-reads XMPs that changed on disk since the last start: the edits
+        # made on the other laptop, once Syncthing has brought them over.
+        "run_crawler_on_start" = "true";
+        # The XMP IS the edit for every other machine. darktable's default,
+        # pinned because "never" would silently stop the sync of edits.
+        "write_sidecar_files" = "on import";
+        # GPU processing. darktable switches this off itself after a start
+        # that found no device, so it stays false once the driver is fixed
+        # unless it is set here (modules/apps/graphics.nix, Rusticl).
+        "opencl" = "true";
+        # Tone mapper auto-applied to new edits: filmic, per
+        # docs/guides/darktable-workflow.md. 5.6's default is sigmoid.
+        "plugins/darkroom/workflow" = "scene-referred (filmic)";
+      }
+      // lib.optionalAttrs immich {
+        "lua/immich/immich_server" = "https://photos.goclan.org";
+      };
 
     # The workflow styles (docs/guides/darktable-workflow.md), rebuilt by
     # ./darktable-styles/generate.py — not hand-edited XML.

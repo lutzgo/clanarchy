@@ -29,6 +29,10 @@
     sdr_gamut = "srgb";
   };
 
+  # darktable's "Immich" export target; the key is the shared clan var
+  # darktable-immich-key (modules/users/lgo.nix).
+  clanarchy.users.lgo.darktableImmich.enable = true;
+
   # Darktable exports in ~/Pictures/immich-inbox go to Immich on ernst
   # (modules/immich-upload.nix). Its `immich-api-key` prompt needs Immich's
   # accounts first; turn on with `clan vars generate miralda --generator

@@ -46,6 +46,10 @@
   # modules/hardware/convertible.nix and modules/desktop/umbriel-hm.nix.
   clanarchy.hardware.convertible.enable = true;
 
+  # darktable's "Immich" export target; the key is the shared clan var
+  # darktable-immich-key (modules/users/lgo.nix).
+  clanarchy.users.lgo.darktableImmich.enable = true;
+
   # Off deliberately: its `immich-api-key` prompt would block every deploy
   # until answered. Turn on with `clan vars generate jens --generator
   # immich-api-key`, then deploy, at a TTY (modules/immich-upload.nix).

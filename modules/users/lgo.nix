@@ -80,6 +80,11 @@ in {
 
   options.clanarchy.users.lgo = {
     enable = lib.mkEnableOption "lgo power user profile (Umbriel, browsers, devtools, Noctalia)";
+
+    # darktable's "Immich" export target (modules/users/lgo/darktable.nix).
+    # Off until the key exists: the generator's prompt would otherwise fire in
+    # the middle of a deploy.
+    darktableImmich.enable = lib.mkEnableOption "the Immich export target in lgo's darktable";
   };
 
   config = lib.mkIf cfg.enable {
@@ -147,6 +152,30 @@ in {
         ${pkgs.mkpasswd}/bin/mkpasswd -m sha-512 "$(cat "$prompts/password")" > "$out/hashed-password"
       '';
       runtimeInputs = [pkgs.mkpasswd];
+    };
+
+    # The Immich API key darktable's immich.lua sends. SHARED: one key for
+    # lgo's laptops, minted in Immich (Account Settings -> API Keys) with
+    # asset.read, asset.upload, asset.update, asset.delete, album.read,
+    # album.create, albumAsset.create and stack.create. Read by lgo's
+    # darktable, so lgo owns it.
+    clan.core.vars.generators.darktable-immich-key = lib.mkIf cfg.darktableImmich.enable {
+      share = true;
+      files.key = {
+        secret = true;
+        owner = "lgo";
+        mode = "0400";
+      };
+      prompts.key = {
+        description = "Immich API key for lgo's darktable exports (photos.goclan.org) — must NOT be blank";
+        type = "hidden";
+      };
+      runtimeInputs = [pkgs.coreutils];
+      # A blank key stores nothing and re-prompts at every deploy (AGENTS.md §5).
+      script = ''
+        tr -d '\n' < "$prompts/key" > "$out/key"
+        [ -s "$out/key" ] || { echo "darktable-immich-key: blank key" >&2; exit 1; }
+      '';
     };
 
     # Impermanence paths for lgo
