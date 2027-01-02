@@ -51,6 +51,17 @@
                :gsub("&apos;", "'"):gsub("&amp;", "&"))
     end
 
+    local retired = {
+    ${lib.concatMapStrings (n: "  [${builtins.toJSON n}] = true,\n") cfg.retiredStyles}}
+    local gone = {}
+    for _, s in ipairs(dt.styles) do
+      if retired[s.name] then table.insert(gone, s) end
+    end
+    for _, s in ipairs(gone) do
+      dt.print_log("clanarchy: deleting retired style " .. s.name)
+      s:delete()
+    end
+
     local have = {}
     for _, s in ipairs(dt.styles) do have[s.name] = true end
 
@@ -112,6 +123,16 @@ in {
         and commit it there.
       '';
     };
+
+    retiredStyles = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [];
+      description = ''
+        Style names deleted from data.db at start-up. The import above only
+        ever adds, so a renamed style would otherwise stay next to its
+        successor. Deleting a style does not touch edits made with it.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -140,6 +161,9 @@ in {
     clanarchy.darktable.extraStyles = map (f: ./darktable-styles + "/${f}") (
       lib.filter (lib.hasSuffix ".dtstyle") (lib.attrNames (builtins.readDir ./darktable-styles))
     );
+    # Renamed to "workflow|local contrast|diffuse" (2027-01): one name cannot
+    # be both a style and a group in darktable's style menu.
+    clanarchy.darktable.retiredStyles = ["workflow|local contrast"];
 
     clanarchy.darktable.commonSettings = {
       "ui_last/theme" = "darktable-elegant-darker";
