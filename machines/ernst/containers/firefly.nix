@@ -316,7 +316,7 @@ in {
           WorkingDirectory = config.services.firefly-iii-data-importer.package;
         };
         # The importer exits 1 whenever any line was refused, and it refuses every transaction it
-        # already has (a115) and DKB's zero-amount statement notices. Success = every file converted
+        # already has (a115) and DKB's zero-amount statements (monthly notices, quarterly Abrechnung). Success = every file converted
         # and every reported error one of those two.
         path = [pkgs.gnugrep pkgs.gawk pkgs.findutils];
         script = ''
@@ -333,7 +333,7 @@ in {
           reported=$(printf '%s\n' "$out" | awk '/Array contains [0-9]+ error/ {n += $(NF-1)} END {print n + 0}')
           known=$(printf '%s\n' "$out" | grep -cE '^Import index [0-9]+: \[a115\]: There is already a (\(deleted\) )?transaction' || true)
           conv=$(printf '%s\n' "$out" | grep -cE '^Conversion index \(error\)' || true)
-          notices=$(printf '%s\n' "$out" | grep -cE '^Conversion index \(error\) .*(Pflichtinformation|Entgeltinformation)' || true)
+          notices=$(printf '%s\n' "$out" | grep -cE '^Conversion index \(error\) .*\("(Pflichtinformation|Entgeltinformation|Abrechnung [0-9.]+) siehe Anlage .* has an amount of zero and has been ignored' || true)
           echo "files $files/$converted converted; import errors $reported, already booked $known; conversion errors $conv, statement notices $notices"
           [ "$converted" -eq "$files" ] && [ "$reported" -eq "$known" ] && [ "$conv" -eq "$notices" ] && exit 0
           exit "$rc"
